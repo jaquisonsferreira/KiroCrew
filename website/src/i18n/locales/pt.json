@@ -1,4 +1,24 @@
 {
+  "composio": {
+    "oauthOwn": "Exige um app OAuth próprio.",
+    "oauthNeeded": "{{name}} precisa de uma configuração OAuth 2.0 ativa. Cadastre o ID e o segredo do app no Composio e tente conectar novamente.",
+    "oauthSetup": "Configurar no Composio",
+    "source": "Composio",
+    "all": "Todos os serviços",
+    "connected": "Conectados via Composio",
+    "refresh": "Atualizar Composio",
+    "more": "Mostrar mais",
+    "findTool": "Pesquisar ferramentas",
+    "mayWrite": "Pode alterar dados",
+    "noAuth": "Dispensa login · apenas para consulta no catálogo",
+    "setup": "Salve COMPOSIO_API_KEY em Segredos para conectar apps e escolher o acesso de cada bot e das tarefas que ele executa.",
+    "owner": "Meus chats",
+    "off": "Sem acesso",
+    "read": "Somente leitura",
+    "write": "Leitura e escrita",
+    "confirm": "Desconectar {{name}} de todos os chats e bots?",
+    "error": "Verifique a chave e a conexão do Composio e atualize a página."
+  },
   "providerLimits": {
     "primary": "Conta principal",
     "backup": "Reserva {{number}}",

@@ -1,4 +1,24 @@
 {
+  "composio": {
+    "oauthOwn": "자체 OAuth 앱이 필요합니다.",
+    "oauthNeeded": "{{name}}에 활성 OAuth 2.0 설정이 필요합니다. Composio에서 앱의 클라이언트 ID와 시크릿을 등록하고 다시 연결하세요.",
+    "oauthSetup": "Composio에서 설정",
+    "source": "Composio",
+    "all": "모든 서비스",
+    "connected": "Composio로 연결됨",
+    "refresh": "Composio 새로고침",
+    "more": "더 보기",
+    "findTool": "도구 검색",
+    "mayWrite": "데이터 변경 가능",
+    "noAuth": "로그인 불필요 · 카탈로그 전용",
+    "setup": "비밀 저장소에 COMPOSIO_API_KEY를 저장하여 앱을 연결하고 각 봇과 작업의 권한을 설정하세요.",
+    "owner": "내 채팅",
+    "off": "접근 불가",
+    "read": "읽기 전용",
+    "write": "읽기 및 쓰기",
+    "confirm": "모든 채팅과 봇에서 {{name}} 연결을 끊을까요?",
+    "error": "Composio 키와 연결을 확인하고 새로고침하세요."
+  },
   "providerLimits": {
     "primary": "기본 계정",
     "backup": "예비 계정 {{number}}",

@@ -26,6 +26,7 @@ vi.mock('../api/client', () => ({
   api: {
     mcpServers: (...a: unknown[]) => mcpServers(...a),
     mcpProbe: (...a: unknown[]) => mcpProbe(...a),
+    composioStatus: async () => ({ configured: false, targets: {}, apps: [] }),
     connectionsStatus: (...a: unknown[]) => connectionsStatus(...a),
     connectionsMintState: (...a: unknown[]) => connectionsMintState(...a),
     connectionsPremint: () => Promise.resolve({ ok: true, preminting: [] }),

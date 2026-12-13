@@ -6,6 +6,7 @@ import { ChevronDown, Settings2 } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { CONNECTION_PROVIDER_PARAM, GOOGLE_ENTRY_SLUG, OAUTH_CLIENTS_QUERY_KEY, isGoogleSlug } from './connectionsLinks'
 import { OAuthAppPanel, OAuthClientWrittenContext, OAuthDraftsContext, OAuthDraftValuesContext, type OAuthDraftValues, type OAuthDraftValueStore } from './OAuthAppPanel'
+import { useComposioGallery } from './ComposioPanel'
 import ProviderLogo from './ProviderLogo'
 import { api, ApiError, type ConnectionMintState, type ConnectionStatus } from '../../api/client'
 import { useAppSelector } from '../../store'
@@ -963,7 +964,8 @@ export default function ConnectionsPage({ servicesEnabled = false }: { servicesE
   // the filter keeps would have stood; every other provider is its own card.
   // Every card stays mounted and a search only hides the ones it does not
   // match, so an unsaved OAuth app draft survives a search.
-  const matching = new Set(filteredProviders.map(provider => provider.slug))
+  const gallery = useComposioGallery(servicesEnabled, search)
+  const matching = new Set(gallery.hideNative ? [] : filteredProviders.map(provider => provider.slug))
   const allProviders = servicesEnabled ? CONNECTION_PROVIDERS : []
   const googleProviders = allProviders.filter(provider => isGoogleSlug(provider.slug))
   const googleMatching = googleProviders.filter(provider => matching.has(provider.slug))
@@ -1001,9 +1003,10 @@ export default function ConnectionsPage({ servicesEnabled = false }: { servicesE
               aria-label={t('pages.connectionsPage.search_services')}
               className="max-w-[520px] flex-1"
             />
-            <Badge variant="muted">{t('pages.connectionsPage.services_available', { value: matchingEntries.length })}</Badge>
+            <Badge variant="muted">{t('pages.connectionsPage.services_available', { value: matchingEntries.length + gallery.count })}</Badge>
           </div>}
 
+          {gallery.toolbar}
           {/* The gallery turned off (`connections_ui: false`) hides the cards,
               not the OAuth apps: a stored client must stay viewable, rotatable
               and removable, and this page is the only place that can. */}
@@ -1033,12 +1036,13 @@ export default function ConnectionsPage({ servicesEnabled = false }: { servicesE
             <ContentSkeleton rows={6} />
           ) : (
             <>
-            {servicesEnabled && filteredProviders.length === 0 && (
+            {servicesEnabled && !gallery.busy && matchingEntries.length + gallery.count === 0 && (
               <div className="rounded-lg border border-dashed border-border px-4 py-10 text-center text-sm text-muted">
                 {t('pages.connectionsPage.no_matching_services')}
               </div>
             )}
-            <div className="grid grid-cols-1 gap-3 xl:grid-cols-2 2xl:grid-cols-3" hidden={filteredProviders.length === 0}>
+            <div className="grid grid-cols-1 gap-3 xl:grid-cols-2 2xl:grid-cols-3" hidden={matchingEntries.length + gallery.count === 0}>
+              {gallery.connected}
               {(() => {
                 const cardModel = (provider: ConnectionProvider) => {
                 const server = serverForConnection(provider, servers)
@@ -1247,6 +1251,8 @@ export default function ConnectionsPage({ servicesEnabled = false }: { servicesE
                   )
                 })
               })()}
+              {gallery.cards}
+              {gallery.more}
             </div>
             </>
           )}

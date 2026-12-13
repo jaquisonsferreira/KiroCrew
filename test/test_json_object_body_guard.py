@@ -514,6 +514,7 @@ _CAP_REGISTER: dict[str, tuple[str, str]] = {
     # handlers/mcp.py and its owners: identifier/flag mutations take the cap; a full
     # server config (PUT detail) and per-server toolOverrides maps (apply) do not.
     "handlers/mcp_probe.py::api_mcp_quarantine_clear": ("<default>", _BOUNDED_CONTROL_FIELDS),
+    "handlers/composio.py::_respond": ("65536", _BOUNDED_EXPLICIT),
     # a profile name and one line of why
     "handlers/aws_access.py::api_aws_access": ("<default>", _BOUNDED_CONTROL_FIELDS),
     # an op, one entry of at most 2,000 characters and an id

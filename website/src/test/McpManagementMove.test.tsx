@@ -28,6 +28,7 @@ vi.mock('../api/client', () => ({
   ApiError: class ApiError extends Error {},
   api: {
     mcpServers: () => Promise.resolve([]),
+    composioStatus: async () => ({ configured: false, targets: {}, apps: [] }),
     connectionsStatus: () => Promise.resolve({ connections: [] }),
     connectionsMintState: () => Promise.resolve(undefined),
     connectionsPremint: () => Promise.resolve(undefined),

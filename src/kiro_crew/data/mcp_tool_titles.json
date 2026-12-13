@@ -106,6 +106,7 @@
     "resource_subscribe": "Subscribe to resource",
     "resource_subscriptions": "List resource subscriptions",
     "resource_unsubscribe": "Unsubscribe from resource",
+    "composio_apps": "Use connected Composio apps",
     "aws_access": "Ask for AWS access"
   },
   "kirocrew-dashboard": {

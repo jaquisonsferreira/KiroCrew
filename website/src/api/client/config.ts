@@ -6,6 +6,38 @@
 
 import type { ClientTransport } from './transport'
 
+export type ComposioListing = { app: string; name: string; description?: string; logo?: string; noAuth?: boolean; customOAuth?: boolean }
+export type ComposioTool = { slug: string; name: string; readOnly: boolean }
+export type ComposioAccount = {
+  id: string
+  alias: string
+  defaults: string[]
+  grants: Record<string, string>
+  selected?: Record<string, string[]>
+  status: 'pending' | 'active' | 'inactive' | 'missing' | 'unavailable'
+}
+export type ComposioStatus = {
+  configured: boolean
+  targets: Record<string, string>
+  apps: (ComposioListing & {
+    accounts?: ComposioAccount[]
+    selected?: Record<string, string[]>
+    tools: string[]
+    status: 'off' | 'pending' | 'active' | 'inactive' | 'missing' | 'unavailable'
+    grants: Record<string, string>
+  })[]
+}
+
+export type ComposioChange = { account?: string } & (
+  | { action: 'default'; app: string; target: string; enabled: boolean }
+  | { action: 'rename'; app: string; alias: string }
+  | { action: 'select'; app: string; target: string; tool: string; enabled: boolean }
+  | { action: 'connect'; app: string; alias?: string }
+  | { action: 'disconnect'; app: string }
+  | { action: 'grant'; app: string; target: string; mode: 'read' | 'write' | 'off' }
+)
+
+
 /**
  * Whether THIS MACHINE has an ACP backend's components installed.
  *
@@ -291,6 +323,12 @@ export function createConfigEndpoints({ post, put, j, jfetch: fetch }: ClientTra
       if (refresh) params.set('refresh', '1')
       return fetch(`/api/acp-backends/${backend}/accounts/limits?${params}`).then(j) as Promise<{ accounts: AccountReading[] }>
     },
+    composioCatalog: () => fetch('/api/composio?view=catalog').then(j) as Promise<{ apps: ComposioListing[] }>,
+    composioTools: (app: string, search: string, cursor: string) =>
+      fetch(`/api/composio?${new URLSearchParams({view: 'tools', app, search, cursor})}`).then(j) as Promise<{ tools: ComposioTool[]; cursor: string }>,
+    composioStatus: () => fetch('/api/composio').then(j) as Promise<ComposioStatus>,
+    composioChange: (change: ComposioChange) =>
+      post('/api/composio', change).then(j) as Promise<{ url?: string; account?: string }>,
     accountProfiles: (backend: AccountBackend) =>
       fetch(`/api/acp-backends/${backend}/accounts`).then(j) as Promise<ProfileList>,
     updateAccountProfile: (backend: AccountBackend, change: ProfileChange) =>
