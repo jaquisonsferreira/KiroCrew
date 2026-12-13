@@ -34,9 +34,26 @@ harness records `auto` as before.
 
 Claude Code and Codex chats can continue on another local profile of the
 same provider after a confirmed usage limit. The primary profile is the one
-the CLI normally uses. Sign in separately with each additional profile, then
-set the ordered list of absolute profile directories in the gateway environment
-before starting it. For example, on Linux or macOS:
+the CLI normally uses.
+
+In **Settings → Agent Harness**, open Claude or Codex and expand **Backup
+accounts**. Enter a nickname and select **Add account**. Run the generated
+command in the gateway terminal and finish the provider's login. For Windows,
+use PowerShell. **Verify and enable** checks the native CLI's exit status
+in that profile. This verifies local sign-in status only and makes no paid
+model request. Use a different login for each directory. The dashboard cannot
+detect two different profiles signed into the same account.
+
+The dashboard owner can manage up to 12 backup profiles per provider.
+Their order, nicknames and activation flags persist under
+`$KIROCREW_HOME/account-profiles/<backend>/profiles.json`. The CLI owns the
+credentials in each separate profile. **Pause** and **Unlink** affect future
+account switches. They leave already running chats and native logins intact.
+To revoke access, close those chats and sign out in the corresponding CLI
+profile before unlinking. The terminal's login command shows the profile path.
+
+Operators can also specify absolute profile directories in the gateway
+environment. These take priority over dashboard entries. For Linux or macOS:
 
 ```sh
 CLAUDE_CONFIG_DIR="$HOME/.claude-second" claude auth login
@@ -48,8 +65,7 @@ export KIROCREW_CODEX_BACKUPS="$HOME/.codex-second"
 Separate multiple paths with the platform path separator. Use only profiles
 authorized to see the same project and transcript. A profile also selects the
 CLI settings in that directory. No login secrets belong in the list. Remove
-conflicting API key or token overrides before use. Unset lists preserve normal
-single-account operation.
+conflicting API key or token overrides before use. With no configured backups, the primary profile handles every turn.
 
 The dashboard walks the list once per live chat and provider. It skips duplicate
 and missing directories. It retains the selected profile in memory until the

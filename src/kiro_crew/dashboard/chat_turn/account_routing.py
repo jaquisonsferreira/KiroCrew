@@ -7,31 +7,24 @@ import os
 from pathlib import Path
 from typing import Any
 
-from kiro_crew.agent_sdk.backends import ACP_BACKEND_CLAUDE, ACP_BACKEND_CODEX
 from kiro_crew.agent_sdk.capabilities import capabilities_of
-
-# Only the gateway operator chooses the paths. Never read them from a chat,
-# an agent spec or a project environment.
-_PROFILES = {
-    ACP_BACKEND_CLAUDE: (
-        "CLAUDE_CONFIG_DIR",
-        ".claude",
-        ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"),
-    ),
-    ACP_BACKEND_CODEX: ("CODEX_HOME", ".codex", ("CODEX_API_KEY", "OPENAI_API_KEY")),
-}
+from kiro_crew.dashboard.account_profiles import PROFILES as _PROFILES
+from kiro_crew.dashboard.account_profiles import enabled_paths, overridden
 
 
 def _backups(backend: str) -> list[str]:
-    variable, default, keys = _PROFILES[backend]
-    if any(os.environ.get(key) for key in keys):
+    variable, default, _ = _PROFILES[backend]
+    if overridden(backend):
         return []
     primary = Path(os.environ.get(variable) or Path.home() / default).resolve()
     seen = {primary}
     backups = []
-    for item in os.environ.get(f"KIROCREW_{backend.upper()}_BACKUPS", "").split(
-        os.pathsep
-    ):
+    configured = os.environ.get(f"KIROCREW_{backend.upper()}_BACKUPS", "").split(os.pathsep)
+    try:
+        configured.extend(enabled_paths(backend))
+    except (OSError, ValueError):
+        pass  # A damaged dashboard registry must not disable operator-provided paths.
+    for item in configured:
         path = Path(item)
         if not path.is_absolute() or not path.is_dir():
             continue
@@ -47,23 +40,17 @@ async def next_profile(turn: Any) -> tuple[str, str] | None:
     backend = capabilities_of(turn.client).backend
     if backend not in _PROFILES or turn._prompt_depth or turn.client is None:
         return None
-    if not os.environ.get(f"KIROCREW_{backend.upper()}_BACKUPS"):
-        return None
-    current = turn.slot._account_profiles.get((turn.session_key, backend))
+    tried = turn.slot._account_profiles.get((turn.session_key, backend), ())
     try:
         choices = await asyncio.to_thread(_backups, backend)
     except (OSError, RuntimeError):
         return None
-    if current:
-        if current not in choices:
-            return None
-        choices = choices[choices.index(current) + 1 :]
-    return (backend, choices[0]) if choices else None
+    # A new priority or a removed profile must neither skip the next available
+    # account nor put a spent account back into the same chat's retry chain.
+    return next(((backend, path) for path in choices if path not in tried), None)
 
 
-def profile_kwargs(
-    slot: Any, key: str, cfg: Any, override: str | None
-) -> dict[str, Any]:
+def profile_kwargs(slot: Any, key: str, cfg: Any, override: str | None) -> dict[str, Any]:
     """Keep a selected profile on subsequent claims only for its own backend."""
     profiles = getattr(slot, "_account_profiles", None)
     if not profiles or cfg is None:
@@ -79,5 +66,5 @@ def profile_kwargs(
         crew_backend=crewmate_backend_pin(cfg, key) if override is None else None,
         required_pick=None,
     )
-    path = profiles.get((key, backend))
-    return {"extra_env": {_PROFILES[backend][0]: path}} if path else {}
+    tried = profiles.get((key, backend))
+    return {"extra_env": {_PROFILES[backend][0]: tried[-1]}} if tried else {}

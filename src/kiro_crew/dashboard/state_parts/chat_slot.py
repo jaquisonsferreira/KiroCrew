@@ -899,7 +899,7 @@ class _ChatSlot:
         _source_links.init_source_links_fields(self)
         _slot_sidebar.init_sidebar_fields(self)
         _slot_todo.init_todo_fields(self)
-        self._account_profiles: dict[tuple[str, str], str] = {}
+        self._account_profiles: dict[tuple[str, str], list[str]] = {}
         _slot_ladder.init_ladder_fields(self)
         if memory_mode not in VALID_MEMORY_MODES:
             raise ValueError(

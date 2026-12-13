@@ -59,6 +59,9 @@ class RouteAccess:
 # Who may call a route is decided by its handler; the comment beside an entry only
 # records it.
 ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
+    # Owner dashboard only. Profile IDs never select caller-supplied filesystem paths.
+    ("GET", "/api/acp-backends/{backend}/accounts"): RouteAccess("accounts.list", UNSTABLE),
+    ("POST", "/api/acp-backends/{backend}/accounts"): RouteAccess("accounts.update", UNSTABLE),
     # Owner dashboard only (handlers/soft_confirm_rows.py). The write turns one
     # soft-confirm row on or off in the keystone denied_commands.json.
     ("GET", "/api/security/soft-confirm"): RouteAccess("security.soft_confirm.list", UNSTABLE),

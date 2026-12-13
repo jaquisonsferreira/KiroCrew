@@ -26,6 +26,13 @@ for a `/v1` route those stay the record of what is promised.
 | The review rule for a new entry | `a-route-declares-its-action-and-tier` in `AUTOSDE.yaml` |
 | The test that holds a Crew API route against its marks in the spec | `test/test_crew_api_status_marks.py` |
 
+The dashboard owner manages Claude and Codex backup profiles at
+`/api/acp-backends/{backend}/accounts`. GET lists profiles and POST adds,
+verifies, pauses, reorders or unlinks one. Both routes are unstable and
+check the dashboard owner before reading profile metadata or starting a
+CLI status check. The API accepts opaque IDs and labels only and never
+returns native credentials or CLI output.
+
 ## What a label is
 
 A label is a `RouteAccess(action, tier)`, an entry in `ROUTES` in `route_access`

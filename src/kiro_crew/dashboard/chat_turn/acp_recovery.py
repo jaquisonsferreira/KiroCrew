@@ -569,7 +569,7 @@ async def _on_account_limit(turn: _ChatTurn) -> bool:
     if _should_suppress_requeue(slot) or _stop_pressed(turn):
         return False
     backend, profile = choice
-    slot._account_profiles[turn.session_key, backend] = profile
+    slot._account_profiles.setdefault((turn.session_key, backend), []).append(profile)
     # Native session IDs and histories belong to the old CLI home. Rebuild
     # from Crew's transcript, preserving the dashboard session and model.
     turn.needs_conversation_discard = True

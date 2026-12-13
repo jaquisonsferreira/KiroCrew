@@ -453,7 +453,7 @@ async def test_profile_order_exhaustion_and_provider_isolation(tmp_path, monkeyp
     )
     for path in (first, second):
         assert await next_profile(turn) == ("codex", str(path))
-        slot._account_profiles[turn.session_key, "codex"] = str(path)
+        slot._account_profiles.setdefault((turn.session_key, "codex"), []).append(str(path))
     assert await next_profile(turn) is None
     cfg = SimpleNamespace(agent=SimpleNamespace(member_acp_backend="", acp_backend="codex"))
     assert profile_kwargs(slot, turn.session_key, cfg, "claude") == {}
