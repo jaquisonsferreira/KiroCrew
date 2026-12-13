@@ -490,6 +490,20 @@ describe('AgentBackendTab detail card', () => {
     expect(summary.className).not.toContain('text-warn-text')
   })
 
+  it('keeps the same account panel when the detail renders again', async () => {
+    acpBackendsMock.mockResolvedValue({
+      backends: [probeRow('kiro', card()), probeRow('claude', card())],
+    })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const view = () => <QueryClientProvider client={client}><AgentBackendTab /></QueryClientProvider>
+    const { rerender } = render(view())
+    await screen.findByTestId('agent-harness-about-summary')
+    highlight('Claude Code')
+    const signIn = screen.getByRole('button', { name: 'Sign in to primary account' })
+    rerender(view())
+    expect(screen.getByRole('button', { name: 'Sign in to primary account' })).toBe(signIn)
+  })
+
   it('warns that tools may run without asking only for Claude or an unverified approval', async () => {
     // A security note (Crew hands over its own credential) is counted but does not
     // turn the summary into a warning; Claude's own pre-approved tools and an

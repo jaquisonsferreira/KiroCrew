@@ -1,4 +1,34 @@
 {
+  "accountLogin": {
+    "primary": "Entrar en la cuenta principal",
+    "connect": "Conectar cuenta",
+    "connected": "Conectada",
+    "waiting": "Esperando autorización",
+    "working": "Iniciando sesión…",
+    "device": "Introduce este código en la página de OpenAI. No lo compartas.",
+    "open": "Abrir página de acceso",
+    "code": "Código de Claude",
+    "submit": "Enviar código",
+    "busy": "Cancela el otro inicio de sesión o espera a que termine.",
+    "expired": "El acceso caducó. Inténtalo de nuevo.",
+    "manual": "Usar la terminal"
+  },
+  "backupAccounts": {
+    "title": "Cuentas de respaldo",
+    "order": "Al alcanzar el límite, el chat prueba estas cuentas en orden. Añade solo cuentas que puedan acceder al historial.",
+    "override": "Una clave de acceso del entorno del gateway impide el cambio de cuenta.",
+    "label": "Alias de la cuenta",
+    "add": "Añadir cuenta",
+    "instructions": "Ejecuta el comando en el gateway, inicia sesión y verifica la cuenta.",
+    "verify": "Verificar y activar",
+    "enabled": "Activa",
+    "up": "Subir",
+    "pause": "Pausar",
+    "remove": "Desvincular",
+    "loginError": "Comprueba el inicio de sesión y la instalación de la CLI en el gateway.",
+    "labelError": "Elige otro alias.",
+    "error": "No se pudo actualizar la lista de cuentas."
+  },
   "commandCenter": {
     "automatic_cards": "Tarjetas automáticas para todas las sesiones",
     "card_disabled": "El contenido automático está desactivado. El estado en vivo y las decisiones nativas siguen disponibles.",

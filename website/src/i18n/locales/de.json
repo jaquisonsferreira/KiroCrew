@@ -1,4 +1,34 @@
 {
+  "accountLogin": {
+    "primary": "Beim Hauptkonto anmelden",
+    "connect": "Konto verbinden",
+    "connected": "Verbunden",
+    "waiting": "Warte auf Freigabe",
+    "working": "Anmeldung läuft…",
+    "device": "Code auf der OpenAI-Seite eingeben. Nicht weitergeben.",
+    "open": "Anmeldeseite öffnen",
+    "code": "Code von Claude",
+    "submit": "Code senden",
+    "busy": "Andere Anmeldung abbrechen oder deren Abschluss abwarten.",
+    "expired": "Anmeldung abgelaufen. Erneut versuchen.",
+    "manual": "Terminal verwenden"
+  },
+  "backupAccounts": {
+    "title": "Ersatzkonten",
+    "order": "Bei erreichtem Limit versucht der Chat diese Konten der Reihe nach. Nur Konten mit Zugriff auf den Verlauf hinzufügen.",
+    "override": "Ein Schlüssel in der Gateway-Umgebung verhindert den Kontowechsel.",
+    "label": "Kontoname",
+    "add": "Konto hinzufügen",
+    "instructions": "Befehl auf dem Gateway ausführen, anmelden und dann prüfen.",
+    "verify": "Prüfen und aktivieren",
+    "enabled": "Aktiviert",
+    "up": "Nach oben",
+    "pause": "Pausieren",
+    "remove": "Verknüpfung lösen",
+    "loginError": "Anmeldung und CLI-Installation auf dem Gateway prüfen.",
+    "labelError": "Anderen Namen wählen.",
+    "error": "Kontoliste konnte nicht aktualisiert werden."
+  },
   "commandCenter": {
     "automatic_cards": "Automatische Karten für alle Sitzungen",
     "card_disabled": "Automatische Inhalte sind aus. Live-Status und native Entscheidungen bleiben verfügbar.",

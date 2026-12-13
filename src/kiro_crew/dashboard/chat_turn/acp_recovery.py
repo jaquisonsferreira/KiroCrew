@@ -557,15 +557,79 @@ async def _on_acp_retryable(turn: _ChatTurn, exc) -> None:
         slot.append("error", _retry_msg, "msg msg-err", meta=gn.gateway_notice_meta(_give_up))
 
 
+async def _on_account_limit(turn: _ChatTurn) -> bool:
+    """Recover a spent allowance through the existing fresh-process replay."""
+    from kiro_crew.dashboard.chat_turn.account_routing import next_profile
+
+    slot = turn.slot
+    choice = await next_profile(turn)
+    if choice is None or _should_suppress_requeue(slot) or _stop_pressed(turn):
+        return False
+    await _persist_partial_reply(turn, "error: account usage limit")
+    if _should_suppress_requeue(slot) or _stop_pressed(turn):
+        return False
+    backend, profile = choice
+    slot._account_profiles.setdefault((turn.session_key, backend), []).append(profile)
+    # Native session IDs and histories belong to the old CLI home. Rebuild
+    # from Crew's transcript, preserving the dashboard session and model.
+    turn.needs_conversation_discard = True
+    slot.append(
+        "error",
+        f"Usage limit reached. Continuing with the next {backend} account.",
+        "msg msg-err",
+        meta={"kind": TRANSIENT_RETRY_KIND},
+    )
+    _queue_fresh_process_retry(turn, switched_account=True)
+    return True
+
+
+def _queue_fresh_process_retry(turn: _ChatTurn, *, switched_account: bool = False) -> None:
+    """Replay an unanswered request or continue after partial work, respecting Stop."""
+    slot = turn.slot
+    session_key = turn.session_key
+    _turn_emitted = turn._turn_emitted
+    _is_synthetic = turn._is_synthetic
+    _message_without_merge_cards = turn._message_without_merge_cards
+    # A sub-agent completion the model never read is still owed to the
+    # parent: as in the binding and image-history arms, it is queued as the
+    # completion it is, with no replay record a newer message could revoke.
+    if not _turn_emitted and _replay_owes_delivery(turn):
+        _requeue_owed_completion(turn)
+        return
+    if switched_account and _turn_emitted:
+        _requeue_text, _requeue_payload = _POSTTOKEN_RECOVER_MSG, RecoveryPayload.CONTINUATION
+    else:
+        _requeue_text, _requeue_payload = build_recovery_requeue(
+            _message_without_merge_cards,
+            _turn_emitted,
+            cause=ResetCause.CONNECTION_LOST,
+            message_is_synthetic=_is_synthetic,
+        )
+    # Snapshot BEFORE the enqueue: the reset in _turn_release_session
+    # (chat_turn/session_reset.py) is awaited, and a Stop landing there must veto the replay.
+    _snf_stop_gen = getattr(slot, "_stop_generation", 0)
+    _snf_session_stop_gen = _session_stop_generation(turn)
+    _snf_qid = _queue_recovery(
+        turn,
+        0,
+        _requeue_text,
+        kind=SYNTHETIC_RECOVERY_KIND,
+        payload=_requeue_payload,
+    )
+    replays_of(slot).arm(
+        ReplayFamily.SESSION_NOT_FOUND,
+        entry_id=_snf_qid or "",
+        session_key=session_key,
+        stop_gen=_snf_stop_gen,
+        session_stop_gen=_snf_session_stop_gen,
+    )
+
+
 async def _on_acp_session_not_found(turn: _ChatTurn, exc) -> None:
     """The session the turn spoke to is gone."""
     from kiro_crew.dashboard import gateway_notice as gn
 
-    _is_synthetic = turn._is_synthetic
-    _message_without_merge_cards = turn._message_without_merge_cards
     _prompt_depth = turn._prompt_depth
-    _turn_emitted = turn._turn_emitted
-    session_key = turn.session_key
     slot = turn.slot
     # The backend process is alive but holds no session under the id this
     # chat is bound to, so the dead-provider eviction never fires and a
@@ -614,36 +678,7 @@ async def _on_acp_session_not_found(turn: _ChatTurn, exc) -> None:
                 ),
             },
         )
-        # A sub-agent completion the model never read is still owed to the
-        # parent: as in the binding and image-history arms, it is queued as the
-        # completion it is, with no replay record a newer message could revoke.
-        if not _turn_emitted and _replay_owes_delivery(turn):
-            _requeue_owed_completion(turn)
-            return
-        _requeue_text, _requeue_payload = build_recovery_requeue(
-            _message_without_merge_cards,
-            _turn_emitted,
-            cause=ResetCause.CONNECTION_LOST,
-            message_is_synthetic=_is_synthetic,
-        )
-        # Snapshot BEFORE the enqueue: the reset in _turn_release_session
-        # (chat_turn/session_reset.py) is awaited, and a Stop landing there must veto the replay.
-        _snf_stop_gen = getattr(slot, "_stop_generation", 0)
-        _snf_session_stop_gen = _session_stop_generation(turn)
-        _snf_qid = _queue_recovery(
-            turn,
-            0,
-            _requeue_text,
-            kind=SYNTHETIC_RECOVERY_KIND,
-            payload=_requeue_payload,
-        )
-        replays_of(slot).arm(
-            ReplayFamily.SESSION_NOT_FOUND,
-            entry_id=_snf_qid or "",
-            session_key=session_key,
-            stop_gen=_snf_stop_gen,
-            session_stop_gen=_snf_session_stop_gen,
-        )
+        _queue_fresh_process_retry(turn)
     elif _creds:
         # The fresh process failed too, so the helper itself is broken
         # and a new chat would fail the same way: the provider's own

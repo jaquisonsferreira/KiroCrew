@@ -1,4 +1,34 @@
 {
+  "accountLogin": {
+    "primary": "Sign in to primary account",
+    "connect": "Connect account",
+    "connected": "Connected",
+    "waiting": "Waiting for authorization",
+    "working": "Signing in…",
+    "device": "Enter this code on the OpenAI page. Never share it.",
+    "open": "Open sign-in page",
+    "code": "Code from Claude",
+    "submit": "Submit code",
+    "busy": "Cancel the other sign-in or wait for it to finish.",
+    "expired": "Sign-in expired. Try again.",
+    "manual": "Use the terminal"
+  },
+  "backupAccounts": {
+    "title": "Backup accounts",
+    "order": "After a usage limit, chats try these accounts in order. Only add accounts that may access the chat history.",
+    "override": "A login key in the gateway environment blocks account switching.",
+    "label": "Account nickname",
+    "add": "Add account",
+    "instructions": "Run this on the gateway host, finish signing in, then verify.",
+    "verify": "Verify and enable",
+    "enabled": "Enabled",
+    "up": "Move up",
+    "pause": "Pause",
+    "remove": "Unlink",
+    "loginError": "Check the login and CLI installation on the gateway host.",
+    "labelError": "Choose a different nickname.",
+    "error": "Couldn’t update the account list."
+  },
   "app": {
     "apps": "Apps",
     "changelog": "Changelog",

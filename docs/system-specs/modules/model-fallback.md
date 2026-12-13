@@ -30,6 +30,60 @@ serves after the swap (the marker, the walk's active entry and the returned cand
 so the restore probe compares the marker against what the session runs. Every other
 harness records `auto` as before.
 
+## Dashboard account failover
+
+Claude Code and Codex chats can continue on another local profile of the
+same provider after a confirmed usage limit. The primary profile is the one
+the CLI normally uses.
+
+In **Settings → Agent Harness**, open Claude or Codex. Sign in to the
+primary account or expand **Backup accounts**, enter a nickname, select
+**Add account** and then **Connect account**. The gateway needs the native
+CLI on its PATH. Open the provider link and keep the dashboard open.
+Enter the Codex device code only on the OpenAI page. If Claude returns
+an authorization code, paste it into the dashboard and submit it.
+
+One login per provider can run at a time. Cancel it from the dashboard
+or let it expire after ten minutes. After a successful login, the gateway
+checks the CLI's sign-in status and enables the backup automatically.
+For manual setup, expand **Use the terminal**, run the command in the
+gateway terminal (PowerShell on Windows), then select **Verify and enable**.
+Neither check makes a paid model request. Use a different login for each
+directory. The dashboard cannot detect duplicate accounts across profiles.
+
+The dashboard owner can manage up to 12 backup profiles per provider.
+Their order, nicknames and activation flags persist under
+`$KIROCREW_HOME/account-profiles/<backend>/profiles.json`. The CLI owns the
+credentials in each separate profile. **Pause** and **Unlink** affect future
+account switches. They leave already running chats and native logins intact.
+To revoke access, close those chats and sign out in the corresponding CLI
+profile before unlinking. The terminal's login command shows the profile path.
+
+Operators can also specify absolute profile directories in the gateway
+environment. These take priority over dashboard entries. For Linux or macOS:
+
+```sh
+CLAUDE_CONFIG_DIR="$HOME/.claude-second" claude auth login
+CODEX_HOME="$HOME/.codex-second" codex login
+export KIROCREW_CLAUDE_BACKUPS="$HOME/.claude-second"
+export KIROCREW_CODEX_BACKUPS="$HOME/.codex-second"
+```
+
+Separate multiple paths with the platform path separator. Use only profiles
+authorized to see the same project and transcript. A profile also selects the
+CLI settings in that directory. No login secrets belong in the list. Remove
+conflicting API key or token overrides before use. With no configured backups, the primary profile handles every turn.
+
+The dashboard walks the list once per live chat and provider. It skips duplicate
+and missing directories. It retains the selected profile in memory until the
+slot is recreated or the gateway restarts. If no further profile is available,
+the normal limit notice applies. A retry starts a fresh native conversation
+from Crew history. It repeats an unanswered request or sends a continuation
+after output or tool activity. Stop cancels a queued retry. Authentication
+failures and temporary throttling do not trigger account changes. The selected
+model and provider remain under the usual controls. This path does not cover
+standalone CLI runs or independent background workers.
+
 ## Configuration
 
 `AgentConfig.fallback_model` is normalized by

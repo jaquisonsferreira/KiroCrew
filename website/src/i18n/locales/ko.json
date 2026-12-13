@@ -1,4 +1,34 @@
 {
+  "accountLogin": {
+    "primary": "기본 계정에 로그인",
+    "connect": "계정 연결",
+    "connected": "연결됨",
+    "waiting": "승인 대기 중",
+    "working": "로그인 중…",
+    "device": "OpenAI 페이지에 코드를 입력하세요. 공유하지 마세요.",
+    "open": "로그인 페이지 열기",
+    "code": "Claude 코드",
+    "submit": "코드 제출",
+    "busy": "다른 로그인을 취소하거나 완료될 때까지 기다리세요.",
+    "expired": "로그인이 만료되었습니다. 다시 시도하세요.",
+    "manual": "터미널 사용"
+  },
+  "backupAccounts": {
+    "title": "예비 계정",
+    "order": "한도에 도달하면 순서대로 계정을 시도합니다. 대화 기록을 볼 수 있는 계정만 추가하세요.",
+    "override": "게이트웨이 환경의 키가 계정 전환을 차단합니다.",
+    "label": "계정 별칭",
+    "add": "계정 추가",
+    "instructions": "게이트웨이에서 명령을 실행하고 로그인한 후 확인하세요.",
+    "verify": "확인 후 활성화",
+    "enabled": "활성화됨",
+    "up": "위로 이동",
+    "pause": "일시 중지",
+    "remove": "연결 해제",
+    "loginError": "게이트웨이의 로그인 상태와 CLI 설치를 확인하세요.",
+    "labelError": "다른 별칭을 선택하세요.",
+    "error": "계정 목록을 업데이트할 수 없습니다."
+  },
   "commandCenter": {
     "automatic_cards": "모든 세션의 카드 자동 생성",
     "card_disabled": "자동 콘텐츠가 꺼져 있습니다. 실시간 상태와 기본 결정 기능은 계속 사용할 수 있습니다.",

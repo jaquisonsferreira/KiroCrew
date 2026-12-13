@@ -1,4 +1,34 @@
 {
+  "accountLogin": {
+    "primary": "Accedi all’account principale",
+    "connect": "Collega account",
+    "connected": "Collegato",
+    "waiting": "In attesa di autorizzazione",
+    "working": "Accesso in corso…",
+    "device": "Inserisci il codice nella pagina di OpenAI. Non condividerlo.",
+    "open": "Apri pagina di accesso",
+    "code": "Codice di Claude",
+    "submit": "Invia codice",
+    "busy": "Annulla l’altro accesso o attendi che termini.",
+    "expired": "Accesso scaduto. Riprova.",
+    "manual": "Usa il terminale"
+  },
+  "backupAccounts": {
+    "title": "Account di riserva",
+    "order": "Al raggiungimento del limite, la chat prova questi account in ordine. Aggiungi solo account autorizzati a leggere la cronologia.",
+    "override": "Una chiave nell’ambiente del gateway impedisce il cambio di account.",
+    "label": "Alias account",
+    "add": "Aggiungi account",
+    "instructions": "Esegui il comando sul gateway, accedi e verifica l’account.",
+    "verify": "Verifica e attiva",
+    "enabled": "Attivo",
+    "up": "Sposta su",
+    "pause": "Sospendi",
+    "remove": "Scollega",
+    "loginError": "Controlla l’accesso e l’installazione della CLI sul gateway.",
+    "labelError": "Scegli un altro alias.",
+    "error": "Impossibile aggiornare gli account."
+  },
   "commandCenter": {
     "automatic_cards": "Schede automatiche per tutte le sessioni",
     "card_disabled": "I contenuti automatici sono disattivati. Stato in tempo reale e decisioni native restano disponibili.",

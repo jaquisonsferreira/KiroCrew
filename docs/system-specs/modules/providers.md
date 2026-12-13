@@ -2373,7 +2373,10 @@ For an agent explicitly granted `kirocrew-dashboard` or `kirocrew-work`, the Cod
 mirror rebuilds that server's direct launch from the gateway-managed entry and
 injects that session's identity, so a Conductor Mode chat and its worker have both
 dispatch and the work ledger on a default install. Both creation and resume use
-this projection. The Codex harness sets
+this projection. If the gateway overlay names either server but supplies no
+matching stub element, the managed launch remains eligible under the same grant
+and restriction checks. A present, rejected stub does not trigger this fallback.
+The Codex harness sets
 `DISABLE_MCP_CONFIG_FILTERING=true`: codex-acp otherwise drops a session entry
 when global Codex configuration declares the same name, leaving an unbound
 server in place of the verified mount. A Kiro Crew server is never left out for

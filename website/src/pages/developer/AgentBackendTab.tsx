@@ -24,6 +24,7 @@ import { CrewmateHarnessLine } from './CrewmateHarnessLine'
 import { KasBundleCard, KasEngineDeepLink } from './KasBundleCard'
 import { OrchestratorMemoryDeepLink, OrchestratorMemoryToggle } from './OrchestratorMemoryToggle'
 import { StrandsSetupCard, StrandsSetupDeepLink } from './StrandsSetupCard'
+import { AccountProfiles } from './AccountProfiles'
 import { DeepSeekKeyCard } from './DeepSeekKeyCard'
 import { MCP_SERVERS_HREF } from '../connections/connectionsLinks'
 import { KIRO_SIGN_IN_BACKEND } from './kiroSignInLink'
@@ -1542,6 +1543,9 @@ export function AgentBackendTab() {
                       <ErrorBoundary scope="developer-kiro-account-status" fallback={null}>
                         <KiroAccountStatusLine />
                       </ErrorBoundary>
+                    )}
+                    {(value === CLAUDE || value === 'codex') && offered.includes(value) && (
+                      <AccountProfiles key={`accounts-${value}`} backend={value} />
                     )}
                     {value === STRANDS && (
                       <ErrorBoundary scope="developer-strands-setup" fallback={null}>

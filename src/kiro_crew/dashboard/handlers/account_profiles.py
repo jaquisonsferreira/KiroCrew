@@ -1,0 +1,43 @@
+"""List and edit local CLI backup accounts for the dashboard owner."""
+
+import asyncio
+
+from aiohttp import web
+
+from kiro_crew.dashboard.account_login import LOGINS
+from kiro_crew.dashboard.account_profiles import profiles
+from kiro_crew.dashboard.handlers.acp_backend_status import _deny_non_owner
+from kiro_crew.dashboard.handlers.source_providers import (
+    is_host_owner_dashboard_request,
+)
+
+
+async def api_account_profiles(request: web.Request) -> web.Response:
+    denial = await _deny_non_owner(request, operation="acp_account_profiles")
+    if denial is not None:
+        return denial
+    if not is_host_owner_dashboard_request(request):
+        return web.json_response({"error": "owner_only"}, status=403)
+    backend = request.match_info["backend"]
+    try:
+        update = None
+        if request.method == "POST":
+            if request.content_type != "application/json":
+                raise ValueError("body")
+            update = await request.json()
+            if not isinstance(update, dict):
+                raise ValueError("body")
+        if update and update.get("action") in ("start", "status", "submit", "cancel"):
+            data = await request.app[LOGINS].handle(backend, update)
+        else:
+            data = await asyncio.to_thread(profiles, backend, update)
+    except ValueError as exc:
+        code = (
+            str(exc)
+            if str(exc) in ("login", "label", "expired", "login_busy", "missing_cli", "override")
+            else "invalid_profile"
+        )
+        return web.json_response({"error": code, "code": code}, status=400)
+    except OSError:
+        return web.json_response({"error": "profile_unavailable"}, status=503)
+    return web.json_response(data, headers={"Cache-Control": "no-store"})
