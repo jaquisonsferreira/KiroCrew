@@ -220,6 +220,16 @@ export interface OptimizerInstructions {
   max_chars: number
 }
 
+export type AccountBackend = 'claude' | 'codex'
+export type ProfileChange =
+  | { action: 'add'; label: string }
+  | { action: 'pause' | 'enable' | 'up' | 'remove'; id: string }
+export interface ProfileList {
+  accounts: { id: string; label: string; enabled: boolean; command: string | null }[]
+  overridden: boolean
+  limit: number
+}
+
 export function createConfigEndpoints({ post, put, j, jfetch: fetch }: ClientTransport) {
   const settings = {
     // Agent config
@@ -251,6 +261,10 @@ export function createConfigEndpoints({ post, put, j, jfetch: fetch }: ClientTra
     // `kiro_selection_runs_on_kas`: `agent.acp_backend` is stored as Kiro CLI and
     // sessions run it on KAS, so the Agent Harness panel offers to save KAS.
     // `kiro_cli_runs_on_kas`: a Kiro CLI pick would run on KAS here, whatever is saved.
+    accountProfiles: (backend: AccountBackend) =>
+      fetch(`/api/acp-backends/${backend}/accounts`).then(j) as Promise<ProfileList>,
+    updateAccountProfile: (backend: AccountBackend, change: ProfileChange) =>
+      post(`/api/acp-backends/${backend}/accounts`, change).then(j) as Promise<ProfileList>,
     acpBackends: () =>
       fetch('/api/acp-backends').then(j) as Promise<{
         backends: AcpBackendProbe[]

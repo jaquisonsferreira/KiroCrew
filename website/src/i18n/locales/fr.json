@@ -1,4 +1,20 @@
 {
+  "backupAccounts": {
+    "title": "Comptes de secours",
+    "order": "Une fois le quota atteint, le chat essaie ces comptes dans l’ordre. Ajoutez uniquement des comptes autorisés à lire l’historique.",
+    "override": "Une clé dans l’environnement de la passerelle empêche de changer de compte.",
+    "label": "Nom du compte",
+    "add": "Ajouter un compte",
+    "instructions": "Exécutez la commande sur la passerelle, connectez-vous puis vérifiez le compte.",
+    "verify": "Vérifier et activer",
+    "enabled": "Activé",
+    "up": "Monter",
+    "pause": "Suspendre",
+    "remove": "Dissocier",
+    "loginError": "Vérifiez la connexion et l’installation de la CLI sur la passerelle.",
+    "labelError": "Choisissez un autre nom.",
+    "error": "Impossible de mettre à jour la liste des comptes."
+  },
   "commandCenter": {
     "automatic_cards": "Cartes automatiques pour toutes les sessions",
     "card_disabled": "Le contenu automatique est désactivé. L’état en direct et les décisions natives restent disponibles.",

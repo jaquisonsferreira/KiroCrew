@@ -1,4 +1,20 @@
 {
+  "backupAccounts": {
+    "title": "备用账号",
+    "order": "达到用量上限后，聊天会依次尝试这些账号。请仅添加有权查看聊天记录的账号。",
+    "override": "网关环境中的密钥阻止了账号切换。",
+    "label": "账号昵称",
+    "add": "添加账号",
+    "instructions": "在网关主机上运行命令，完成登录后验证账号。",
+    "verify": "验证并启用",
+    "enabled": "已启用",
+    "up": "上移",
+    "pause": "暂停",
+    "remove": "解除关联",
+    "loginError": "请检查网关主机上的登录状态和 CLI 安装情况。",
+    "labelError": "请使用其他昵称。",
+    "error": "无法更新账号列表。"
+  },
   "commandCenter": {
     "automatic_cards": "为所有会话自动生成卡片",
     "card_disabled": "自动内容已关闭。实时状态和原生决策控件仍可使用。",

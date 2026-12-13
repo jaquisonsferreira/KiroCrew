@@ -1,4 +1,20 @@
 {
+  "backupAccounts": {
+    "title": "Contas de reserva",
+    "order": "Ao atingir o limite, o chat tenta estas contas na ordem da lista. Adicione apenas contas que possam acessar o histórico.",
+    "override": "Uma chave de acesso no ambiente do gateway impede a troca de conta.",
+    "label": "Apelido da conta",
+    "add": "Adicionar conta",
+    "instructions": "Execute no servidor do gateway, conclua o login e verifique a conta.",
+    "verify": "Verificar e ativar",
+    "enabled": "Ativa",
+    "up": "Mover para cima",
+    "pause": "Pausar",
+    "remove": "Desvincular",
+    "loginError": "Confira o login e a instalação da CLI no servidor do gateway.",
+    "labelError": "Escolha outro apelido.",
+    "error": "Não foi possível atualizar a lista de contas."
+  },
   "commandCenter": {
     "automatic_cards": "Cartões automáticos para todas as sessões",
     "card_disabled": "O conteúdo automático está desativado. O estado em tempo real e as decisões nativas continuam disponíveis.",
