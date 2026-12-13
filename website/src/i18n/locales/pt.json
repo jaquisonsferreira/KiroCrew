@@ -1,4 +1,18 @@
 {
+  "accountLogin": {
+    "primary": "Entrar na conta principal",
+    "connect": "Conectar conta",
+    "connected": "Conectada",
+    "waiting": "Aguardando autorização",
+    "working": "Entrando…",
+    "device": "Digite este código na página da OpenAI. Não compartilhe o código.",
+    "open": "Abrir página de login",
+    "code": "Código do Claude",
+    "submit": "Enviar código",
+    "busy": "Cancele o outro login ou aguarde a conclusão.",
+    "expired": "O login expirou. Tente novamente.",
+    "manual": "Usar o terminal"
+  },
   "backupAccounts": {
     "title": "Contas de reserva",
     "order": "Ao atingir o limite, o chat tenta estas contas na ordem da lista. Adicione apenas contas que possam acessar o histórico.",

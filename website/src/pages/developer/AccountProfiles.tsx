@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ArrowUp, Check, Plus, Users } from 'lucide-react'
 
+import { ProviderLogin } from './ProviderLogin'
 import { apiErrorCode } from '../../api/apiError'
 import { api } from '../../api/client'
 import type { AccountBackend, ProfileChange } from '../../api/client/config'
@@ -38,83 +39,90 @@ export function AccountProfiles({ backend }: { backend: AccountBackend }) {
     : code === 'label' ? t('backupAccounts.labelError') : t('backupAccounts.error')
 
   return (
-    <details className="border-t border-border pt-3" open={open}>
-      <summary className="cursor-pointer text-sm font-medium text-text" onClick={event => {
-        event.preventDefault()
-        setOpen(value => !value)
-      }}>
-        <Users className="lucide-inline" size={16} /> {t('backupAccounts.title')}
-      </summary>
-      <div className="mt-3 space-y-3 text-[13px]" aria-busy={list.isLoading || busy}>
-        {list.isLoading && <p role="status">{t('crewWorkerKit.loading')}</p>}
-        {list.isError && (
-          <div>
-            <ErrorNotice message={t('backupAccounts.error')} variant="inline" noHandoffReason="Account setup may be needed to start the agent." />
-            <Btn onClick={() => void list.refetch()}>{t('crewWorkerKit.retry')}</Btn>
-          </div>
-        )}
-        {data && (
-          <>
-            <p className="text-muted">{t('backupAccounts.order')}</p>
-            {data.overridden && <p role="status" className="text-text">{t('backupAccounts.override')}</p>}
-            <ol className="space-y-2">
-              {data.accounts.map(({ id, label: name, enabled, command }, index) => (
-                <li key={id} className="space-y-2 rounded-lg border border-border p-3">
-                  <div role="group" aria-label={name} className="flex flex-wrap items-center gap-2">
-                    <strong className="min-w-0 break-all">{name}</strong>
-                    {enabled && <Badge variant="ok">{t('backupAccounts.enabled')}</Badge>}
-                    <div className="ml-auto flex flex-wrap items-center gap-1">
-                      {index > 0 && (
-                        <Btn disabled={busy} aria-label={t('backupAccounts.up')} title={t('backupAccounts.up')}
-                          onClick={() => edit.mutate({ action: 'up', id })}>
-                          <ArrowUp size={14} />
+    <section className="space-y-3 border-t border-border pt-3">
+      <ProviderLogin backend={backend} id="primary" />
+      <details open={open}>
+        <summary className="cursor-pointer text-sm font-medium text-text" onClick={event => {
+          event.preventDefault()
+          setOpen(value => !value)
+        }}>
+          <Users className="lucide-inline" size={16} /> {t('backupAccounts.title')}
+        </summary>
+        <div className="mt-3 space-y-3 text-[13px]" aria-busy={list.isLoading || busy}>
+          {list.isLoading && <p role="status">{t('crewWorkerKit.loading')}</p>}
+          {list.isError && (
+            <div>
+              <ErrorNotice message={t('backupAccounts.error')} variant="inline" noHandoffReason="Account setup may be needed to start the agent." />
+              <Btn onClick={() => void list.refetch()}>{t('crewWorkerKit.retry')}</Btn>
+            </div>
+          )}
+          {data && (
+            <>
+              <p className="text-muted">{t('backupAccounts.order')}</p>
+              {data.overridden && <p role="status" className="text-text">{t('backupAccounts.override')}</p>}
+              <ol className="space-y-2">
+                {data.accounts.map(({ id, label: name, enabled, command }, index) => (
+                  <li key={id} className="space-y-2 rounded-lg border border-border p-3">
+                    <div role="group" aria-label={name} className="flex flex-wrap items-center gap-2">
+                      <strong className="min-w-0 break-all">{name}</strong>
+                      {enabled && <Badge variant="ok">{t('backupAccounts.enabled')}</Badge>}
+                      <div className="ml-auto flex flex-wrap items-center gap-1">
+                        {index > 0 && (
+                          <Btn disabled={busy} aria-label={t('backupAccounts.up')} title={t('backupAccounts.up')}
+                            onClick={() => edit.mutate({ action: 'up', id })}>
+                            <ArrowUp size={14} />
+                          </Btn>
+                        )}
+                        {enabled && (
+                          <Btn disabled={busy} onClick={() => edit.mutate({ action: 'pause', id })}>
+                            {t('backupAccounts.pause')}
+                          </Btn>
+                        )}
+                        <Btn danger disabled={busy} onClick={() => edit.mutate({ action: 'remove', id })}>
+                          {t('backupAccounts.remove')}
                         </Btn>
-                      )}
-                      {enabled && (
-                        <Btn disabled={busy} onClick={() => edit.mutate({ action: 'pause', id })}>
-                          {t('backupAccounts.pause')}
-                        </Btn>
-                      )}
-                      <Btn danger disabled={busy} onClick={() => edit.mutate({ action: 'remove', id })}>
-                        {t('backupAccounts.remove')}
-                      </Btn>
-                    </div>
-                  </div>
-                  {command && (
-                    <>
-                      <p className="text-muted">{t('backupAccounts.instructions')}</p>
-                      <div className="flex min-w-0 items-center gap-2">
-                        <div className="min-w-0 flex-1"><CopyCommand>{command}</CopyCommand></div>
-                        <RunInTerminalBtn code={command} />
                       </div>
-                      <Btn primary disabled={busy || data.overridden}
-                        busy={busy && edit.variables?.action === 'enable' && edit.variables.id === id}
-                        onClick={() => edit.mutate({ action: 'enable', id })}>
-                        <Check size={14} /> {t('backupAccounts.verify')}
-                      </Btn>
-                    </>
-                  )}
-                </li>
-              ))}
-            </ol>
-            {data.accounts.length < data.limit && (
-              <form className="flex flex-wrap items-center gap-2" onSubmit={event => {
-                event.preventDefault()
-                if (label.trim() && !busy) edit.mutate({ action: 'add', label: label.trim() })
-              }}>
-                <Input className="min-w-0 flex-1 basis-40" value={label} maxLength={48} disabled={busy}
-                  aria-label={t('backupAccounts.label')} placeholder={t('backupAccounts.label')}
-                  onChange={event => setLabel(event.target.value)} />
-                <Btn type="submit" disabled={!label.trim() || busy}>
-                  <Plus size={14} /> {t('backupAccounts.add')}
-                </Btn>
-              </form>
-            )}
-            {edit.isError && <ErrorNotice message={error} variant="inline" onDismiss={edit.reset}
-              noHandoffReason="This profile may be needed to start the agent." />}
-          </>
-        )}
-      </div>
-    </details>
+                    </div>
+                    {command && (
+                      <>
+                        <ProviderLogin backend={backend} id={id} disabled={busy || data.overridden} />
+                        <details className="space-y-2">
+                          <summary className="cursor-pointer text-muted">{t('accountLogin.manual')}</summary>
+                          <p className="text-muted">{t('backupAccounts.instructions')}</p>
+                          <div className="flex min-w-0 items-center gap-2">
+                            <div className="min-w-0 flex-1"><CopyCommand>{command}</CopyCommand></div>
+                            <RunInTerminalBtn code={command} />
+                          </div>
+                          <Btn primary disabled={busy || data.overridden}
+                            busy={busy && edit.variables?.action === 'enable' && edit.variables.id === id}
+                            onClick={() => edit.mutate({ action: 'enable', id })}>
+                            <Check size={14} /> {t('backupAccounts.verify')}
+                          </Btn>
+                        </details>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ol>
+              {data.accounts.length < data.limit && (
+                <form className="flex flex-wrap items-center gap-2" onSubmit={event => {
+                  event.preventDefault()
+                  if (label.trim() && !busy) edit.mutate({ action: 'add', label: label.trim() })
+                }}>
+                  <Input className="min-w-0 flex-1 basis-40" value={label} maxLength={48} disabled={busy}
+                    aria-label={t('backupAccounts.label')} placeholder={t('backupAccounts.label')}
+                    onChange={event => setLabel(event.target.value)} />
+                  <Btn type="submit" disabled={!label.trim() || busy}>
+                    <Plus size={14} /> {t('backupAccounts.add')}
+                  </Btn>
+                </form>
+              )}
+              {edit.isError && <ErrorNotice message={error} variant="inline" onDismiss={edit.reset}
+                noHandoffReason="This profile may be needed to start the agent." />}
+            </>
+          )}
+        </div>
+      </details>
+    </section>
   )
 }

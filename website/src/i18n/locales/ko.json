@@ -1,4 +1,18 @@
 {
+  "accountLogin": {
+    "primary": "기본 계정에 로그인",
+    "connect": "계정 연결",
+    "connected": "연결됨",
+    "waiting": "승인 대기 중",
+    "working": "로그인 중…",
+    "device": "OpenAI 페이지에 코드를 입력하세요. 공유하지 마세요.",
+    "open": "로그인 페이지 열기",
+    "code": "Claude 코드",
+    "submit": "코드 제출",
+    "busy": "다른 로그인을 취소하거나 완료될 때까지 기다리세요.",
+    "expired": "로그인이 만료되었습니다. 다시 시도하세요.",
+    "manual": "터미널 사용"
+  },
   "backupAccounts": {
     "title": "예비 계정",
     "order": "한도에 도달하면 순서대로 계정을 시도합니다. 대화 기록을 볼 수 있는 계정만 추가하세요.",

@@ -1,4 +1,18 @@
 {
+  "accountLogin": {
+    "primary": "Accedi all’account principale",
+    "connect": "Collega account",
+    "connected": "Collegato",
+    "waiting": "In attesa di autorizzazione",
+    "working": "Accesso in corso…",
+    "device": "Inserisci il codice nella pagina di OpenAI. Non condividerlo.",
+    "open": "Apri pagina di accesso",
+    "code": "Codice di Claude",
+    "submit": "Invia codice",
+    "busy": "Annulla l’altro accesso o attendi che termini.",
+    "expired": "Accesso scaduto. Riprova.",
+    "manual": "Usa il terminale"
+  },
   "backupAccounts": {
     "title": "Account di riserva",
     "order": "Al raggiungimento del limite, la chat prova questi account in ordine. Aggiungi solo account autorizzati a leggere la cronologia.",

@@ -109,3 +109,163 @@ async def test_live_chat_skips_spent_accounts_after_reordering_and_unlink(store,
     change("remove", id=second["id"])
     assert (await next_profile(turn))[1].endswith(third["id"])
     assert tried[0].endswith(first["id"])
+
+
+@pytest.mark.parametrize(
+    "backend,url",
+    [
+        ("claude", "https://claude.ai.evil.test/oauth/authorize"),
+        ("claude", "https://evil.test@claude.ai/oauth/authorize"),
+        ("claude", "https://claude.ai/docs"),
+        ("codex", "https://auth.openai.com.evil.test/codex/device"),
+        ("codex", "http://auth.openai.com/codex/device"),
+        ("codex", "https://auth.openai.com/help"),
+    ],
+)
+def test_login_rejects_unrelated_links(backend, url):
+    from kiro_crew.dashboard.account_login import challenge
+
+    assert challenge(backend, f"{url}\nABCD-12345\n") is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("backend", ["claude", "codex"])
+@pytest.mark.parametrize("primary", [False, True])
+async def test_interactive_login_pipe_and_profile_activation(store, monkeypatch, backend, primary):
+    import asyncio
+
+    from kiro_crew.dashboard.account_login import Logins
+
+    variable = registry.PROFILES[backend][0]
+    uid = (
+        "primary"
+        if primary
+        else registry.profiles(backend, {"action": "add", "label": "Second"})["accounts"][0]["id"]
+    )
+    home = store / "primary" if primary else store / "account-profiles" / backend / uid
+    monkeypatch.setattr(registry.shutil, "which", lambda _: str(store / backend))
+    monkeypatch.setattr(registry, "_signed_in", lambda b, p: b == backend and p == home)
+    monkeypatch.setattr("kiro_crew.dashboard.account_login._signed_in", registry._signed_in)
+    output = asyncio.StreamReader()
+    process = MagicMock(stdout=output, returncode=None, wait=AsyncMock(return_value=0))
+    process.stdin.drain = AsyncMock()
+    spawn = AsyncMock(return_value=process)
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+    logins = Logins()
+    result = await logins.handle(backend, {"action": "start", "id": uid})
+    key = {"id": uid, "loginId": result["loginId"]}
+    login = logins.live[backend]
+    url = (
+        "https://auth.openai.com/codex/device"
+        if backend == "codex"
+        else "https://claude.ai/oauth/authorize?state=example"
+    )
+    output.feed_data(f"private diagnostic\n\x1b[34m{url[:16]}".encode())
+    await asyncio.sleep(0)
+    assert login.state == "starting"
+    output.feed_data(f"{url[16:]}\x1b[0m\nABCD-12345\n".encode())
+    await asyncio.sleep(0)
+    assert spawn.await_args.kwargs["env"][variable] == str(home)
+    assert spawn.await_args.args[1:] == (
+        ("login", "--device-auth") if backend == "codex" else ("auth", "login")
+    )
+    reply = await logins.handle(backend, {**key, "action": "status"})
+    assert reply["url"] == url
+    assert "diagnostic" not in str(reply)
+    assert not _backups(backend)
+    with pytest.raises(ValueError, match="expired"):
+        await logins.handle(backend, {**key, "loginId": "wrong", "action": "status"})
+    with pytest.raises(ValueError, match="login_busy"):
+        await logins.handle(backend, {"id": uid, "action": "start"})
+    if backend == "claude":
+        with pytest.raises(ValueError):
+            await logins.handle(backend, {**key, "action": "submit", "code": "one\ntwo"})
+        sent = await logins.handle(backend, {**key, "action": "submit", "code": "example#state"})
+        assert "example#state" not in str(sent)
+        process.stdin.write.assert_called_once_with(b"example#state\n")
+    else:
+        assert reply["deviceCode"] == "ABCD-12345"
+        with pytest.raises(ValueError):
+            await logins.handle(backend, {**key, "action": "submit", "code": "example"})
+    process.returncode = 0
+    output.feed_eof()
+    await login.task
+    assert login.snapshot() == {"state": "connected", "loginId": key["loginId"]}
+    assert _backups(backend) == ([] if primary else [str(home)])
+
+
+@pytest.mark.asyncio
+async def test_interactive_cancel_reaps_child_and_clears_challenge(store, monkeypatch):
+    import asyncio
+
+    from kiro_crew.dashboard.account_login import Logins
+
+    monkeypatch.setattr(registry.shutil, "which", lambda _: str(store / "codex"))
+    output = asyncio.StreamReader()
+    process = MagicMock(stdout=output, returncode=None)
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", AsyncMock(return_value=process))
+    reap = AsyncMock()
+    monkeypatch.setattr("kiro_crew.platform_compat.kill_and_reap", reap)
+    logins = Logins()
+    result = await logins.handle("codex", {"action": "start", "id": "primary"})
+    output.feed_data(b"https://auth.openai.com/codex/device\nABCD-12345\n")
+    await asyncio.sleep(0)
+    data = await logins.handle(
+        "codex", {"action": "cancel", "id": "primary", "loginId": result["loginId"]}
+    )
+    assert data["state"] == "cancelled"
+    assert "deviceCode" not in data
+    reap.assert_awaited_once_with(process)
+
+
+@pytest.mark.asyncio
+async def test_claude_code_reaches_only_the_selected_child_process(store, monkeypatch):
+    import asyncio
+    import sys
+
+    from kiro_crew.dashboard import account_login
+
+    script = """
+import os, pathlib
+assert pathlib.Path(os.environ["CLAUDE_CONFIG_DIR"]) == pathlib.Path.cwd()
+print("https://claude.ai/oauth/authorize?state=example", flush=True)
+assert input() == "example#state"
+"""
+    monkeypatch.setitem(account_login._LOGIN_ARGS, "claude", ("-c", script))
+    monkeypatch.setattr(account_login, "_signed_in", lambda b, p: p == store)
+    ready = asyncio.Event()
+    parse = account_login.challenge
+
+    def observe(backend, text):
+        result = parse(backend, text)
+        if result:
+            ready.set()
+        return result
+
+    monkeypatch.setattr(account_login, "challenge", observe)
+    login = account_login.Login("claude", "primary")
+    login.task = asyncio.create_task(login.run(sys.executable, store))
+    try:
+        await asyncio.wait_for(ready.wait(), timeout=10)
+        await login.submit("example#state")
+        await asyncio.wait_for(login.task, timeout=10)
+        assert login.state == "connected"
+    finally:
+        await login.cancel()
+
+
+@pytest.mark.asyncio
+async def test_login_timeout_reaps_process_and_expires_session(store, monkeypatch):
+    import asyncio
+
+    from kiro_crew.dashboard import account_login
+
+    process = MagicMock(stdout=asyncio.StreamReader(), returncode=None)
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", AsyncMock(return_value=process))
+    monkeypatch.setattr(account_login, "_TIMEOUT", 0)
+    reap = AsyncMock()
+    monkeypatch.setattr("kiro_crew.platform_compat.kill_and_reap", reap)
+    login = account_login.Login("codex", "primary")
+    await login.run("codex", store)
+    assert login.snapshot() == {"loginId": login.token, "state": "expired"}
+    reap.assert_awaited_once_with(process)

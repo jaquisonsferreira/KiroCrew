@@ -26,12 +26,18 @@ for a `/v1` route those stay the record of what is promised.
 | The review rule for a new entry | `a-route-declares-its-action-and-tier` in `AUTOSDE.yaml` |
 | The test that holds a Crew API route against its marks in the spec | `test/test_crew_api_status_marks.py` |
 
-The dashboard owner manages Claude and Codex backup profiles at
-`/api/acp-backends/{backend}/accounts`. GET lists profiles and POST adds,
-verifies, pauses, reorders or unlinks one. Both routes are unstable and
-check the dashboard owner before reading profile metadata or starting a
-CLI status check. The API accepts opaque IDs and labels only and never
-returns native credentials or CLI output.
+The host owner manages Claude and Codex accounts at
+`/api/acp-backends/{backend}/accounts`. GET lists backup profiles and POST
+adds, verifies, pauses, reorders or unlinks one. Both routes are unstable
+and require host-owner dashboard access. The server resolves profile IDs
+to local directories and chooses the CLI and its arguments.
+
+POST also starts a primary or backup login. Status, submission of a
+one-time Claude authorization code and cancellation require the matching
+provider, profile ID and random login ID. Successful responses use
+`Cache-Control: no-store`. Only the waiting state exposes the validated
+authorization URL and, for Codex, the device user code. The CLI handles
+token exchange and storage. Raw CLI output stays off the API.
 
 ## What a label is
 

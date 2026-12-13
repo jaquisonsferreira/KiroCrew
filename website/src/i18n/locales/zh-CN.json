@@ -1,4 +1,18 @@
 {
+  "accountLogin": {
+    "primary": "登录主账号",
+    "connect": "连接账号",
+    "connected": "已连接",
+    "waiting": "等待授权",
+    "working": "正在登录…",
+    "device": "在 OpenAI 页面输入此代码。请勿分享。",
+    "open": "打开登录页面",
+    "code": "Claude 提供的代码",
+    "submit": "提交代码",
+    "busy": "请取消另一次登录或等待其完成。",
+    "expired": "登录已过期，请重试。",
+    "manual": "使用终端"
+  },
   "backupAccounts": {
     "title": "备用账号",
     "order": "达到用量上限后，聊天会依次尝试这些账号。请仅添加有权查看聊天记录的账号。",

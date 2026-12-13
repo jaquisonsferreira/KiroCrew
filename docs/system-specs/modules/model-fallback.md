@@ -36,13 +36,20 @@ Claude Code and Codex chats can continue on another local profile of the
 same provider after a confirmed usage limit. The primary profile is the one
 the CLI normally uses.
 
-In **Settings → Agent Harness**, open Claude or Codex and expand **Backup
-accounts**. Enter a nickname and select **Add account**. Run the generated
-command in the gateway terminal and finish the provider's login. For Windows,
-use PowerShell. **Verify and enable** checks the native CLI's exit status
-in that profile. This verifies local sign-in status only and makes no paid
-model request. Use a different login for each directory. The dashboard cannot
-detect two different profiles signed into the same account.
+In **Settings → Agent Harness**, open Claude or Codex. Sign in to the
+primary account or expand **Backup accounts**, enter a nickname, select
+**Add account** and then **Connect account**. The gateway needs the native
+CLI on its PATH. Open the provider link and keep the dashboard open.
+Enter the Codex device code only on the OpenAI page. If Claude returns
+an authorization code, paste it into the dashboard and submit it.
+
+One login per provider can run at a time. Cancel it from the dashboard
+or let it expire after ten minutes. After a successful login, the gateway
+checks the CLI's sign-in status and enables the backup automatically.
+For manual setup, expand **Use the terminal**, run the command in the
+gateway terminal (PowerShell on Windows), then select **Verify and enable**.
+Neither check makes a paid model request. Use a different login for each
+directory. The dashboard cannot detect duplicate accounts across profiles.
 
 The dashboard owner can manage up to 12 backup profiles per provider.
 Their order, nicknames and activation flags persist under

@@ -1,4 +1,18 @@
 {
+  "accountLogin": {
+    "primary": "Entrar en la cuenta principal",
+    "connect": "Conectar cuenta",
+    "connected": "Conectada",
+    "waiting": "Esperando autorización",
+    "working": "Iniciando sesión…",
+    "device": "Introduce este código en la página de OpenAI. No lo compartas.",
+    "open": "Abrir página de acceso",
+    "code": "Código de Claude",
+    "submit": "Enviar código",
+    "busy": "Cancela el otro inicio de sesión o espera a que termine.",
+    "expired": "El acceso caducó. Inténtalo de nuevo.",
+    "manual": "Usar la terminal"
+  },
   "backupAccounts": {
     "title": "Cuentas de respaldo",
     "order": "Al alcanzar el límite, el chat prueba estas cuentas en orden. Añade solo cuentas que puedan acceder al historial.",

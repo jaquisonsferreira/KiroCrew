@@ -1,4 +1,18 @@
 {
+  "accountLogin": {
+    "primary": "Connexion au compte principal",
+    "connect": "Connecter un compte",
+    "connected": "Connecté",
+    "waiting": "En attente d’autorisation",
+    "working": "Connexion…",
+    "device": "Saisissez ce code sur la page OpenAI. Ne le partagez jamais.",
+    "open": "Ouvrir la page de connexion",
+    "code": "Code de Claude",
+    "submit": "Envoyer le code",
+    "busy": "Annulez l’autre connexion ou attendez sa fin.",
+    "expired": "Connexion expirée. Réessayez.",
+    "manual": "Utiliser le terminal"
+  },
   "backupAccounts": {
     "title": "Comptes de secours",
     "order": "Une fois le quota atteint, le chat essaie ces comptes dans l’ordre. Ajoutez uniquement des comptes autorisés à lire l’historique.",
