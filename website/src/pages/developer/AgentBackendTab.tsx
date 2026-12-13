@@ -1545,7 +1545,7 @@ export function AgentBackendTab() {
                       </ErrorBoundary>
                     )}
                     {(value === CLAUDE || value === 'codex') && offered.includes(value) && (
-                      <AccountProfiles key={value} backend={value} />
+                      <AccountProfiles key={`accounts-${value}`} backend={value} />
                     )}
                     {value === STRANDS && (
                       <ErrorBoundary scope="developer-strands-setup" fallback={null}>
