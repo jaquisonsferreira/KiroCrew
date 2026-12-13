@@ -274,3 +274,39 @@ def test_a_crewmate_chat_mounts_kirocrew_mate_from_its_conductor_overlay(agents_
     assert flags[flags.index("--agent") + 1] == MATE_CONDUCTOR_AGENT
     env = {p["name"]: p["value"] for p in mounted["env"]}
     assert env[STUB_SESSION_TOKEN_ENV] == _TOKEN
+
+
+@pytest.mark.parametrize("server", [MEMBER_DISPATCH_SERVER, _WORK])
+def test_conductor_mount_survives_missing_overlay_element(agents_dir, monkeypatch, server):
+    _grant(agents_dir, server)
+    original = session_mcp.managed_mcp_spec_entry
+    launch = {"command": "/opt/kirocrew", "args": ["mcp-test"]}
+    monkeypatch.setattr(
+        session_mcp,
+        "managed_mcp_spec_entry",
+        lambda name, **kw: dict(launch) if name == server else original(name, **kw),
+    )
+    projection = codex_projection(
+        "kirocrew", session_key="worker:one", session_token=_TOKEN, stub_server_names=[server]
+    )
+    mounted = _by_name(projection.params["mcpServers"])[server]
+    assert mounted["command"] == launch["command"]
+    assert {p["name"]: p["value"] for p in mounted["env"]}["KIROCREW_SESSION_KEY"] == "worker:one"
+
+
+@pytest.mark.parametrize("server", [MEMBER_DISPATCH_SERVER, _WORK])
+def test_conductor_stub_without_overlay_name_is_not_duplicated(agents_dir, monkeypatch, server):
+    _grant(agents_dir, server)
+    original = session_mcp.managed_mcp_spec_entry
+    monkeypatch.setattr(
+        session_mcp,
+        "managed_mcp_spec_entry",
+        lambda name, **kw: {"command": "/opt/kirocrew"} if name == server else original(name, **kw),
+    )
+    stub = _stub(server)
+    projection = codex_projection(
+        "kirocrew", session_key="worker:one", session_token=_TOKEN, stub_elements=[stub]
+    )
+    assert [s["args"] for s in projection.params["mcpServers"] if s["name"] == server] == [
+        stub["args"]
+    ]

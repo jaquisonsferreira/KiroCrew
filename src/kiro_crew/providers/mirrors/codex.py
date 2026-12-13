@@ -473,9 +473,20 @@ def codex_projection(
 
     Blocking (parses the agent spec once), so callers run it off the event loop.
     """
+    # Overlay names and delivered elements can diverge during a rewrite. Yield
+    # a managed conductor launch only to a stub actually present in this request.
+    # A present but invalid stub still goes through the normal rejection path.
+    managed_names = _managed_session_mounts()
+    delivered = {
+        name
+        for stub in stub_elements
+        if isinstance(stub, Mapping)
+        and isinstance(name := stub.get("name"), str)
+        and name in managed_names
+    }
     projection = session_mcp_projection(
         agent,
-        stub_server_names=stub_server_names,
+        stub_server_names=(set(stub_server_names) - managed_names) | delivered,
         work_dir=work_dir,  # type: ignore[arg-type]
         # A crewmate's worker reads its own spec by its session's record, and its
         # conducting kit follows what the runtime decided this start mounts.
