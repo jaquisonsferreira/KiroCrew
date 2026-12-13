@@ -1,4 +1,10 @@
 {
+  "providerLimits": {
+    "primary": "Cuenta principal",
+    "backup": "Reserva {{number}}",
+    "remaining": "{{percent}} restante",
+    "refresh": "Actualizar límites"
+  },
   "accountLogin": {
     "primary": "Entrar en la cuenta principal",
     "connect": "Conectar cuenta",

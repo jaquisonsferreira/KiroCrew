@@ -1,4 +1,10 @@
 {
+  "providerLimits": {
+    "primary": "メインアカウント",
+    "backup": "予備 {{number}}",
+    "remaining": "残り {{percent}}",
+    "refresh": "上限を更新"
+  },
   "accountLogin": {
     "primary": "メインアカウントでログイン",
     "connect": "アカウントを接続",

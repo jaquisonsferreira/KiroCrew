@@ -39,6 +39,15 @@ provider, profile ID and random login ID. Successful responses use
 authorization URL and, for Codex, the device user code. The CLI handles
 token exchange and storage. Raw CLI output stays off the API.
 
+The unstable host-owner route `GET /api/acp-backends/{backend}/accounts/limits`
+returns the primary and enabled backup profiles in routing order. A `slot`
+selects which chat's current profile to mark. It cannot supply a directory or
+change the route. Each entry carries `primary`, `selected`, a nullable display
+label and usage windows with `usedPercent`, `minutes` and nullable Unix
+`resetsAt` in seconds. The response is private to the requesting owner and
+uses `Cache-Control: no-store`. The gateway reuses readings for four minutes,
+or 30 seconds with `refresh=1`. It drops them after an account edit or login.
+
 ## What a label is
 
 A label is a `RouteAccess(action, tier)`, an entry in `ROUTES` in `route_access`

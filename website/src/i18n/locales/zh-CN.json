@@ -1,4 +1,10 @@
 {
+  "providerLimits": {
+    "primary": "主账号",
+    "backup": "备用账号 {{number}}",
+    "remaining": "剩余 {{percent}}",
+    "refresh": "刷新用量限制"
+  },
   "accountLogin": {
     "primary": "登录主账号",
     "connect": "连接账号",

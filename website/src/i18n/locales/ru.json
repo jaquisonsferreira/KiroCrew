@@ -1,4 +1,10 @@
 {
+  "providerLimits": {
+    "primary": "Основная учётная запись",
+    "backup": "Резерв {{number}}",
+    "remaining": "Осталось {{percent}}",
+    "refresh": "Обновить лимиты"
+  },
   "accountLogin": {
     "primary": "Войти в основной аккаунт",
     "connect": "Подключить аккаунт",

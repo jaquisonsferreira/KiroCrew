@@ -221,6 +221,19 @@ export interface OptimizerInstructions {
 }
 
 export type AccountBackend = 'claude' | 'codex'
+
+export interface AccountWindow {
+  usedPercent: number
+  minutes: number
+  resetsAt: number | null
+}
+
+export interface AccountReading {
+  primary: boolean
+  label: string | null
+  selected: boolean
+  windows: AccountWindow[]
+}
 export type AccountLoginRequest =
   | { action: 'start'; id: string }
   | { action: 'status' | 'cancel'; id: string; loginId: string }
@@ -273,6 +286,11 @@ export function createConfigEndpoints({ post, put, j, jfetch: fetch }: ClientTra
     // `kiro_cli_runs_on_kas`: a Kiro CLI pick would run on KAS here, whatever is saved.
     accountLogin: (backend: AccountBackend, request: AccountLoginRequest) =>
       post(`/api/acp-backends/${backend}/accounts`, request).then(j) as Promise<AccountLoginResult>,
+    accountLimits: (backend: AccountBackend, slot: string, refresh: boolean) => {
+      const params = new URLSearchParams({ slot })
+      if (refresh) params.set('refresh', '1')
+      return fetch(`/api/acp-backends/${backend}/accounts/limits?${params}`).then(j) as Promise<{ accounts: AccountReading[] }>
+    },
     accountProfiles: (backend: AccountBackend) =>
       fetch(`/api/acp-backends/${backend}/accounts`).then(j) as Promise<ProfileList>,
     updateAccountProfile: (backend: AccountBackend, change: ProfileChange) =>

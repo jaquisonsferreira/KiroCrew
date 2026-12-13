@@ -1,4 +1,10 @@
 {
+  "providerLimits": {
+    "primary": "Primary account",
+    "backup": "Backup {{number}}",
+    "remaining": "{{percent}} left",
+    "refresh": "Refresh limits"
+  },
   "accountLogin": {
     "primary": "Sign in to primary account",
     "connect": "Connect account",

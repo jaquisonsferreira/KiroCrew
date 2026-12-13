@@ -60,6 +60,7 @@ class RouteAccess:
 # records it.
 ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     # Owner dashboard only. Profile IDs never select caller-supplied filesystem paths.
+    ("GET", "/api/acp-backends/{backend}/accounts/limits"): RouteAccess("accounts.limits", UNSTABLE),
     ("GET", "/api/acp-backends/{backend}/accounts"): RouteAccess("accounts.list", UNSTABLE),
     ("POST", "/api/acp-backends/{backend}/accounts"): RouteAccess("accounts.update", UNSTABLE),
     # Owner dashboard only (handlers/soft_confirm_rows.py). The write turns one

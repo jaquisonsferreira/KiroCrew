@@ -1,4 +1,10 @@
 {
+  "providerLimits": {
+    "primary": "मुख्य खाता",
+    "backup": "बैकअप {{number}}",
+    "remaining": "{{percent}} शेष",
+    "refresh": "सीमाएँ रीफ़्रेश करें"
+  },
   "accountLogin": {
     "primary": "मुख्य खाते में साइन इन करें",
     "connect": "खाता जोड़ें",

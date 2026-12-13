@@ -12,8 +12,9 @@ from __future__ import annotations
 from aiohttp import web
 
 from kiro_crew.dashboard import handlers
+from kiro_crew.dashboard.account_limits import ACCOUNT_LIMITS, AccountLimits
 from kiro_crew.dashboard.account_login import LOGINS, Logins
-from kiro_crew.dashboard.handlers.account_profiles import api_account_profiles
+from kiro_crew.dashboard.handlers.account_profiles import api_account_limits, api_account_profiles
 from kiro_crew.dashboard.handlers.acp_backend_status import (
     api_acp_backend_recheck,
     api_acp_backend_status,
@@ -40,6 +41,7 @@ from kiro_crew.dashboard.handlers.project_mcp_approve import api_mcp_project_ser
 
 def register(app: web.Application) -> None:
     """Register the agent_config routes on *app*."""
+    app[ACCOUNT_LIMITS] = AccountLimits()
     app[LOGINS] = Logins()
     app.on_cleanup.append(app[LOGINS].close)
     # Agent config
@@ -54,6 +56,7 @@ def register(app: web.Application) -> None:
     # Beside the schema route because the dashboard's backend switch reads both:
     # the schema says which options this build/policy allows, this says which of
     # them would actually start.
+    app.router.add_get("/api/acp-backends/{backend}/accounts/limits", api_account_limits)
     app.router.add_get("/api/acp-backends/{backend}/accounts", api_account_profiles)
     app.router.add_post("/api/acp-backends/{backend}/accounts", api_account_profiles)
     app.router.add_get("/api/acp-backends", api_acp_backend_status)

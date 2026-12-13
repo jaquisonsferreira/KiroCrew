@@ -1,4 +1,10 @@
 {
+  "providerLimits": {
+    "primary": "Hauptkonto",
+    "backup": "Ersatzkonto {{number}}",
+    "remaining": "{{percent}} übrig",
+    "refresh": "Limits aktualisieren"
+  },
   "accountLogin": {
     "primary": "Beim Hauptkonto anmelden",
     "connect": "Konto verbinden",

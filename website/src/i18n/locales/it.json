@@ -1,4 +1,10 @@
 {
+  "providerLimits": {
+    "primary": "Account principale",
+    "backup": "Riserva {{number}}",
+    "remaining": "{{percent}} rimanente",
+    "refresh": "Aggiorna limiti"
+  },
   "accountLogin": {
     "primary": "Accedi all’account principale",
     "connect": "Collega account",

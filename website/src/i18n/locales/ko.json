@@ -1,4 +1,10 @@
 {
+  "providerLimits": {
+    "primary": "기본 계정",
+    "backup": "예비 계정 {{number}}",
+    "remaining": "{{percent}} 남음",
+    "refresh": "한도 새로고침"
+  },
   "accountLogin": {
     "primary": "기본 계정에 로그인",
     "connect": "계정 연결",

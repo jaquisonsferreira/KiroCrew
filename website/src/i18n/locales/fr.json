@@ -1,4 +1,10 @@
 {
+  "providerLimits": {
+    "primary": "Compte principal",
+    "backup": "Secours {{number}}",
+    "remaining": "{{percent}} restants",
+    "refresh": "Actualiser les limites"
+  },
   "accountLogin": {
     "primary": "Connexion au compte principal",
     "connect": "Connecter un compte",

@@ -180,6 +180,16 @@ block that names a `plan_type` says nothing about the windows and is skipped lik
 line with no block. Only `rollout-*.jsonl` files are opened and a link at that name
 is refused, so `auth.json` is not read.
 
+The owner’s navigation rail reads the native Codex and Claude Code plan
+windows through `GET /api/acp-backends/{backend}/accounts/limits`. It polls
+every five minutes while visible. Each ring shows the lowest remaining
+percentage among the selected profile’s unexpired windows. Hover or press
+to see the window lengths, reset times and enabled backups separately.
+Expired or missing readings give no percentage. A profile probe sends only
+control messages and never asks a model to run a turn. The Kiro ring uses
+the same credits and bonus grants as the account button. Reading limits
+does not switch accounts.
+
 The Usage view renders that reading in its **Plan Limits** card
 (`website/src/pages/overview/PlanLimitsCard.tsx`, parsed by `api/planLimits.ts`):
 a Codex row when `codex` holds a reading with at least one plan window or Codex is

@@ -1,4 +1,10 @@
 {
+  "providerLimits": {
+    "primary": "প্রধান অ্যাকাউন্ট",
+    "backup": "ব্যাকআপ {{number}}",
+    "remaining": "{{percent}} বাকি",
+    "refresh": "সীমা রিফ্রেশ করুন"
+  },
   "accountLogin": {
     "primary": "প্রধান অ্যাকাউন্টে সাইন ইন করুন",
     "connect": "অ্যাকাউন্ট যুক্ত করুন",
