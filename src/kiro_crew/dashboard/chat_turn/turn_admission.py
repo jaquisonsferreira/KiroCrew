@@ -1037,6 +1037,9 @@ async def _turn_admit(turn: _ChatTurn) -> _Flow | None:
     # which records the choice.
     _requested_model = slot.model or agent_model or ""
     _overlay_mark = effort_overlay_clear_kwargs(slot)
+    from kiro_crew.dashboard.chat_turn.account_routing import profile_kwargs
+
+    backend_kwargs = _slot_backend_allocation_kwargs(slot)
     _allocation_kwargs: dict[str, Any] = dict(
         agent=kiro_agent or slot.agent or None,
         # Same canonical crew identity as the eager-spawn path — the two
@@ -1055,7 +1058,8 @@ async def _turn_admit(turn: _ChatTurn) -> _Flow | None:
         start_priority=_turn_priority,
         **_overlay_mark,
         **_app_allocation_kwargs(slot),
-        **_slot_backend_allocation_kwargs(slot),
+        **backend_kwargs,
+        **profile_kwargs(slot, session_key, loaded_cfg, backend_kwargs.get("backend_override")),
         **_context_scope_allocation_kwargs(slot),
     )
     if _app_launch_agent:

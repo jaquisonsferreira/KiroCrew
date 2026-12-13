@@ -740,6 +740,9 @@ async def _eager_spawn(
                 # simply stands down.
                 return
             session_key = effective_session_key(slot)
+            # A switched account needs the real claim's profile environment.
+            if getattr(slot, "_account_profiles", None):
+                return
             if await _runs_on_a_session_environment(session_key):
                 # Its start creates or wakes a billed remote workspace: that is
                 # left to the first real message, whichever signal armed this.

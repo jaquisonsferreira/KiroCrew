@@ -30,6 +30,37 @@ serves after the swap (the marker, the walk's active entry and the returned cand
 so the restore probe compares the marker against what the session runs. Every other
 harness records `auto` as before.
 
+## Dashboard account failover
+
+Claude Code and Codex chats can continue on another local profile of the
+same provider after a confirmed usage limit. The primary profile is the one
+the CLI normally uses. Sign in separately with each additional profile, then
+set the ordered list of absolute profile directories in the gateway environment
+before starting it. For example, on Linux or macOS:
+
+```sh
+CLAUDE_CONFIG_DIR="$HOME/.claude-second" claude auth login
+CODEX_HOME="$HOME/.codex-second" codex login
+export KIROCREW_CLAUDE_BACKUPS="$HOME/.claude-second"
+export KIROCREW_CODEX_BACKUPS="$HOME/.codex-second"
+```
+
+Separate multiple paths with the platform path separator. Use only profiles
+authorized to see the same project and transcript. A profile also selects the
+CLI settings in that directory. No login secrets belong in the list. Remove
+conflicting API key or token overrides before use. Unset lists preserve normal
+single-account operation.
+
+The dashboard walks the list once per live chat and provider. It skips duplicate
+and missing directories. It retains the selected profile in memory until the
+slot is recreated or the gateway restarts. If no further profile is available,
+the normal limit notice applies. A retry starts a fresh native conversation
+from Crew history. It repeats an unanswered request or sends a continuation
+after output or tool activity. Stop cancels a queued retry. Authentication
+failures and temporary throttling do not trigger account changes. The selected
+model and provider remain under the usual controls. This path does not cover
+standalone CLI runs or independent background workers.
+
 ## Configuration
 
 `AgentConfig.fallback_model` is normalized by

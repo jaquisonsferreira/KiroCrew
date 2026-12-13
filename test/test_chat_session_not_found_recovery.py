@@ -370,3 +370,97 @@ async def test_stop_resolved_before_the_error_never_queues_a_replay(tmp_path, mo
     assert SESSION_NOT_FOUND_RETRY_TEXT not in _errors(slot)
     assert not slot.replays.armed(_SNF)
     assert slot._session_not_found_retry_used is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "backend,variable", [("claude", "CLAUDE_CONFIG_DIR"), ("codex", "CODEX_HOME")]
+)
+@pytest.mark.parametrize("partial", [False, True])
+async def test_account_limit_reclaims_same_backend(
+    tmp_path, monkeypatch, backend, variable, partial
+):
+    from kiro_crew.agent_sdk.capabilities import capabilities_for
+    from kiro_crew.dashboard.chat import _run_chat
+    from kiro_crew.providers.base import EVENT_COMPLETE, EVENT_TEXT_CHUNK, LLMEvent
+
+    for key in (
+        "OPENAI_API_KEY",
+        "CODEX_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    profile = tmp_path / "backup"
+    profile.mkdir()
+    monkeypatch.setenv(f"KIROCREW_{backend.upper()}_BACKUPS", str(profile))
+    calls = []
+
+    async def stream(msg):
+        calls.append(msg)
+        if len(calls) == 1:
+            if partial:
+                yield LLMEvent(kind=EVENT_TEXT_CHUNK, text="already done")
+            error = AcpError("spent allowance")
+            error.usage_limit = True
+            raise error
+        yield LLMEvent(kind=EVENT_TEXT_CHUNK, text="finished")
+        yield LLMEvent(kind=EVENT_COMPLETE)
+
+    state = _state(tmp_path, monkeypatch)
+    client = _client(stream)
+    client.capabilities = capabilities_for(backend)
+    _wire(state, client)
+    slot = state.get_or_create_slot("s1")
+    slot.backend = backend
+    slot._titled = True
+    with patch("asyncio.sleep", new_callable=AsyncMock):
+        await _run_chat(state, slot, "perform once")
+        await _drain(state)
+
+    assert len(calls) == 2
+    assert (calls[1] == "perform once") is not partial
+    state.sessions.discard_conversation.assert_awaited_once()
+    claim = state.sessions.get_or_create.await_args.kwargs
+    assert claim["backend_override"] == backend
+    assert claim["extra_env"] == {variable: str(profile)}
+    assert any("finished" in text for text in _assistant(slot))
+
+
+@pytest.mark.asyncio
+async def test_profile_order_exhaustion_and_provider_isolation(tmp_path, monkeypatch):
+    import os
+    from types import SimpleNamespace
+
+    from kiro_crew.agent_sdk.capabilities import capabilities_for
+    from kiro_crew.dashboard.chat_turn.account_routing import next_profile, profile_kwargs
+
+    for key in ("OPENAI_API_KEY", "CODEX_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    primary, first, second = [tmp_path / item for item in ("primary", "first", "second")]
+    for path in (primary, first, second):
+        path.mkdir()
+    monkeypatch.setenv("CODEX_HOME", str(primary))
+    paths = [primary, first, first, tmp_path / "missing", second]
+    monkeypatch.setenv("KIROCREW_CODEX_BACKUPS", os.pathsep.join(map(str, paths)))
+    slot = SimpleNamespace(_account_profiles={})
+    turn = SimpleNamespace(
+        slot=slot,
+        session_key="dashboard:one",
+        _prompt_depth=0,
+        client=SimpleNamespace(capabilities=capabilities_for("codex")),
+    )
+    for path in (first, second):
+        assert await next_profile(turn) == ("codex", str(path))
+        slot._account_profiles[turn.session_key, "codex"] = str(path)
+    assert await next_profile(turn) is None
+    cfg = SimpleNamespace(agent=SimpleNamespace(member_acp_backend="", acp_backend="codex"))
+    assert profile_kwargs(slot, turn.session_key, cfg, "claude") == {}
+    assert profile_kwargs(slot, "dashboard:two", cfg, "codex") == {}
+    assert profile_kwargs(slot, turn.session_key, cfg, None) == {
+        "extra_env": {"CODEX_HOME": str(second)}
+    }
+    turn.client.capabilities = capabilities_for("claude")
+    monkeypatch.delenv("KIROCREW_CLAUDE_BACKUPS", raising=False)
+    assert await next_profile(turn) is None
