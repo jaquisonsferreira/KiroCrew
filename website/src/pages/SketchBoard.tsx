@@ -1,3 +1,4 @@
+import { Lock } from 'lucide-react'
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { NodeResizeControl, Panel, useReactFlow, type Node, type NodeProps } from '@xyflow/react'
 import {
@@ -55,7 +56,13 @@ const iconButton =
   'grid shrink-0 place-items-center rounded-lg w-8 h-8 hover:bg-accent-subtle hover:text-accent disabled:opacity-40'
 const canWrite = (it: SketchItem) => !strokes.includes(it.kind) && it.kind !== 'sticker'
 export type ArtNode = Node<
-  { item: SketchItem; choose: () => void; resize: (item: SketchItem, end: boolean) => void; erase: boolean },
+  {
+    locked?: boolean
+    item: SketchItem
+    choose: () => void
+    resize: (item: SketchItem, end: boolean) => void
+    erase: boolean
+  },
   'art'
 >
 
@@ -179,13 +186,16 @@ export function SketchNode({ data, selected }: NodeProps<ArtNode>) {
       >
         <Artwork item={item} />
       </button>
+      {data.locked && (
+        <Lock size={15} className="absolute top-1 right-1 rounded bg-card text-muted p-0.5 pointer-events-none" />
+      )}
       {!!item.comments.length && (
         <span className="absolute -top-3 -right-2 bg-accent text-accent-fg text-xs rounded-full px-2 py-1 inline-flex items-center gap-1 pointer-events-none">
           <MessageSquare size={13} />
           {item.comments.length}
         </span>
       )}
-      {selected && !stroke && (
+      {selected && !stroke && !data.locked && (
         <NodeResizeControl
           position="bottom-right"
           minWidth={62}
@@ -256,7 +266,12 @@ export function useSketch({ graph, commit, change, open, promote, blank, selecte
     edited.current = live ? item.id : ''
   }
   const remove = (target: string) => {
-    commit({ ...graph, items: items.filter((it) => it.id !== target) })
+    if (graph.locked?.includes('art-' + target)) return
+    commit({
+      ...graph,
+      layers: graph.layers?.filter((key) => key !== 'art-' + target),
+      items: items.filter((it) => it.id !== target),
+    })
     focus('')
   }
   const add = (item: SketchItem) => {
@@ -542,6 +557,9 @@ export function useSketch({ graph, commit, change, open, promote, blank, selecte
   )
   return {
     nodes,
+    choose,
+    add,
+    remove,
     drag,
     clear,
     tools,

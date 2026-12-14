@@ -20,13 +20,39 @@ export type SketchItem = {
   points: [number,number][]
   comments: string[]
 }
-export type EventCanvas = { items?: SketchItem[]; positions: { x: number; y: number }[]; parents: number[] }
+export type EventCanvas = { locked?: string[]; layers?: string[]; items?: SketchItem[]; positions: { x: number; y: number }[]; parents: number[] }
+export type FlowStep = {
+  kind?: 'bot' | 'wait' | 'approval' | 'condition' | 'composio'
+  bot?: string
+  prompt?: string
+  branch?: 'yes' | 'no'
+  seconds?: number
+  path?: string
+  value?: string
+  app?: string
+  account?: string
+  tool?: string
+  arguments?: string
+}
+export type FlowAccount = { id: string; bot: string; alias: string; app: string; tools: string[] }
+export type FlowRun = {
+  id: number
+  flow: string
+  revision: string
+  created: number
+  status: string
+  ref: string
+  result: string
+  step: number
+  nodes?: Record<string, { status: string; branch?: string; session?: string; detail?: string; wake?: number }>
+}
 export type EventFlow = {
   canvas?: EventCanvas
   id?: string
   revision?: string
   name: string
-  source: 'github' | 'webhook' | 'manual' | 'poll' | 'sketch'
+  source: 'github' | 'webhook' | 'manual' | 'poll' | 'sketch' | 'composio'
+  triggerAccount?: string
   event: string
   repos: string[]
   labels: string[]
@@ -36,13 +62,14 @@ export type EventFlow = {
   active: boolean
   path: string
   equals: string
-  steps: { bot: string; prompt: string }[]
+  steps: FlowStep[]
 }
 export type EventFlowResponse = {
   bots: Record<string, string>
   flows: EventFlow[]
   errors: Record<string, string>
-  runs: { id: number; flow: string; created: number; status: string; ref: string; result: string; step: number }[]
+  runs: FlowRun[]
+  accounts?: FlowAccount[]
   enabled: boolean
   flow?: EventFlow
   secret?: string

@@ -14,3 +14,12 @@ it('supports branches, refuses cycles and preserves positions', () => {
   expect(appendBot(arranged, 2).parents).toEqual([1, 2, 2, 2])
   expect(new Set(appendBot(arranged, 2).positions.map((p) => JSON.stringify(p))).size).toBe(6)
 })
+
+it('preserves locking and stacking on surviving nodes when step numbers shift', () => {
+  const graph = { ...layout([1, 2, 3]), locked: ['2', '4', 'art-tag'], layers: ['4', '2', '3', 'art-tag', '0', '1'] }
+  expect(removeBot(graph, 2)).toMatchObject({
+    locked: ['3', 'art-tag'],
+    layers: ['3', '2', 'art-tag', '0', '1'],
+    parents: [1, 2],
+  })
+})

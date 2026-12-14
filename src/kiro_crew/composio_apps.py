@@ -388,7 +388,22 @@ def _actions(app: str, entry: dict, who: str) -> list[str]:
     return list(entry.get("selected", {}).get(who, []))
 
 
-async def invoke(who: str, body: dict) -> dict:
+def flow_catalog(bots: set[str]) -> list[dict]:
+    try:
+        state = _load()
+    except (Refused, Unavailable, OSError, ValueError) as exc:
+        logger.warning("flow_catalog_unavailable", extra={"reason": type(exc).__name__})
+        return []
+    return [
+        dict(bot=bot, app=app, alias=entry["alias"], id=_key(entry), tools=tools)
+        for app, group in state["apps"].items()
+        for entry in group["accounts"]
+        for bot in sorted(bots)
+        if (tools := _actions(app, entry, "bot:" + bot))
+    ]
+
+
+async def invoke(who: str, body: dict, *, expected_account: str = "") -> dict:
     from kiro_crew import composio_catalog
 
     if who not in await asyncio.to_thread(targets) or body.keys() - {
@@ -473,6 +488,7 @@ async def invoke(who: str, body: dict) -> dict:
             }
     if (
         not entry
+        or (expected_account and _key(entry) != expected_account)
         or tool not in _actions(app, entry, who)
         or await _account(state, app, entry) != "active"
     ):

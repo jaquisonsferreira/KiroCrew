@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -37,6 +38,29 @@ def verify(secret: str, body: bytes, signature: str) -> bool:
     return signature.isascii() and hmac.compare_digest(expected, signature)
 
 
+def verify_composio(
+    secret: str, raw: bytes, delivery: str, stamp: str, signature: str
+) -> bool:
+    if (
+        not secret
+        or not delivery
+        or not stamp.isascii()
+        or not stamp.isdecimal()
+        or len(stamp) > 12
+        or abs(time.time() - int(stamp)) > 300
+    ):
+        return False
+    message = f"{delivery}.{stamp}.".encode() + raw
+    expected = (
+        "v1,"
+        + base64.b64encode(hmac.digest(secret.encode(), message, "sha256")).decode()
+    )
+    return any(
+        part.isascii() and hmac.compare_digest(expected, part)
+        for part in signature.split()
+    )
+
+
 def bounded(value: object, size: int, required: bool = False) -> bool:
     return (
         isinstance(value, str)
@@ -61,6 +85,12 @@ def validate(flow: dict, bots: set[str]) -> None:
         "equals",
         "steps",
     }
+    if isinstance(flow, dict) and flow.get("source") == "composio":
+        fields.add("triggerAccount")
+        if not bounded(flow.get("triggerAccount"), 24, True) or not bounded(
+            flow.get("event"), 180, True
+        ):
+            raise Invalid
     if not isinstance(flow, dict) or set(flow) - {"id", "revision", "canvas"} != fields:
         raise Invalid
     if not all(
@@ -82,7 +112,7 @@ def validate(flow: dict, bots: set[str]) -> None:
             raise Invalid
         plan(flow)
         return
-    if flow["source"] not in {"github", "webhook", "manual", "poll"}:
+    if flow["source"] not in {"github", "webhook", "manual", "poll", "composio"}:
         raise Invalid
     if flow["source"] in {"github", "poll"}:
         if (
@@ -98,19 +128,61 @@ def validate(flow: dict, bots: set[str]) -> None:
         if flow["source"] == "poll" and flow["event"] not in {"pr.opened", "pr.merged"}:
             raise Invalid
     steps = flow["steps"]
-    if not isinstance(steps, list) or not 1 <= len(steps) <= 8:
+    if not isinstance(steps, list) or not 1 <= len(steps) <= 16:
         raise Invalid
-    for step in steps:
+    for node, parent in plan(flow):
+        step = steps[node - 2]
+        if not isinstance(step, dict):
+            raise Invalid
+        kind = step.get("kind", "bot")
+        fields_by_type = {
+            "bot": ["bot", "prompt"],
+            "wait": ["seconds"],
+            "approval": ["prompt"],
+            "condition": ["path", "value"],
+            "composio": ["bot", "app", "account", "tool", "arguments"],
+        }
         if (
-            not isinstance(step, dict)
-            or set(step) != {"bot", "prompt"}
-            or not bounded(step["prompt"], 4000, True)
-            or not bounded(step["bot"], 180, True)
-            or step["bot"] not in bots
+            not isinstance(kind, str)
+            or kind not in fields_by_type
+            or set(step) - {"kind", "branch"} != set(fields_by_type[kind])
         ):
             raise Invalid
-
-    plan(flow)
+        conditional = parent >= 2 and steps[parent - 2].get("kind") == "condition"
+        if (
+            conditional
+            and step.get("branch") not in ("yes", "no")
+            or not conditional
+            and "branch" in step
+        ):
+            raise Invalid
+        if "bot" in step and (
+            not bounded(step["bot"], 180, True) or step["bot"] not in bots
+        ):
+            raise Invalid
+        if "prompt" in step and not bounded(step["prompt"], 4000, True):
+            raise Invalid
+        if kind == "wait" and (
+            type(step["seconds"]) is not int or not 1 <= step["seconds"] <= 86400
+        ):
+            raise Invalid
+        if kind == "condition" and (
+            not bounded(step["path"], 180, True)
+            or step["path"].split(".")[0] not in ("event", "previous")
+            or not bounded(step["value"], 500)
+        ):
+            raise Invalid
+        if kind == "composio":
+            if not all(
+                bounded(step[k], 16000 if k == "arguments" else 180, True)
+                for k in fields_by_type[kind]
+            ):
+                raise Invalid
+            try:
+                if not isinstance(json.loads(step["arguments"]), dict):
+                    raise Invalid
+            except (ValueError, RecursionError) as exc:
+                raise Invalid from exc
 
 
 def validate_items(items: object) -> None:
@@ -199,12 +271,23 @@ def plan(flow: dict) -> list[tuple[int, int]]:
     if "canvas" not in flow:
         return [(i + 2, i + 1) for i in range(count)]
     canvas = flow["canvas"]
-    if not isinstance(canvas, dict) or set(canvas) - {"items"} != {
+    if not isinstance(canvas, dict) or set(canvas) - {"items", "locked", "layers"} != {
         "positions",
         "parents",
     }:
         raise Invalid
     validate_items(canvas.get("items", []))
+    identifiers = {str(i) for i in range(count + 2)} if count else set()
+    identifiers.update("art-" + item["id"] for item in canvas.get("items", []))
+    for key in ("locked", "layers"):
+        ids = canvas.get(key, [])
+        if (
+            not isinstance(ids, list)
+            or len(ids) > len(identifiers)
+            or not all(isinstance(i, str) and i in identifiers for i in ids)
+            or len(set(ids)) != len(ids)
+        ):
+            raise Invalid
     positions = canvas["positions"]
     if not isinstance(positions, list) or len(positions) != count + 2:
         raise Invalid
@@ -293,6 +376,17 @@ def classify(flow: dict, body: dict, kind: str) -> tuple[str, str]:
             return "label", ref
     else:
         ref = flow["event"] or flow["source"]
+        if flow["source"] == "composio":
+            meta = obj(body.get("metadata"))
+            account = meta.get("connected_account_id")
+            if (
+                body.get("type") != "composio.trigger.message"
+                or meta.get("trigger_slug") != ref
+                or not isinstance(account, str)
+                or hashlib.sha256(account.encode()).hexdigest()[:24]
+                != flow["triggerAccount"]
+            ):
+                return "event", ref
         if (
             flow["source"] == "webhook"
             and flow["event"]
@@ -325,6 +419,10 @@ class Flows:
             db.execute(
                 """CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY, flow TEXT, revision TEXT, created REAL, delivery TEXT, digest TEXT, ref TEXT, status TEXT, payload TEXT, result TEXT DEFAULT '', step INTEGER DEFAULT 0, UNIQUE(flow,delivery))"""
             )
+            columns = {r["name"] for r in db.execute("PRAGMA table_info(runs)")}
+            if "progress" not in columns:
+                db.execute("ALTER TABLE runs ADD COLUMN progress TEXT")
+                db.execute("ALTER TABLE runs ADD COLUMN wake REAL")
             db.execute("CREATE INDEX IF NOT EXISTS receipts ON runs(flow,digest)")
 
     @contextmanager
@@ -381,7 +479,7 @@ class Flows:
                         )
                         return item
                 db.execute(
-                    "UPDATE runs SET status='changed', payload=NULL WHERE flow=? AND status='queued'",
+                    "UPDATE runs SET status='changed', payload=NULL WHERE flow=? AND status IN ('queued','waiting','approval','failed','interrupted') AND payload IS NOT NULL",
                     (key,),
                 )
             else:
@@ -406,9 +504,9 @@ class Flows:
                     for r in db.execute("SELECT * FROM flows WHERE error!=''")
                 },
                 "runs": [
-                    dict(r)
+                    self.public_run(r)
                     for r in db.execute(
-                        "SELECT id,flow,created,ref,status,result,step FROM runs ORDER BY id DESC LIMIT 100"
+                        "SELECT id,flow,revision,delivery,progress,created,ref,status,result,step FROM runs WHERE id IN (SELECT id FROM runs ORDER BY id DESC LIMIT 100) OR status IN ('running','approval','waiting') ORDER BY id DESC"
                     )
                 ],
             }
@@ -450,7 +548,7 @@ class Flows:
                 and not manual
                 and obj(body.get("sender")).get("type") == "Bot"
                 and db.execute(
-                    "SELECT count(*) FROM runs WHERE flow=? AND ref=? AND created>? AND status IN ('queued','running','completed','failed')",
+                    "SELECT count(*) FROM runs WHERE flow=? AND ref=? AND created>? AND status IN ('queued','running','completed','failed','waiting','approval')",
                     (key, ref, time.time() - 600),
                 ).fetchone()[0]
                 >= 3
@@ -459,7 +557,7 @@ class Flows:
             if (
                 status == "queued"
                 and db.execute(
-                    "SELECT count(*) FROM runs WHERE status='queued'"
+                    "SELECT count(*) FROM runs WHERE status IN ('queued','waiting','approval')"
                 ).fetchone()[0]
                 >= MAX_QUEUE
             ):
@@ -478,7 +576,7 @@ class Flows:
                 ),
             )
             db.execute(
-                "DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE status NOT IN ('running','queued') ORDER BY id DESC LIMIT -1 OFFSET ?)",
+                "DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE status NOT IN ('running','queued','waiting','approval') ORDER BY id DESC LIMIT -1 OFFSET ?)",
                 (MAX_HISTORY,),
             )
             return status
@@ -487,15 +585,138 @@ class Flows:
         prefix = json.dumps(["delivery", flow["id"], flow["revision"], delivery])
         return self.sign(prefix + raw) + raw
 
+    def signed_progress(self, row: sqlite3.Row, raw: str) -> str:
+        return (
+            self.sign(
+                json.dumps(
+                    [
+                        "progress",
+                        row["flow"],
+                        row["revision"],
+                        row["delivery"],
+                        row["id"],
+                    ]
+                )
+                + raw
+            )
+            + raw
+        )
+
+    def nodes(self, row: sqlite3.Row) -> dict:
+        encoded = row["progress"]
+        if encoded is None:
+            return {}
+        if not hmac.compare_digest(
+            encoded.encode(), self.signed_progress(row, encoded[64:]).encode()
+        ):
+            raise Invalid
+        return json.loads(encoded[64:])
+
+    def public_run(self, row: sqlite3.Row) -> dict:
+        result = dict(row)
+        del result["delivery"], result["progress"]
+        try:
+            nodes = self.nodes(row)
+        except Invalid:
+            return result | {"status": "invalid", "nodes": {}}
+        result["nodes"] = {
+            n: {k: v for k, v in data.items() if k != "output"}
+            for n, data in nodes.items()
+        }
+        return result
+
+    def update(
+        self,
+        db: sqlite3.Connection,
+        row: sqlite3.Row,
+        nodes: dict,
+        status: str,
+        result: str,
+        step: int,
+    ) -> None:
+        progress = self.signed_progress(row, json.dumps(nodes))
+        wake = min(
+            (n["wake"] for n in nodes.values() if n["status"] == "waiting"),
+            default=None,
+        )
+        db.execute(
+            "UPDATE runs SET progress=?,wake=?,status=?,result=?,step=?,payload=CASE WHEN ? IN ('completed','rejected','changed') THEN NULL ELSE payload END WHERE id=?",
+            (progress, wake, status, result[:6000], step, status, row["id"]),
+        )
+
+    def checkpoint(
+        self, run: int, nodes: dict, status: str, step: int, result: str = ""
+    ) -> None:
+        with self.transaction() as db:
+            row = db.execute(
+                "SELECT * FROM runs WHERE id=? AND status='running'", (run,)
+            ).fetchone()
+            if not row:
+                raise Invalid
+            flow = self.read(
+                db.execute("SELECT * FROM flows WHERE id=?", (row["flow"],)).fetchone()
+            )
+            if flow["revision"] != row["revision"]:
+                status = "changed"
+            self.update(db, row, nodes, status, result, step)
+        if status == "changed":
+            raise Invalid
+
+    def respond(self, run: int, node: int, op: str) -> None:
+        if (
+            type(run) is not int
+            or type(node) is not int
+            or op not in ("approve", "reject", "retry")
+        ):
+            raise Invalid
+        with self.transaction() as db:
+            row = db.execute(
+                "SELECT * FROM runs WHERE id=? AND payload IS NOT NULL", (run,)
+            ).fetchone()
+            if not row or row["status"] not in (
+                "approval",
+                "waiting",
+                "failed",
+                "interrupted",
+            ):
+                raise Invalid
+            nodes = self.nodes(row)
+            current = nodes.get(str(node), {})
+            status = "queued"
+            if op == "retry":
+                if row["status"] not in ("failed", "interrupted") or current.get(
+                    "status"
+                ) not in ("failed", "running"):
+                    raise Invalid
+                del nodes[str(node)]
+            elif current.get("status") != "approval":
+                raise Invalid
+            elif op == "reject":
+                current["status"] = status = "rejected"
+            else:
+                current["status"] = "approved"
+            self.update(db, row, nodes, status, "", node - 1)
+
     def claim(self) -> dict | None:
         with self.transaction() as db:
-            row = db.execute("""SELECT r.* FROM runs r WHERE status='queued' AND NOT EXISTS
-                (SELECT 1 FROM runs s WHERE s.flow=r.flow AND s.ref=r.ref AND s.status='running') ORDER BY id LIMIT 1""").fetchone()
+            row = db.execute(
+                """SELECT r.* FROM runs r WHERE (status='queued' OR (status='waiting' AND wake<=?)) AND NOT EXISTS
+                (SELECT 1 FROM runs s WHERE s.flow=r.flow AND s.ref=r.ref AND (s.status='running' OR (s.id<r.id AND s.status IN ('waiting','approval')))) ORDER BY id LIMIT 1""",
+                (time.time(),),
+            ).fetchone()
             if not row:
                 return None
             flow = self.read(
                 db.execute("SELECT * FROM flows WHERE id=?", (row["flow"],)).fetchone()
             )
+            try:
+                nodes = self.nodes(row)
+            except Invalid:
+                db.execute(
+                    "UPDATE runs SET status='invalid',payload=NULL,progress=NULL WHERE id=?",
+                    (row["id"],),
+                )
+                return None
             sealed = row["payload"] or ""
             raw = sealed[64:]
             if not hmac.compare_digest(
@@ -506,18 +727,37 @@ class Flows:
                     (row["id"],),
                 )
                 return None
-            db.execute(
-                "UPDATE runs SET status='running',payload=NULL WHERE id=?", (row["id"],)
-            )
-            return {"id": row["id"], "flow": flow, "body": json.loads(raw)}
+            db.execute("UPDATE runs SET status='running' WHERE id=?", (row["id"],))
+            return {
+                "id": row["id"],
+                "flow": flow,
+                "body": json.loads(raw),
+                "nodes": nodes,
+            }
 
     def finish(self, run: int, status: str, result: str, step: int = 0) -> None:
         with self.transaction() as db:
             db.execute(
-                "UPDATE runs SET status=?, result=?, step=? WHERE id=?",
+                "UPDATE runs SET status=?, result=?, step=? WHERE id=? AND status='running'",
                 (status, result[:6000], step, run),
             )
 
     def recover(self) -> None:
         with self.transaction() as db:
-            db.execute("UPDATE runs SET status='interrupted' WHERE status='running'")
+            rows = db.execute("SELECT * FROM runs WHERE status='running'").fetchall()
+            for row in rows:
+                try:
+                    nodes = self.nodes(row)
+                except Invalid:
+                    db.execute(
+                        "UPDATE runs SET status='invalid',payload=NULL,progress=NULL WHERE id=?",
+                        (row["id"],),
+                    )
+                    continue
+                resumable = nodes and not any(
+                    n["status"] == "running" for n in nodes.values()
+                )
+                db.execute(
+                    "UPDATE runs SET status=? WHERE id=?",
+                    ("queued" if resumable else "interrupted", row["id"]),
+                )

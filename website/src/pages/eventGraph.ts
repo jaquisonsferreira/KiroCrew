@@ -47,5 +47,13 @@ export function removeBot(graph: EventCanvas, id: number): EventCanvas {
     .filter((_, i) => i + 2 !== id)
     .map((p) => (p === id ? graph.parents[id - 2] : p))
     .map((p) => (p > id ? p - 1 : p))
-  return { ...graph, positions: graph.positions.filter((_, i) => i !== id), parents }
+  const remap = (ids?: string[]) =>
+    ids?.filter((key) => key !== String(id)).map((key) => (Number(key) > id ? String(Number(key) - 1) : key))
+  return {
+    ...graph,
+    positions: graph.positions.filter((_, i) => i !== id),
+    parents,
+    locked: remap(graph.locked),
+    layers: remap(graph.layers),
+  }
 }

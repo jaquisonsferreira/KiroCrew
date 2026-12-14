@@ -434,3 +434,311 @@ def test_notes_do_not_interrupt_live_work(tmp_path):
     canvas["parents"] = [1]
     changed = db.save(item | {"canvas": canvas}, {"mate"})
     assert db.claim()["flow"] == changed
+
+
+@pytest.mark.asyncio
+async def test_persistent_branches(tmp_path, monkeypatch):
+    from kiro_crew.dashboard.handlers import event_flows as api
+    import time
+
+    db = Flows(tmp_path, b"key")
+    steps = [
+        {"kind": "condition", "path": "event.action", "value": "opened"},
+        {"kind": "wait", "seconds": 5, "branch": "yes"},
+        {"kind": "approval", "prompt": "No", "branch": "no"},
+        {"kind": "approval", "prompt": "Confirm {{event.action}}"},
+    ]
+    item = db.save(
+        flow(
+            steps=steps,
+            canvas={
+                "positions": [{"x": i, "y": 0} for i in range(6)],
+                "parents": [1, 2, 2, 3],
+            },
+        ),
+        set(),
+    )
+    db.enqueue(item["id"], payload(), "pull_request", "event")
+    await api.execute({}, db, db.claim())
+    assert db.claim() is None
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now + 10)
+    db = Flows(tmp_path, b"key")
+    await api.execute({}, db, db.claim())
+    run = db.snapshot()["runs"][0]
+    assert run["nodes"]["4"]["status"] == "skipped"
+    assert run["nodes"]["5"]["detail"] == "Confirm opened"
+    db.respond(run["id"], 5, "approve")
+    with pytest.raises(Invalid):
+        db.respond(run["id"], 5, "approve")
+    await api.execute({}, db, db.claim())
+    assert db.snapshot()["runs"][0]["status"] == "completed"
+
+
+@pytest.mark.asyncio
+async def test_parallel_retry(tmp_path, monkeypatch):
+    import asyncio
+    from kiro_crew.dashboard.handlers import event_flows as api, hooks
+
+    db = Flows(tmp_path, b"key")
+    steps = [{"bot": "mate", "prompt": x} for x in ["first", "second"]]
+    item = db.save(
+        flow(
+            steps=steps,
+            canvas={
+                "positions": [{"x": i, "y": 0} for i in range(4)],
+                "parents": [1, 1],
+            },
+        ),
+        {"mate"},
+    )
+    db.enqueue(item["id"], payload(), "pull_request", "event")
+    calls = []
+    ready = asyncio.Event()
+
+    async def run(state, key, message, *args, execution_context):
+        hooks._hook_inflight_sessions.discard(key)
+        hooks._hook_semaphore.release()
+        name = message.splitlines()[0]
+        calls.append(name)
+        if len(calls) == 2:
+            ready.set()
+        await asyncio.wait_for(ready.wait(), 2)
+        return (
+            ("failed", "error")
+            if name == "first" and len(calls) == 2
+            else ("completed", name)
+        )
+
+    monkeypatch.setattr(api, "execution", lambda bot: bot)
+    monkeypatch.setattr(hooks, "_run_hook_agent", run)
+    await api.execute({"state": None}, db, db.claim())
+    run = db.snapshot()["runs"][0]
+    db.respond(run["id"], 2, "retry")
+    await api.execute({"state": None}, db, db.claim())
+    assert sorted(calls) == ["first", "first", "second"]
+    assert db.snapshot()["runs"][0]["status"] == "completed"
+
+
+@pytest.mark.asyncio
+async def test_approved_action(tmp_path, monkeypatch):
+    from kiro_crew.dashboard.handlers import event_flows as api
+    from kiro_crew import composio_apps as apps
+
+    db = Flows(tmp_path, b"key")
+    calls = []
+
+    async def invoke(who, body, *, expected_account):
+        calls.append((who, expected_account, body["arguments"]))
+        return {"ok": True}
+
+    monkeypatch.setattr(apps, "invoke", invoke)
+    monkeypatch.setattr(api, "execution", lambda bot: bot)
+    account = "a" * 24
+    monkeypatch.setattr(
+        apps,
+        "flow_catalog",
+        lambda bots: [
+            dict(
+                id=account, bot="mate", app="github", alias="Git", tools=["GITHUB_TEST"]
+            )
+        ],
+    )
+    item = db.save(
+        flow(
+            steps=[
+                dict(
+                    kind="composio",
+                    bot="mate",
+                    app="github",
+                    account=account,
+                    tool="GITHUB_TEST",
+                    arguments='{"number":"{{event.pull_request.number}}"}',
+                )
+            ]
+        ),
+        {"mate"},
+    )
+    db.enqueue(item["id"], payload(), "pull_request", "event")
+    await api.execute({}, db, db.claim())
+    assert not calls
+    db.respond(1, 2, "approve")
+    await api.execute({}, db, db.claim())
+    assert calls == [("bot:mate", account, {"number": 12})]
+
+
+def test_composio_delivery():
+    import base64
+    import time
+    from kiro_crew.event_flows import verify_composio
+
+    raw = b"{}"
+    stamp = str(int(time.time()))
+    sig = (
+        "v1,"
+        + base64.b64encode(
+            hmac.digest(b"example", b"msg." + stamp.encode() + b"." + raw, "sha256")
+        ).decode()
+    )
+    assert verify_composio("example", raw, "msg", stamp, sig)
+    assert not verify_composio("example", raw, "other", stamp, sig)
+    assert not verify_composio("example", raw, "msg", "0", sig)
+    body = {
+        "type": "composio.trigger.message",
+        "metadata": {"trigger_slug": "GITHUB_STAR", "connected_account_id": "ca_demo"},
+    }
+    spec = flow(
+        source="composio",
+        event="GITHUB_STAR",
+        triggerAccount=hashlib.sha256(b"ca_demo").hexdigest()[:24],
+    )
+    assert classify(spec, body, "")[0] == "queued"
+    body["metadata"]["connected_account_id"] = "ca_other"
+    assert classify(spec, body, "")[0] == "event"
+
+
+@pytest.mark.asyncio
+async def test_proposal_is_inactive(tmp_path, monkeypatch):
+    from kiro_crew.dashboard.handlers import event_flows as api
+
+    db = Flows(tmp_path, b"key")
+
+    async def turn(*args):
+        return json.dumps(
+            {"steps": [{"kind": "wait", "seconds": 60}], "parents": [1], "active": True}
+        )
+
+    monkeypatch.setattr(api, "available_bots", lambda: {"mate": "Mate"})
+    monkeypatch.setattr(api, "agent_turn", turn)
+    result = await api.propose(
+        {}, db, {"bot": "mate", "request": "wait", "flow": flow()}
+    )
+    assert not result["flow"]["active"]
+    assert result["flow"]["steps"][0]["seconds"] == 60
+    assert not db.snapshot()["flows"]
+
+
+def test_bad_checkpoint_does_not_block_queue(tmp_path):
+    db = Flows(tmp_path, b"key")
+    item = db.save(flow(), {"mate"})
+    for i in range(2):
+        db.enqueue(item["id"], payload(), "", str(i), manual=True)
+    with db.transaction() as conn:
+        conn.execute("UPDATE runs SET progress='{}' WHERE id=1")
+    assert db.claim() is None
+    assert db.claim()["id"] == 2
+    assert db.snapshot()["runs"][1]["status"] == "invalid"
+
+
+def test_restart_between_nodes(tmp_path):
+    db = Flows(tmp_path, b"key")
+    item = db.save(
+        flow(
+            steps=[
+                {"kind": "wait", "seconds": 1},
+                {"kind": "approval", "prompt": "Continue?"},
+            ]
+        ),
+        set(),
+    )
+    db.enqueue(item["id"], payload(), "", "1", manual=True)
+    work = db.claim()
+    db.checkpoint(
+        work["id"], {"2": {"status": "completed", "output": "ok"}}, "running", 1
+    )
+    db.recover()
+    assert db.claim()["nodes"]["2"]["output"] == "ok"
+
+
+def test_invalid_grants_do_not_break_listing(monkeypatch):
+    from kiro_crew import composio_apps as apps
+
+    def refuse():
+        raise apps.Refused
+
+    monkeypatch.setattr(apps, "_load", refuse)
+    assert apps.flow_catalog({"mate"}) == []
+
+
+@pytest.mark.asyncio
+async def test_composio_http_and_revocation(tmp_path, monkeypatch):
+    import base64
+    import time
+    from types import SimpleNamespace
+    from aiohttp.test_utils import TestClient, TestServer
+    from aiohttp import web
+    from kiro_crew.dashboard.handlers import event_flows as api
+
+    db = Flows(tmp_path, b"key")
+    account = hashlib.sha256(b"ca_demo").hexdigest()[:24]
+    item = db.save(
+        flow(source="composio", event="GITHUB_STAR", triggerAccount=account), {"mate"}
+    )
+    app = web.Application()
+    app[api.STORE] = db
+    app.router.add_post("/events", api.receive)
+    monkeypatch.setattr(api, "enabled", lambda: True)
+    monkeypatch.setattr(api, "available_bots", lambda: {"mate": "Mate"})
+    monkeypatch.setattr(
+        api,
+        "SecretVault",
+        lambda root: SimpleNamespace(
+            get=lambda key: SimpleNamespace(reveal=lambda: "example")
+        ),
+    )
+    catalog = [dict(bot="mate", id=account)]
+    monkeypatch.setattr(api.composio_apps, "flow_catalog", lambda bots: catalog)
+    async with TestClient(TestServer(app)) as client:
+        url = "/events?id=" + item["id"]
+        data = json.dumps(
+            {
+                "type": "composio.trigger.message",
+                "metadata": {
+                    "trigger_slug": "GITHUB_STAR",
+                    "connected_account_id": "ca_demo",
+                },
+            }
+        ).encode()
+        stamp = str(int(time.time()))
+        headers = {
+            "webhook-id": "delivery",
+            "webhook-timestamp": stamp,
+            "Content-Type": "application/json",
+        }
+        assert (await client.post(url, data=data, headers=headers)).status == 401
+        headers["webhook-signature"] = (
+            "v1,"
+            + base64.b64encode(
+                hmac.digest(
+                    b"example", b"delivery." + stamp.encode() + b"." + data, "sha256"
+                )
+            ).decode()
+        )
+        for status in ("queued", "duplicate"):
+            result = await client.post(url, data=data, headers=headers)
+            assert result.status == 202
+            assert (await result.json())["status"] == status
+        catalog.clear()
+        assert (await client.post(url, data=data, headers=headers)).status == 401
+
+
+def test_canvas_interactions_are_visual_only(tmp_path):
+    db = Flows(tmp_path, b"key")
+    original = db.save(flow(), {"mate"})
+    canvas = {
+        "parents": [1],
+        "positions": [{"x": i, "y": 0} for i in range(3)],
+        "locked": ["0"],
+        "layers": ["2", "0", "1"],
+    }
+    saved = db.save(original | {"canvas": canvas}, {"mate"})
+    assert saved["revision"] == original["revision"]
+    assert db.lookup(saved["id"])[0]["canvas"] == canvas
+    for invalid in (
+        {"locked": ["3"]},
+        {"layers": ["0", "0"]},
+        {"locked": [{}]},
+        {"layers": None},
+    ):
+        with pytest.raises(Invalid):
+            db.save(saved | {"canvas": canvas | invalid}, {"mate"})
