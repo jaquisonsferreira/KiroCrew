@@ -10,7 +10,9 @@ import sqlite3
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, Iterator
+
+from kiro_crew.security import redact_exfiltration_urls_then_credentials as redact_turn
 
 EVENTS = {
     "pr.opened",
@@ -474,6 +476,7 @@ class Flows:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.path = folder / "flows.sqlite"
         self.key = key
+        self.on_change: Callable[[], None] | None = None
         with self.transaction() as db:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS flows(id TEXT PRIMARY KEY, spec TEXT, salt TEXT, mac TEXT, since REAL, error TEXT)"
@@ -484,6 +487,9 @@ class Flows:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS flow_versions(id TEXT,spec TEXT,salt TEXT,mac TEXT,created REAL)"
             )
+            db.execute("""CREATE TABLE IF NOT EXISTS flow_turns(
+                run INTEGER REFERENCES runs(id) ON DELETE CASCADE, node INTEGER,
+                session TEXT, data TEXT, mac TEXT, PRIMARY KEY(run,node,session))""")
             columns = {r["name"] for r in db.execute("PRAGMA table_info(runs)")}
             if "progress" not in columns:
                 db.execute("ALTER TABLE runs ADD COLUMN progress TEXT")
@@ -495,9 +501,12 @@ class Flows:
         db = sqlite3.connect(self.path)
         db.row_factory = sqlite3.Row
         try:
+            db.execute("PRAGMA foreign_keys=ON")
             with db:
                 db.execute("BEGIN IMMEDIATE")
                 yield db
+            if db.total_changes and self.on_change:
+                self.on_change()
         finally:
             db.close()
 
@@ -634,6 +643,70 @@ class Flows:
         if not row:
             raise Invalid
         return row["status"], row["result"]
+
+    def record_turn(self, run: int, node: int, turn: dict) -> None:
+        data = json.dumps(
+            {
+                **turn,
+                "prompt": redact_turn(turn["prompt"]),
+                "answer": redact_turn(turn["answer"][:64000]),
+                "truncated": len(turn["answer"]) > 64000,
+            }
+        )
+        with self.transaction() as db:
+            row = db.execute("SELECT * FROM runs WHERE id=?", (run,)).fetchone()
+            if not row:
+                raise Invalid
+            session = turn["session"]
+            mac = self.sign(
+                json.dumps(
+                    ["turn", run, row["delivery"], row["revision"], node, session]
+                )
+                + data
+            )
+            db.execute(
+                """INSERT INTO flow_turns VALUES(?,?,?,?,?)
+                ON CONFLICT(run,node,session) DO UPDATE SET data=excluded.data,mac=excluded.mac""",
+                (run, node, session, data, mac),
+            )
+
+    def sessions(self, run: int, node: int) -> list[dict]:
+        if (
+            type(run) is not int
+            or type(node) is not int
+            or not 0 < run < 2**63
+            or not 1 < node < 2**31
+        ):
+            raise Invalid
+        with self.transaction() as db:
+            row = db.execute("SELECT * FROM runs WHERE id=?", (run,)).fetchone()
+            if not row or str(node) not in self.nodes(row):
+                raise Invalid
+            turns = []
+            for record in db.execute(
+                "SELECT * FROM flow_turns WHERE run=? AND node=? ORDER BY rowid",
+                (run, node),
+            ):
+                mac = self.sign(
+                    json.dumps(
+                        [
+                            "turn",
+                            run,
+                            row["delivery"],
+                            row["revision"],
+                            node,
+                            record["session"],
+                        ]
+                    )
+                    + record["data"]
+                )
+                if not hmac.compare_digest(mac, record["mac"]):
+                    raise Invalid
+                turn = json.loads(record["data"])
+                if turn["status"] == "running" and row["status"] != "running":
+                    turn["status"] = "interrupted"
+                turns.append(turn)
+            return turns
 
     def inspect_run(self, run: int) -> dict:
         if type(run) is not int:

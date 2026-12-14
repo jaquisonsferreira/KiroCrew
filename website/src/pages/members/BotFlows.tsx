@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react'
+import { useFlowUpdates } from '../useFlowUpdates'
+import { useState, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api/client'
@@ -8,26 +9,15 @@ export function BotFlows({ name }: { name: string }) {
   const { t } = useTranslation()
   const [data, set] = useState<EventFlowResponse>()
   const [failed, fail] = useState(false)
-  useEffect(() => {
-    let live = true
-    const refresh = async () => {
-      try {
-        const result = await api.eventFlows({ op: 'list' })
-        if (live) {
-          set(result)
-          fail(false)
-        }
-      } catch {
-        if (live) fail(true)
-      }
-    }
-    void refresh()
-    const timer = setInterval(() => void refresh(), 5000)
-    return () => {
-      live = false
-      clearInterval(timer)
+  const refresh = useCallback(async () => {
+    try {
+      set(await api.eventFlows({ op: 'list' }))
+      fail(false)
+    } catch {
+      fail(true)
     }
   }, [])
+  useFlowUpdates(refresh)
   const bot = Object.keys(data?.bots || {}).find((key) => data?.bots[key] === name)
   const flows = data?.flows.filter((f) => f.steps.some((s) => s.bot === bot)) || []
   if (failed) return <p className="p-4">{t('flows.error')}</p>

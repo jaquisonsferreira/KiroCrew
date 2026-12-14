@@ -1,5 +1,10 @@
 {
   "flows": {
+    "sessionHistory": "Session history",
+    "noHistory": "No saved messages for this step.",
+    "requestText": "Request and context",
+    "answerText": "Bot response",
+    "answerLimit": "Showing the first 64,000 characters.",
     "bindVariable": "Variable",
     "fixedValue": "Fixed value",
     "advancedArgs": "Advanced JSON",

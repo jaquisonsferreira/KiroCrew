@@ -779,14 +779,18 @@ async def test_discuss_then_plan_board(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_relay_signed_delivery_deduplicated(tmp_path):
+@pytest.mark.parametrize(
+    "event,action,merged",
+    [("pr.opened", "opened", False), ("pr.merged", "closed", True)],
+)
+async def test_relay_signed_delivery_deduplicated(tmp_path, event, action, merged):
     from aiohttp.test_utils import TestClient, TestServer
     from kiro_crew.flow_relay import relay, dispatch
 
     db = Flows(tmp_path, b"key")
-    db.save(flow(source="githubApp", installation="42"), {"mate"})
+    db.save(flow(source="githubApp", installation="42", event=event), {"mate"})
     db.save(flow(source="githubApp", installation="13"), {"mate"})
-    data = json.dumps(payload() | {"installation": {"id": 42}}).encode()
+    data = json.dumps(payload(action, merged) | {"installation": {"id": 42}}).encode()
     headers = {
         "X-GitHub-Delivery": "test",
         "X-GitHub-Event": "pull_request",
@@ -860,6 +864,15 @@ async def test_iteration_retry_join(tmp_path, monkeypatch):
         and calls.count("other") == 1
     )
     assert json.loads(run["result"]) == ["other", ["a", "b"]]
+    turns = db.sessions(run["id"], 2)
+    assert [t["status"] for t in turns] == ["completed", "failed", "completed"]
+    assert turns[-1]["prompt"].startswith("Review")
+    assert turns[-1]["answer"] == "b"
+    assert db.sessions(run["id"], 3)[0]["answer"] == "other"
+    with db.transaction() as conn:
+        conn.execute("UPDATE flow_turns SET data='{}'")
+    with pytest.raises(Invalid):
+        db.sessions(run["id"], 2)
     with pytest.raises(Invalid):
         db.save(spec | {"steps": [*steps[:2], dict(kind="join", inputs=[4])]}, {"mate"})
 
@@ -1074,3 +1087,93 @@ async def test_action_schema_never_executes(monkeypatch, tmp_path):
     body["step"]["tool"] = "WRITE"
     with pytest.raises(Invalid):
         await api.visual_composio(db, body)
+
+
+@pytest.mark.asyncio
+async def test_live_owner_notifications(tmp_path, monkeypatch):
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+    from unittest.mock import AsyncMock
+    from kiro_crew.dashboard.handlers import event_flows as api
+    import asyncio
+
+    app = web.Application()
+    app["allowed_origins"] = {"https://local.test"}
+    db = Flows(tmp_path, b"key")
+    api.bind_live(app, db)
+    app.router.add_get("/live", api.live)
+    monkeypatch.setattr(api, "_deny_non_owner", AsyncMock(return_value=None))
+    monkeypatch.setattr(api, "is_host_owner_dashboard_request", lambda req: False)
+    async with TestClient(TestServer(app)) as client:
+        assert (await client.get("/live")).status == 403
+        monkeypatch.setattr(api, "is_host_owner_dashboard_request", lambda req: True)
+        assert (
+            await client.get("/live", headers={"Origin": "https://untrusted.test"})
+        ).status == 403
+        async with client.ws_connect("/live", origin="https://local.test") as ws:
+            await asyncio.to_thread(db.save, flow(), {"mate"})
+            assert await asyncio.wait_for(ws.receive_json(), 2) == {"type": "changed"}
+            assert not ws.closed
+
+
+@pytest.mark.asyncio
+async def test_session_answer_retention(tmp_path, monkeypatch):
+    from kiro_crew.dashboard.handlers import event_flows as api
+
+    db = Flows(tmp_path, b"key")
+    item = db.save(
+        flow(source="manual", steps=[dict(bot="mate", prompt="Review")]), {"mate"}
+    )
+    db.enqueue(item["id"], {}, "", "test", manual=True)
+
+    async def turn(*args):
+        return "a" * 65000
+
+    monkeypatch.setattr(api, "agent_turn", turn)
+    await api.execute({}, db, db.claim())
+    run = db.snapshot()["runs"][0]
+    assert "answer" not in run["nodes"]["2"]
+    session = db.sessions(run["id"], 2)[0]
+    assert session["truncated"] and len(session["answer"]) == 64000
+    with db.transaction() as conn:
+        conn.execute("DELETE FROM runs")
+        assert conn.execute("SELECT COUNT(*) FROM flow_turns").fetchone()[0] == 0
+
+
+@pytest.mark.asyncio
+async def test_app_repositories_local(monkeypatch):
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from kiro_crew import flow_relay
+    from unittest.mock import MagicMock, AsyncMock
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    monkeypatch.setattr(
+        flow_relay,
+        "setting",
+        {"FLOW_GITHUB_CLIENT_ID": "local", "FLOW_GITHUB_PRIVATE_KEY": key}.__getitem__,
+    )
+    client = MagicMock()
+    client.__aenter__.return_value = client
+    monkeypatch.setattr(flow_relay.aiohttp, "ClientSession", lambda **kwargs: client)
+    client.post.return_value.__aenter__.return_value = MagicMock(
+        status=201, json=AsyncMock(return_value={"token": "local"})
+    )
+    client.get.return_value.__aenter__.return_value = MagicMock(
+        status=200,
+        json=AsyncMock(
+            return_value={
+                "repositories": [{"full_name": "org/app"}],
+                "total_count": 101,
+            }
+        ),
+    )
+    assert await flow_relay.repositories("42", 1) == {
+        "repositories": ["org/app"],
+        "more": True,
+    }
+    encoded = client.post.call_args.kwargs["headers"]["Authorization"].split()[1]
+    assert jwt.decode(encoded, key.public_key(), algorithms=["RS256"])["iss"] == "local"
+    assert client.get.call_args.kwargs["headers"]["Authorization"] == "Bearer local"
+    with pytest.raises(Invalid):
+        await flow_relay.repositories("not-an-id", 1)

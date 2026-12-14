@@ -1,5 +1,5 @@
 import { ActionFields } from './FlowForm'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import type { EventFlow, EventFlowResponse, FlowStep, FlowAccount, FlowRun } from '../api/client/config'
@@ -266,6 +266,70 @@ export function StepFields({
   )
 }
 
+function SessionHistory({
+  run,
+  node,
+  session,
+  status,
+}: {
+  run: number
+  node: number
+  session: string
+  status: string
+}) {
+  const { t } = useTranslation()
+  const [open, toggle] = useState(false)
+  const [turns, set] = useState<EventFlowResponse['sessions']>()
+  const [error, fail] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    fail(false)
+    set(undefined)
+    api
+      .eventFlows({ op: 'sessions', run, node })
+      .then((data) => {
+        if (active) set(data.sessions)
+      })
+      .catch(() => {
+        if (active) fail(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [open, run, node, session, status])
+  return (
+    <details className="mt-2 text-xs" onToggle={(event) => toggle(event.currentTarget.open)}>
+      <summary className="cursor-pointer text-accent">{t('flows.sessionHistory')}</summary>
+      {error ? (
+        <p role="alert">{t('flows.error')}</p>
+      ) : !turns ? (
+        '…'
+      ) : !turns.length ? (
+        t('flows.noHistory')
+      ) : (
+        turns.map((turn) => (
+          <section key={turn.session} className="grid gap-2 border-t border-border py-3">
+            <strong>
+              {new Date(turn.started * 1000).toLocaleString()} · {t('flows.' + turn.status)}
+            </strong>
+            <span className="break-all text-muted">{turn.session}</span>
+            <strong>{t('flows.requestText')}</strong>
+            <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words">{turn.prompt}</pre>
+            {turn.answer && (
+              <>
+                <strong>{t('flows.answerText')}</strong>
+                <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words">{turn.answer}</pre>
+                {turn.truncated && <span>{t('flows.answerLimit')}</span>}
+              </>
+            )}
+          </section>
+        ))
+      )}
+    </details>
+  )
+}
+
 export function RunSteps({ run, refresh }: { run: FlowRun; refresh: () => Promise<void> }) {
   const { t } = useTranslation()
   const { confirm, confirmDialog } = useConfirm()
@@ -303,7 +367,15 @@ export function RunSteps({ run, refresh }: { run: FlowRun; refresh: () => Promis
               {state.branch && t('flows.' + state.branch)}
             </strong>
             {state.wake && <div>{new Date(state.wake * 1000).toLocaleString()}</div>}
-            {state.session && <div className="mt-1 break-all text-xs text-muted">{state.session}</div>}
+            {state.session && (
+              <SessionHistory
+                key={run.id}
+                run={run.id}
+                node={Number(id)}
+                session={state.session}
+                status={state.status}
+              />
+            )}
             {inspection?.[id] && (
               <div className="text-xs grid gap-1 mt-2">
                 <strong>{t('flows.inputData')}</strong>

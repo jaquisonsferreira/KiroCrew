@@ -86,6 +86,7 @@ export type EventFlowResponse = {
   triggers?: {slug: string; name: string; schema: FlowSchema}[]
   subscribed?: boolean
   versions?: {flow: EventFlow; created: number}[]
+  sessions?: {session: string; started: number; status: string; prompt: string; answer: string; truncated: boolean}[]
   inspection?: Record<string,{input?: string;output?:string}>
   install?: string
   url?: string

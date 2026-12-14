@@ -1,3 +1,4 @@
+import { useFlowUpdates } from './useFlowUpdates'
 import { useQuery } from '@tanstack/react-query'
 import { membersRosterQuery } from '../api/membersQuery'
 import type { MemberRosterRow } from '../api/client'
@@ -911,11 +912,7 @@ export default function EventFlows() {
       fail(true)
     }
   }, [])
-  useEffect(() => {
-    void refresh()
-    const timer = setInterval(() => void refresh(), draft ? 2000 : 5000)
-    return () => clearInterval(timer)
-  }, [refresh, draft])
+  useFlowUpdates(refresh)
   const [target, clear] = useState(new URLSearchParams(window.location.search))
   useEffect(() => {
     if (!data || draft || !target.size) return

@@ -9262,6 +9262,10 @@ O gateway assina o progresso de cada execução e mantém o evento localmente en
 
 Em **Fluxos** na lateral do bot, abra uma automação existente ou crie outra com o bot selecionado. No editor, **Pedir ao bot** envia as configurações de etapas e o pedido ao bot escolhido usando as permissões dele. O editor exibe uma proposta para revisão. O proprietário deve aprovar e salvar para gravar as etapas e ativar o fluxo separadamente. A sessão de execução é efêmera. O painel da etapa dá acesso ao computador compartilhado do respectivo bot.
 
+O painel e a aba do bot recebem avisos de alteração pelo WebSocket `/api/event-flows/live`. Cada aviso faz o painel buscar o estado atual com as permissões do proprietário. Se a conexão cair, o painel consulta o estado a cada cinco segundos durante a reconexão. Com a conexão aberta, há uma conferência periódica a cada minuto.
+
+Abra **Histórico de sessões** na etapa para consultar cada tentativa, inclusive repetições por item. A partir desta versão, o gateway guarda a solicitação com o contexto externo, o horário, o estado e até 64 mil caracteres da resposta do bot. O histórico acompanha a retenção da execução e é apagado junto com ela. O filtro de credenciais não cobre todos os dados pessoais que podem chegar em um evento. Evite incluir dados sensíveis nos eventos. Sessões anteriores à atualização não têm mensagens salvas.
+
 ### Execução avançada
 
 - **Para cada item** lê uma lista de até 20 itens, por exemplo `event.items`. O bot recebe `{{item}}` e `{{index}}`. As iterações são sequenciais. O gateway preserva os resultados já concluídos e reúne as respostas em uma lista, com até 1.200 caracteres por item.

@@ -246,4 +246,4 @@ app.router.add_post("/api/widgets/{widget_id}/reset", handlers.api_widget_reset)
 
 ### Fluxos por evento
 
-`event_flows.manage` identifica o POST exclusivo do proprietário em `/api/event-flows`. `event_flows.receive` identifica o POST externo em `/api/flow-events`, autenticado por assinatura HMAC do corpo bruto e independente de cookies. Só esse método na rota exata dispensa a autenticação e a verificação de origem do painel. A rota de recebimento não concede acesso à configuração dos fluxos.
+`event_flows.manage` identifica o POST em `/api/event-flows` e o WebSocket GET em `/api/event-flows/live`, exclusivos do proprietário do host. `event_flows.receive` identifica o POST externo em `/api/flow-events`, autenticado por assinatura HMAC do corpo bruto e independente de cookies. Só esse método na rota exata dispensa a autenticação e a verificação de origem do painel. A rota de recebimento não concede acesso à configuração dos fluxos.
