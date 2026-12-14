@@ -1,7 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { api } from '../../api/client'
-import { useComposioGallery } from './ComposioPanel'
+import { useComposioGallery } from './ConnectionsPageComposioPanel'
+
+const account = {id:'a'.repeat(24),alias:'Personal',status:'active' as const,defaults:[],grants:{}}
+beforeEach(() => {
+  vi.spyOn(api,'composioAccess').mockResolvedValue({tools:[{slug:'NOTION_SEARCH_NOTION_PAGE',name:'Search pages',readOnly:true,level:'read'}]})
+})
 
 const host = vi.hoisted(() => ({ desktop: false }))
 vi.mock('../../lib/electron', async importOriginal => ({
@@ -9,30 +14,32 @@ vi.mock('../../lib/electron', async importOriginal => ({
   get isElectron() { return host.desktop },
 }))
 
-function Gallery() {
-  const gallery = useComposioGallery(true, '')
+function Gallery({hash = ''}:{hash?:string}) {
+  const gallery = useComposioGallery(true, '',hash)
   return <>{gallery.toolbar}{gallery.connected}{gallery.cards}</>
 }
 
 it('changes access for one bot without granting the owner', async () => {
   vi.spyOn(api, 'composioStatus').mockResolvedValue({
     configured: true, targets: {owner: '', 'bot:one': 'One'},
-    apps: [{app: 'gmail', name: 'Gmail', status: 'active', grants: {}, tools: ['GMAIL_FETCH_EMAILS', 'GMAIL_CREATE_EMAIL_DRAFT']}],
+    apps: [{app: 'gmail', name: 'Gmail', status: 'active', accounts:[account], grants: {}, tools: ['GMAIL_FETCH_EMAILS', 'GMAIL_CREATE_EMAIL_DRAFT']}],
   })
   const update = vi.spyOn(api, 'composioChange').mockResolvedValue({})
   vi.spyOn(api, 'composioCatalog').mockResolvedValue({apps: []})
   render(<Gallery />)
-  fireEvent.click(await screen.findByText('Gmail'))
+  fireEvent.click(await screen.findByText('Configure access'))
   const bot = await screen.findByRole('combobox', {name: 'One'})
   expect(bot).toHaveTextContent('No access')
   fireEvent.click(bot)
   fireEvent.click(await screen.findByRole('option', {name: 'Read only'}))
-  await waitFor(() => expect(update).toHaveBeenCalledWith({action: 'grant', app: 'gmail', target: 'bot:one', mode: 'read'}))
+  expect(update).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText('Save'))
+  await waitFor(() => expect(update).toHaveBeenCalledWith({action:'access',account:account.id,app:'gmail',permissions:{'bot:one':{mode:'read',default:false}}}))
   vi.restoreAllMocks()
 })
 
 it('matches the shared gallery search by app and provider', async () => {
-  const { matchesApp } = await import('./ComposioPanel')
+  const { matchesApp } = await import('./ConnectionsPageComposioPanel')
   const app = {app:'clickup', name:'ClickUp'}
   expect(matchesApp(app,'Click Up')).toBe(true)
   expect(matchesApp(app,'Composio')).toBe(true)
@@ -42,7 +49,7 @@ it('matches the shared gallery search by app and provider', async () => {
 it('grants an individual Notion action to a bot from the connected card', async () => {
   vi.spyOn(api, 'composioStatus').mockResolvedValue({
     configured: true, targets: {owner: '', 'bot:one': 'One'},
-    apps: [{app: 'notion', name: 'Notion', status: 'active', grants: {}, tools: []}],
+    apps: [{app: 'notion', name: 'Notion', status: 'active', accounts:[account], grants: {}, tools: []}],
   })
   vi.spyOn(api, 'composioCatalog').mockResolvedValue({apps: [{app:'notion',name:'Notion'}, {app:'clickup',name:'ClickUp'}]})
   vi.spyOn(api, 'composioTools').mockResolvedValue({tools:[{slug:'NOTION_SEARCH_NOTION_PAGE',name:'Search pages',readOnly:true}],cursor:''})
@@ -51,10 +58,12 @@ it('grants an individual Notion action to a bot from the connected card', async 
   expect(await screen.findByText('ClickUp')).toBeVisible()
   fireEvent.click(screen.getByText('Connected via Composio'))
   expect(screen.queryByText('ClickUp')).toBeNull()
-  fireEvent.click(screen.getByText('Notion'))
-  fireEvent.click(screen.getAllByRole('button',{name:'Tools'})[1])
+  fireEvent.click(screen.getByText('Configure access'))
+  fireEvent.click(screen.getByRole('combobox',{name:'One'}))
+  fireEvent.click(await screen.findByRole('option',{name:'Custom'}))
   fireEvent.click(await screen.findByRole('checkbox',{name:/Search pages/}))
-  await waitFor(() => expect(update).toHaveBeenCalledWith({action:'select',app:'notion',target:'bot:one',tool:'NOTION_SEARCH_NOTION_PAGE',enabled:true}))
+  fireEvent.click(screen.getByText('Save'))
+  await waitFor(() => expect(update).toHaveBeenCalledWith({action:'access',app:'notion',account:account.id,permissions:{'bot:one':{mode:'custom',tools:['NOTION_SEARCH_NOTION_PAGE'],default:false}}}))
   vi.restoreAllMocks()
 })
 
@@ -123,13 +132,15 @@ it('keeps default and permission changes scoped to the selected account', async 
   vi.spyOn(api,'composioCatalog').mockResolvedValue({apps:[]})
   const change=vi.spyOn(api,'composioChange').mockResolvedValue({})
   render(<Gallery />)
-  fireEvent.click(await screen.findByText('Gmail'))
-  fireEvent.click(await screen.findByRole('button',{name:'Work'}))
+  fireEvent.click((await screen.findAllByText('Manage'))[1])
   fireEvent.click(screen.getByRole('checkbox',{name:/Default/}))
-  await waitFor(()=>expect(change).toHaveBeenCalledWith({app:'gmail',action:'default',account:'work',target:'bot:one',enabled:true}))
+  fireEvent.click(screen.getByText('Save'))
+  await waitFor(()=>expect(change).toHaveBeenCalledWith({app:'gmail',action:'access',account:'work',permissions:{'bot:one':{mode:'keep',default:true}}}))
+  fireEvent.click((await screen.findAllByText('Manage'))[1])
   fireEvent.click(screen.getByRole('combobox',{name:'One'}))
   fireEvent.click(await screen.findByRole('option',{name:'No access'}))
-  await waitFor(()=>expect(change).toHaveBeenCalledWith({app:'gmail',action:'grant',account:'work',target:'bot:one',mode:'off'}))
+  fireEvent.click(screen.getByText('Save'))
+  await waitFor(()=>expect(change).toHaveBeenCalledWith({app:'gmail',action:'access',account:'work',permissions:{'bot:one':{mode:'off',default:false}}}))
   vi.restoreAllMocks()
 })
 
@@ -156,8 +167,38 @@ it('isolates a pending authorization and keeps that account selected after appro
     expect(change).toHaveBeenCalledWith({action:'connect',app:'linkedin',alias:'Work'})
     fireEvent.click(screen.getByRole('button',{name:'Refresh Composio'}))
     await waitFor(()=>expect(screen.queryByRole('link',{name:'Open sign-in page'})).toBeNull())
+    expect(await screen.findByRole('combobox',{name:'My chats'})).toHaveTextContent('Read only')
+    fireEvent.click(screen.getByText('Later'))
+    expect(change).toHaveBeenCalledOnce()
     expect(screen.getByRole('button',{name:'Work'})).toHaveAttribute('aria-pressed','true')
   } finally {
     vi.restoreAllMocks()
   }
+})
+
+it('opens only the linked account with no suggested permissions',async()=>{
+  vi.spyOn(api,'composioStatus').mockResolvedValue({configured:true,targets:{owner:''},apps:[
+    {app:'linkedin',name:'LinkedIn',status:'active',tools:[],grants:{},accounts:[account]},
+  ]})
+  vi.spyOn(api,'composioCatalog').mockResolvedValue({apps:[]})
+  render(<Gallery hash={'#composio-'+account.id}/>)
+  expect(await screen.findByRole('combobox',{name:'My chats'})).toHaveTextContent('No access')
+  expect(screen.getByText('Save')).toBeDisabled()
+  vi.restoreAllMocks()
+})
+
+it('edits only the current bot from its apps section',async()=>{
+  const {ComposioBotApps} = await import('./ComposioBotApps')
+  vi.spyOn(api,'composioStatus').mockResolvedValue({configured:true,targets:{owner:'','bot:one':'One','bot:two':'Two'},apps:[
+    {app:'linkedin',name:'LinkedIn',status:'active',tools:[],grants:{},accounts:[account]},
+  ]})
+  const change = vi.spyOn(api,'composioChange').mockResolvedValue({})
+  render(<ComposioBotApps name="One"/>)
+  fireEvent.click(await screen.findByText('Configure access'))
+  expect(screen.getAllByRole('combobox')).toHaveLength(1)
+  fireEvent.click(await screen.findByRole('combobox',{name:'One'}))
+  fireEvent.click(await screen.findByRole('option',{name:'Read only'}))
+  fireEvent.click(screen.getByText('Save'))
+  await waitFor(()=>expect(change).toHaveBeenCalledWith({app:'linkedin',action:'access',account:account.id,permissions:{'bot:one':{mode:'read',default:false}}}))
+  vi.restoreAllMocks()
 })

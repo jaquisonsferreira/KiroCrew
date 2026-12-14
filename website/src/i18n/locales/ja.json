@@ -1,5 +1,14 @@
 {
   "composio": {
+    "apps": "アプリ",
+    "configure": "アクセスを設定",
+    "manage": "管理",
+    "none": "アクセスできるチャットやボットはありません",
+    "full": "フルアクセス",
+    "custom": "カスタム",
+    "later": "後で",
+    "connectApp": "アプリを接続",
+    "scope": "フルアクセスには削除が含まれます。未分類の操作は個別に選択してください。",
     "oauthOwn": "独自の OAuth アプリが必要です。",
     "oauthNeeded": "{{name}} には有効な OAuth 2.0 設定が必要です。Composio にクライアント ID とシークレットを登録し、もう一度接続してください。",
     "oauthSetup": "Composio で設定",

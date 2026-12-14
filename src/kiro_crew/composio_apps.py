@@ -223,6 +223,7 @@ async def status() -> dict:
             "status": current,
             "grants": entry["grants"],
             "selected": entry.get("selected", {}),
+            "profiles": entry.get("profiles", {}),
             "defaults": entry["defaults"],
         }
 
@@ -326,13 +327,21 @@ async def change(body: dict) -> dict:
                 accounts.remove(entry)
                 if not accounts:
                     del entries[app]
+            elif action == "access":
+                if "alias" in body:
+                    entry["alias"] = _alias(body["alias"], accounts, entry)
+                await composio_catalog.apply_access(
+                    state, app, entry, body.get("permissions")
+                )
             elif action == "rename":
                 entry["alias"] = _alias(body.get("alias"), accounts, entry)
             elif not isinstance(who, str):
                 raise Refused
             elif action == "select":
+                entry.get("profiles", {}).pop(who, None)
                 await composio_catalog.select(state, app, entry, body)
             elif action == "grant":
+                entry.get("profiles", {}).pop(who, None)
                 mode = body.get("mode")
                 entry.get("selected", {}).pop(who, None)
                 if mode == "off":
@@ -383,6 +392,7 @@ async def invoke(who: str, body: dict) -> dict:
     from kiro_crew import composio_catalog
 
     if who not in await asyncio.to_thread(targets) or body.keys() - {
+        "app",
         "tool",
         "arguments",
         "account",
@@ -397,6 +407,31 @@ async def invoke(who: str, body: dict) -> dict:
             if actions:
                 visible.setdefault(slug, []).append(item)
                 allowed.update(dict.fromkeys(actions, slug))
+    if "app" in body:
+        app = body["app"]
+        if (
+            len(body) != 1
+            or not isinstance(app, str)
+            or not re.fullmatch("[a-z0-9_]{1,128}", app)
+        ):
+            raise Refused
+        if app in visible:
+            return {
+                "tools": [slug for slug, source in allowed.items() if source == app],
+                "status": "granted",
+            }
+        for item in state["apps"].get(app, {}).get("accounts", []):
+            if await _account(state, app, item) == "active":
+                return {
+                    "tools": [],
+                    "status": "access_required",
+                    "configure": "/settings/connections#composio-" + _key(item),
+                }
+        return {
+            "tools": [],
+            "status": "not_connected",
+            "configure": "/settings/connections",
+        }
     if not body:
         listing = {"tools": list(allowed)}
         choices = {
@@ -449,6 +484,13 @@ async def invoke(who: str, body: dict) -> dict:
         or schema.get("is_deprecated")
     ):
         raise Unavailable
+    profile = entry.get("profiles", {}).get(who)
+    if (
+        profile
+        and profile != "custom"
+        and not composio_catalog.includes(profile, composio_catalog.tool_level(schema))
+    ):
+        raise Refused
     if "arguments" not in body:
         return {"tool": tool, "input": schema.get("input_parameters")}
     args = body["arguments"]

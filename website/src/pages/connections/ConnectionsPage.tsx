@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, Settings2 } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { CONNECTION_PROVIDER_PARAM, GOOGLE_ENTRY_SLUG, OAUTH_CLIENTS_QUERY_KEY, isGoogleSlug } from './connectionsLinks'
 import { OAuthAppPanel, OAuthClientWrittenContext, OAuthDraftsContext, OAuthDraftValuesContext, type OAuthDraftValues, type OAuthDraftValueStore } from './OAuthAppPanel'
-import { useComposioGallery } from './ComposioPanel'
+import { useComposioGallery } from './ConnectionsPageComposioPanel'
 import ProviderLogo from './ProviderLogo'
 import { api, ApiError, type ConnectionMintState, type ConnectionStatus } from '../../api/client'
 import { useAppSelector } from '../../store'
@@ -964,7 +964,7 @@ export default function ConnectionsPage({ servicesEnabled = false }: { servicesE
   // the filter keeps would have stood; every other provider is its own card.
   // Every card stays mounted and a search only hides the ones it does not
   // match, so an unsaved OAuth app draft survives a search.
-  const gallery = useComposioGallery(servicesEnabled, search)
+  const gallery = useComposioGallery(servicesEnabled, search, useLocation().hash)
   const matching = new Set(gallery.hideNative ? [] : filteredProviders.map(provider => provider.slug))
   const allProviders = servicesEnabled ? CONNECTION_PROVIDERS : []
   const googleProviders = allProviders.filter(provider => isGoogleSlug(provider.slug))

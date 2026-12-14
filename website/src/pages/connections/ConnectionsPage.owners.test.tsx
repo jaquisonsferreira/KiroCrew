@@ -74,8 +74,8 @@ describe('ConnectionsPage facade', () => {
 })
 
 describe('ConnectionsPage owners', () => {
-  it('are the two files beside the facade', () => {
-    expect(owners).toEqual(['ConnectionsPageCard.tsx', 'connectionsPageCardState.ts'])
+  it('are the native card, Composio panel and state beside the facade', () => {
+    expect(owners).toEqual(['ConnectionsPageCard.tsx', 'ConnectionsPageComposioPanel.tsx', 'connectionsPageCardState.ts'])
   })
 
   it('include every sibling the facade imports under the page’s name', () => {

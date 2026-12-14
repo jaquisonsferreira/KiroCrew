@@ -1,5 +1,14 @@
 {
   "composio": {
+    "apps": "Aplicativos",
+    "configure": "Configurar acesso",
+    "manage": "Gerenciar",
+    "none": "Nenhum chat ou bot possui acesso",
+    "full": "Acesso total",
+    "custom": "Personalizado",
+    "later": "Depois",
+    "connectApp": "Conectar aplicativo",
+    "scope": "O acesso total inclui exclusões. Ações sem classificação exigem seleção personalizada.",
     "oauthOwn": "Exige um app OAuth próprio.",
     "oauthNeeded": "{{name}} precisa de uma configuração OAuth 2.0 ativa. Cadastre o ID e o segredo do app no Composio e tente conectar novamente.",
     "oauthSetup": "Configurar no Composio",

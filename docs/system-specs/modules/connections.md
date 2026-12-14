@@ -2028,23 +2028,32 @@ Ao clicar em Conectar, o navegador reserva uma aba e a redireciona para o
 domínio de autorização do Composio quando o link chega. No aplicativo desktop,
 o link é entregue ao navegador padrão. A autorização continua dependendo do
 consentimento do proprietário. O cartão mantém o link manual enquanto aguarda
-a aprovação e o destaca se o navegador bloquear a abertura. Em **Ferramentas**, pode pesquisar e habilitar ações individuais
-para cada bot ou para Meus chats. A API da galeria consulta as ferramentas
-paginadas com `view=tools`, e o gateway valida a origem de cada ação ao conceder
-e ao executar. O rótulo de leitura reflete a indicação do Composio.
-O limite é de 100 ações selecionadas por destino em cada conta.
+a aprovação e o destaca se o navegador bloquear a abertura.
+
+Ao concluir a autorização com a galeria aberta, **Configurar acesso** sugere
+somente leitura para Meus chats quando há ações de leitura. Os bots começam
+sem acesso. **Depois** fecha sem gravar. **Salvar** grava o apelido e as mudanças
+dos destinos editados em uma única operação. O cartão fechado mostra os destinos
+com acesso por conta ou um aviso com o botão de configuração.
+
+A galeria e o editor do bot consultam as ações em `view=access`. O gateway
+percorre as páginas, valida a origem e grava a lista de ações no momento da
+concessão. Somente leitura inclui `readOnlyHint`. Leitura e escrita acrescenta
+`createHint` e `updateHint`. Acesso total acrescenta `destructiveHint`, que
+prevalece sobre os demais. Ações sem classificação ou com indicações conflitantes
+de leitura e escrita exigem seleção em **Personalizado**. O gateway revalida o
+perfil ao executar. Sem acesso remove a permissão e a escolha de conta padrão.
 
 Cada app aceita até dez contas. O botão Adicionar conta solicita um apelido
 único no app antes de abrir o consentimento. Renomear altera o apelido local
 sem alterar as permissões. Cada conta nova começa sem acesso para os bots e
-para Meus chats. A seleção de ferramentas, os atalhos e a desconexão valem
+para Meus chats. A seleção de ferramentas, os perfis e a desconexão valem
 somente para a conta selecionada. A escolha
 do bot vale para a conversa dele e para os trabalhos identificados como dele.
 Trocar a conta do modelo mantém essa escolha.
 
-Os cinco apps abaixo também oferecem atalhos de permissão. Escolher um atalho
-substitui a seleção individual daquele destino. Editar uma ação individual
-preserva as demais ações que o atalho já permitia.
+As permissões antigas dos cinco apps abaixo aparecem como personalizadas.
+A migração mantém as ações originais até que o proprietário escolha um perfil.
 
 | App | Somente leitura | Ação adicional em leitura e escrita |
 | --- | --- | --- |
@@ -2057,6 +2066,9 @@ preserva as demais ações que o atalho já permitia.
 O gateway administra as conexões em `/api/composio`. A ferramenta
 `kirocrew-core/composio_apps` usa a rota interna `/api/composio/tool`,
 que exige identidade de sessão verificada. Uma chamada vazia lista as ações.
+Uma consulta com apenas `app` verifica o serviço solicitado. Se a conta estiver
+ativa sem permissão, devolve `access_required` e um link para abrir o diálogo
+da conta em Conexões, sem divulgar apelidos nem conceder acesso.
 O campo `tool` solicita o esquema e a presença de `arguments` executa a ação.
 O campo `account` aceita o apelido exato. A listagem mostra ao chamador
 somente as contas e ações que ele pode usar. Cada destino pode marcar uma

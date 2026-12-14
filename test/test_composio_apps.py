@@ -459,3 +459,121 @@ def test_stale_account_form_cannot_delete_remaining_account(service):
         with pytest.raises(apps.Refused):
             asyncio.run(apps.change({"app": "gmail", "action": "disconnect", **fields}))
     service.assert_not_awaited()
+
+
+def test_app_discovery_only_returns_configuration_link(service):
+    ref = first_account("gmail")
+    asyncio.run(
+        apps.change(
+            {"action": "rename", "app": "gmail", "account": ref, "alias": "Hidden"}
+        )
+    )
+    result = asyncio.run(apps.invoke("bot:one", {"app": "gmail"}))
+    assert result == {
+        "tools": [],
+        "status": "access_required",
+        "configure": f"/settings/connections#composio-{ref}",
+    }
+    with pytest.raises(apps.Refused):
+        asyncio.run(
+            apps.invoke("bot:one", {"app": "gmail", "tool": "GMAIL_FETCH_EMAILS"})
+        )
+
+
+def test_profile_snapshot_and_atomic_changes(service):
+    from kiro_crew import composio_catalog
+
+    active = service.return_value
+
+    def tool(name, *tags):
+        return {
+            "toolkit": {"slug": "gmail"},
+            "slug": name,
+            "tags": list(tags),
+            "version": "1",
+        }
+
+    rows = [
+        tool("GET", "readOnlyHint"),
+        tool("ADD", "createHint"),
+        tool("EDIT", "updateHint"),
+        tool("DELETE", "destructiveHint", "updateHint"),
+        tool("UNKNOWN"),
+    ]
+    page = {"items": rows}
+    service.side_effect = [
+        {"items": rows[:1], "next_cursor": "more"},
+        {"items": rows[1:]},
+    ]
+    assert [
+        item["level"] for item in asyncio.run(composio_catalog.access_tools("gmail"))
+    ] == ["read", "write", "write", "full", "custom"]
+    body = {
+        "action": "access",
+        "app": "gmail",
+        "account": first_account("gmail"),
+        "permissions": {
+            "owner": {"mode": "read", "default": True},
+            "bot:one": {"mode": "write", "default": False},
+        },
+    }
+    service.side_effect = [active, page]
+    asyncio.run(apps.change(body))
+    assert asyncio.run(apps.invoke("owner", {}))["tools"] == ["GET"]
+    assert asyncio.run(apps.invoke("bot:one", {}))["tools"] == ["GET", "ADD", "EDIT"]
+    service.side_effect = [active, tool("GET", "destructiveHint")]
+    with pytest.raises(apps.Refused):
+        asyncio.run(apps.invoke("owner", {"tool": "GET", "arguments": {}}))
+    body["permissions"] = {
+        "owner": {"mode": "off", "default": False},
+        "bot:one": {"mode": "custom", "tools": ["INVALID"], "default": False},
+    }
+    service.side_effect = [active, page]
+    with pytest.raises(apps.Refused):
+        asyncio.run(apps.change(body))
+    assert asyncio.run(apps.invoke("owner", {}))["tools"] == ["GET"]
+    body["permissions"].pop("bot:one")
+    service.side_effect = []
+    asyncio.run(apps.change(body))
+    assert asyncio.run(apps.invoke("owner", {}))["tools"] == []
+    assert apps._load()["apps"]["gmail"]["accounts"][0]["defaults"] == []
+
+
+def test_empty_mcp_list_guides_specific_lookup(service, monkeypatch):
+    from kiro_crew import mcp_core, mcp_tools
+
+    monkeypatch.setattr(
+        mcp_core, "require_strict_session_key", lambda reason: ("verified", "")
+    )
+    monkeypatch.setattr(mcp_core, "_post", lambda *args, **kwargs: {"tools": []})
+    result = json.loads(mcp_tools.dispatch("composio_apps", {}))
+    assert "app" in result["hint"]
+    assert "gmail" not in str(result).lower()
+
+
+def test_full_and_custom_grants_are_distinct(service):
+    active = service.return_value
+    page = {
+        "items": [
+            {"slug": name, "tags": tags, "toolkit": {"slug": "gmail"}}
+            for name, tags in [
+                ("READ", ["readOnlyHint"]),
+                ("DELETE", ["destructiveHint"]),
+                ("UNTAGGED", []),
+                ("AMBIGUOUS", ["readOnlyHint", "updateHint"]),
+            ]
+        ]
+    }
+    service.side_effect = [active, page]
+    body = {
+        "account": first_account("gmail"),
+        "app": "gmail",
+        "action": "access",
+        "permissions": {
+            "owner": {"mode": "full", "default": False},
+            "bot:one": {"mode": "custom", "tools": ["UNTAGGED"], "default": True},
+        },
+    }
+    asyncio.run(apps.change(body))
+    assert asyncio.run(apps.invoke("owner", {}))["tools"] == ["READ", "DELETE"]
+    assert asyncio.run(apps.invoke("bot:one", {}))["tools"] == ["UNTAGGED"]

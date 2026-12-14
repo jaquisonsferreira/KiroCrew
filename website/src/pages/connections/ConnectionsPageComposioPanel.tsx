@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, RefreshCw } from 'lucide-react'
+import { i18nT } from '../../i18n/t'
 import { isElectron } from '../../lib/electron'
 import { apiErrorCode } from '../../api/apiError'
 import { api, ApiError } from '../../api/client'
-import type { ComposioAccount, ComposioChange, ComposioListing, ComposioStatus, ComposioTool } from '../../api/client/config'
-import SimpleSelect from '../../components/SimpleSelect'
-import { Badge, Btn, SearchInput } from '../../components/ui'
+import type { ComposioAccount, ComposioChange, ComposioListing, ComposioStatus } from '../../api/client/config'
+import { ComposioAccessDialog, modeFor, useAccessLabels } from './ComposioAccessDialog'
+import { Btn } from '../../components/ui'
 import { ConnectionStateBadge } from './ConnectionsPageCard'
 import ProviderLogo, { PROVIDER_LOGO_SLUGS } from './ProviderLogo'
 
@@ -17,98 +18,11 @@ const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036
 
 export function matchesApp(item: ComposioListing, search: string) {
   return search.trim().toLowerCase().split(/\s+/).every(word =>
-    [item.name, item.app, 'Composio'].some(value => normalize(value).includes(normalize(word))))
-}
-
-function ToolPicker({row, target, update, busy}: {row: Row; target: string; update: Update; busy: boolean}) {
-  const {t} = useTranslation()
-  const [search, setSearch] = useState('')
-  const [cursor, setCursor] = useState('')
-  const [next, setNext] = useState('')
-  const [tools, setTools] = useState<ComposioTool[]>([])
-  const [error, setError] = useState(false)
-  const [loading, setLoading] = useState(true)
-  useEffect(() => {
-    let current = true
-    setLoading(true)
-    setError(false)
-    const timer = window.setTimeout(() => {
-      api.composioTools(row.app, search, cursor).then(page => {
-        if (!current) return
-        setTools(previous => cursor ? [...previous, ...page.tools] : page.tools)
-        setNext(page.cursor)
-      }).catch(() => { if (current) setError(true) })
-        .finally(() => { if (current) setLoading(false) })
-    }, 300)
-    return () => { current = false; window.clearTimeout(timer) }
-  }, [row.app, search, cursor])
-  const mode = row.grants[target]
-  const selected = row.selected?.[target] ?? row.tools.slice(0, mode === 'read' ? 1 : mode === 'write' ? 2 : 0)
-  const toggle = (tool: string, enabled: boolean) => void update({action:'select', app:row.app, target, tool, enabled})
-  return <div className="mt-2 grid gap-2">
-    <SearchInput value={search} onChange={event => {
-      setSearch(event.target.value.slice(0, 128))
-      setCursor('')
-      setTools([])
-      setNext('')
-    }} placeholder={t('composio.findTool')} aria-label={t('composio.findTool')} />
-    <div className="max-h-72 overflow-auto">
-      {selected.filter(slug => !tools.some(tool => tool.slug === slug)).map(slug =>
-        <label key={slug} className="flex items-center gap-2 py-1 text-xs">
-          <input type="checkbox" aria-label={slug} checked disabled={busy} onChange={() => toggle(slug, false)} />
-          <code className="break-all">{slug}</code>
-        </label>)}
-      {tools.map(tool => <label key={tool.slug} className="flex items-center gap-2 border-b border-border py-2 text-xs">
-        <input type="checkbox" aria-label={tool.name} disabled={busy} checked={selected.includes(tool.slug)}
-          onChange={event => toggle(tool.slug, event.target.checked)} />
-        <span className="min-w-0 flex-1 break-words">{tool.name}<code className="block break-all text-[11px] text-muted">{tool.slug}</code></span>
-        <Badge variant="muted">{tool.readOnly ? t('composio.read') : t('composio.mayWrite')}</Badge>
-      </label>)}
-      {loading && <span>{t('settings.secrets.loading')}</span>}
-      {error && <p role="alert">{t('composio.error')}</p>}
-      {!loading && !error && next && <Btn onClick={() => setCursor(next)}>{t('composio.more')}</Btn>}
-      {!loading && !error && !tools.length && <span>{t('pages.connectionsPage.no_matching_services')}</span>}
-    </div>
-  </div>
-}
-
-function Access({row, targets, update, busy, defaults}: {defaults: string[]; row: Row; targets: Record<string, string>; update: Update; busy: boolean}) {
-  const {t} = useTranslation()
-  const [who, setWho] = useState('')
-  return <div className="grid gap-2">
-    {Object.entries(targets).map(([target, label]) => {
-      const count = row.selected?.[target]?.length ?? 0
-      const preset = row.tools.length > 0
-      return <div key={target} className="border-t border-border pt-2">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-medium">{label || t('composio.owner')}</span>
-          <div className="flex flex-wrap items-center gap-2">
-            {(count > 0 || row.grants[target]) && <label className="inline-flex items-center gap-1.5">
-              <input type="checkbox" aria-label={t('components.jobForm.default')} checked={defaults.includes(target)}
-                disabled={busy} onChange={event => void update({action:'default',app:row.app,target,enabled:event.target.checked})} />
-              {t('components.jobForm.default')}
-            </label>}
-            {(preset || count > 0) ? <SimpleSelect
-              aria-label={label || t('composio.owner')}
-              disabled={busy}
-              options={['off', ...(count ? ['custom'] : []), ...(preset ? ['read', 'write'] : [])]}
-              optionLabels={[t('composio.off'), ...(count ? [`${t('pages.overview.mcpTab.tools')} (${count})`] : []),
-                ...(preset ? [t('composio.read'), t('composio.write')] : [])]}
-              value={count ? 'custom' : row.grants[target] ?? 'off'}
-              onChange={mode => {
-                if (mode === 'read' || mode === 'write' || mode === 'off') void update({action: 'grant', app: row.app, target, mode})
-              }}
-            /> : <span className="text-muted">{t('composio.off')}</span>}
-            <Btn aria-expanded={who === target} onClick={() => setWho(who === target ? '' : target)}>{t('pages.overview.mcpTab.tools')}</Btn>
-          </div>
-        </div>
-        {who === target && <ToolPicker row={row} target={target} update={update} busy={busy} />}
-      </div>
-    })}
-  </div>
+    [item.name, item.app, i18nT('composio.source')].some(value => normalize(value).includes(normalize(word))))
 }
 
 type CardProps = {
+  manage: (id:string)=>void
   row: Row
   targets: Record<string,string>
   update: Update
@@ -118,7 +32,7 @@ type CardProps = {
   setupRequired: boolean
 }
 
-function AccountList({row, targets, update, busy, links, manual}: CardProps) {
+function AccountList({row, update, busy, links, manual}: CardProps) {
   const {t} = useTranslation()
   const [chosen, setChosen] = useState('')
   const [editing, setEditing] = useState<'add'|'rename'|''>('')
@@ -171,7 +85,6 @@ function AccountList({row, targets, update, busy, links, manual}: CardProps) {
       <Btn type="button" onClick={() => setEditing('')}>{t('pages.connectionsPage.cancel')}</Btn>
       {duplicate && <span role="alert">{t('backupAccounts.labelError')}</span>}
     </form>}
-    {status === 'active' && <Access key={id} row={{...row,...current}} targets={targets} update={scoped} busy={busy} defaults={current.defaults} />}
     {status === 'pending' && links[linkKey] && <a className={manual === linkKey ? 'justify-self-start rounded-md bg-accent px-3 py-2 text-accent-fg' : 'justify-self-start text-accent underline'} href={links[linkKey]} target="_blank" rel="noopener noreferrer">{t('accountLogin.open')}</a>}
     <div className="flex flex-wrap items-center gap-2">
       {confirm ? <>
@@ -186,9 +99,10 @@ function AccountList({row, targets, update, busy, links, manual}: CardProps) {
 function AppCard(props: CardProps) {
   const {row, update, busy, setupRequired} = props
   const {t} = useTranslation()
+  const labels = useAccessLabels()
   const [expanded, setExpanded] = useState(false)
   const [broken, setBroken] = useState(false)
-  const {app, name, status, tools} = row
+  const {app, name, status} = row
   const open = expanded || status === 'pending' || row.accounts?.some(item => item.status === 'pending')
   return <section id={`composio-${app}`} className={`min-w-0 rounded-lg border border-border bg-card p-3.5 shadow-sm ${open ? 'xl:col-span-2 2xl:col-span-3' : ''}`}>
     <header className="flex flex-wrap items-center gap-2">
@@ -206,11 +120,18 @@ function AppCard(props: CardProps) {
       {status !== 'off' && <ConnectionStateBadge state={status === 'active' ? 'connected' : status === 'pending' ? 'waiting-for-approval' : 'needs-attention'} />}
     </header>
     {row.description && <p className={`mt-1.5 break-words text-[12.5px] leading-[17px] text-muted ${open ? '' : 'line-clamp-2'}`}>{row.description}</p>}
+    {row.accounts?.filter(item=>item.status==='active').map(item=>{
+      const granted = Object.entries(props.targets).filter(([who])=>modeFor(item,who)!=='off')
+      return <div key={item.id} className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-xs">
+        <div className="min-w-0 flex-1 basis-36">
+          <strong className="block truncate">{item.alias}</strong>
+          {granted.length ? granted.map(([who,label])=><p key={who} className="break-words text-muted">{label||t('composio.owner')} · {labels[modeFor(item,who)]}</p>)
+            : <p className="text-warn">{t('composio.none')}</p>}
+        </div>
+        <Btn primary={!granted.length} disabled={busy} onClick={()=>props.manage(item.id)}>{granted.length?t('composio.manage'):t('composio.configure')}</Btn>
+      </div>
+    })}
     {open && <div className="mt-3 grid gap-2 text-xs">
-      {tools.length > 0 && <div className="break-all text-muted">
-        <p>{t('composio.read')} · <code>{tools[0]}</code></p>
-        <p>{t('composio.write')} · <code>{tools[1]}</code></p>
-      </div>}
       <AccountList {...props} />
     </div>}
     {status === 'off' && row.customOAuth && <div className="mt-2 text-xs text-muted">
@@ -232,7 +153,13 @@ function reserveApprovalTab(label: string): Window | null {
       tab.opener = null
       tab.document.title = label
       tab.document.body.textContent = label
-      tab.document.body.style.cssText = 'margin:0;min-height:100vh;display:grid;place-items:center;color-scheme:light dark;font:14px system-ui'
+      const style = tab.document.body.style
+      style.margin = '0'
+      style.minHeight = '100vh'
+      style.display = 'grid'
+      style.placeItems = 'center'
+      style.colorScheme = getComputedStyle(document.documentElement).colorScheme
+      style.fontFamily = 'system-ui'
     }
     return tab
   } catch {
@@ -249,7 +176,7 @@ function approvalUrl(raw: string | undefined): string {
   return url.href
 }
 
-export function useComposioGallery(enabled: boolean, search: string) {
+export function useComposioGallery(enabled: boolean, search: string, hash = '') {
   const { t } = useTranslation()
   const [data, setData] = useState<ComposioStatus>()
   const [catalog, setCatalog] = useState<ComposioListing[]>([])
@@ -261,6 +188,11 @@ export function useComposioGallery(enabled: boolean, search: string) {
   const [limit, setLimit] = useState(batch)
   const [links, setLinks] = useState<Record<string,string>>({})
   const pendingTab = useRef<Window | null>(null)
+  const [access,setAccess] = useState<{id:string;initial:boolean}>()
+  const awaiting = useRef(new Set<string>())
+  useEffect(()=>{
+    if (/^#composio-[a-f0-9]{24}$/.test(hash)) setAccess({id:hash.slice(10),initial:false})
+  },[hash])
   const mounted = useRef(false)
   useEffect(() => {
     mounted.current = true
@@ -282,6 +214,7 @@ export function useComposioGallery(enabled: boolean, search: string) {
         if (change.action === 'connect') {
           const url = approvalUrl(result.url)
           const linkKey = result.account ?? change.app
+          awaiting.current.add(linkKey)
           setManualApp(!isElectron && (!tab || tab.closed) ? linkKey : '')
           try {
             if (isElectron) window.open(url, '_blank', 'noopener,noreferrer')
@@ -293,12 +226,16 @@ export function useComposioGallery(enabled: boolean, search: string) {
           setLinks(prev => ({...prev, [linkKey]: url}))
           pendingTab.current = null
         } else if (change.action === 'disconnect') {
+          awaiting.current.delete(change.account ?? change.app)
           setLinks(prev => ({...prev, [change.account ?? change.app]: ''}))
         }
       }
       if (change?.action === 'connect') setSetupApp('')
       const state = await api.composioStatus()
       setData(state)
+      for (const row of state.apps) for (const item of row.accounts??[]) {
+        if (item.status==='active' && awaiting.current.delete(item.id)) setAccess({id:item.id,initial:true})
+      }
       const waiting = new Set(state.apps.flatMap(row => row.accounts
         ? row.accounts.filter(item => item.status === 'pending').map(item => item.id)
         : row.status === 'pending' ? [row.app] : []))
@@ -337,8 +274,12 @@ export function useComposioGallery(enabled: boolean, search: string) {
   }, [enabled,data,catalog,search,filter])
   const active = rows.filter(row => row.status !== 'off')
   const available = rows.filter(row => row.status === 'off')
-  const card = (row: Row) => <AppCard key={row.app} row={row} manual={manualApp} setupRequired={setupApp === row.app} targets={data?.targets ?? {}} update={refresh} busy={busy} links={links} />
+  const selectedRow = data?.apps.find(row=>row.accounts?.some(item=>item.id===access?.id))
+  const selected = selectedRow?.accounts?.find(item=>item.id===access?.id && item.status==='active')
+  const card = (row: Row) => <AppCard manage={id=>setAccess({id,initial:false})} key={row.app} row={row} manual={manualApp} setupRequired={setupApp === row.app} targets={data?.targets ?? {}} update={refresh} busy={busy} links={links} />
   const toolbar = enabled && (data || error) && <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+    {data && selectedRow && selected && <ComposioAccessDialog key={selected.id} row={selectedRow} account={selected} targets={data.targets}
+      initial={access?.initial} close={()=>setAccess(undefined)} saved={()=>{setAccess(undefined);void refresh()}}/>}
     {data?.configured && <>
       <Btn primary={filter==='all'} onClick={() => setFilter('all')}>{t('composio.all')}</Btn>
       <Btn primary={filter==='composio'} onClick={() => setFilter('composio')}>{t('composio.source')}</Btn>

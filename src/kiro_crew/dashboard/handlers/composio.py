@@ -78,6 +78,12 @@ async def _respond(request: web.Request, key: str = "") -> web.Response:
                 result = await apps.change(body)
         elif request.query.get("view") == "catalog":
             result = await composio_catalog.list_apps()
+        elif request.query.get("view") == "access":
+            result = {
+                "tools": await composio_catalog.access_tools(
+                    request.query.get("app", "")
+                )
+            }
         elif request.query.get("view") == "tools":
             result = await composio_catalog.list_tools(
                 request.query.get("app", ""),

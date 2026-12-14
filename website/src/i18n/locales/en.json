@@ -1,5 +1,14 @@
 {
   "composio": {
+    "apps": "Apps",
+    "configure": "Configure access",
+    "manage": "Manage",
+    "none": "No chat or bot has access",
+    "full": "Full access",
+    "custom": "Custom",
+    "later": "Later",
+    "connectApp": "Connect an app",
+    "scope": "Full access includes deletions. Unclassified actions require a custom selection.",
     "oauthOwn": "Requires your own OAuth app.",
     "oauthNeeded": "{{name}} needs an active OAuth 2.0 configuration. Add the app’s client ID and secret in Composio, then try connecting again.",
     "oauthSetup": "Set up in Composio",

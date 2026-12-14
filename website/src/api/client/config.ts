@@ -7,10 +7,13 @@
 import type { ClientTransport } from './transport'
 
 export type ComposioListing = { app: string; name: string; description?: string; logo?: string; noAuth?: boolean; customOAuth?: boolean }
-export type ComposioTool = { slug: string; name: string; readOnly: boolean }
+export type AccessMode = 'off' | 'read' | 'write' | 'full' | 'custom'
+export type AppPermission = {mode: AccessMode | 'keep'; default: boolean; tools?: string[]}
+export type ComposioTool = { slug: string; name: string; readOnly: boolean; level?: AccessMode }
 export type ComposioAccount = {
   id: string
   alias: string
+  profiles?: Record<string, AccessMode>
   defaults: string[]
   grants: Record<string, string>
   selected?: Record<string, string[]>
@@ -29,6 +32,7 @@ export type ComposioStatus = {
 }
 
 export type ComposioChange = { account?: string } & (
+  | { action: 'access'; app: string; alias?: string; permissions: Record<string, AppPermission> }
   | { action: 'default'; app: string; target: string; enabled: boolean }
   | { action: 'rename'; app: string; alias: string }
   | { action: 'select'; app: string; target: string; tool: string; enabled: boolean }
@@ -326,6 +330,7 @@ export function createConfigEndpoints({ post, put, j, jfetch: fetch }: ClientTra
     composioCatalog: () => fetch('/api/composio?view=catalog').then(j) as Promise<{ apps: ComposioListing[] }>,
     composioTools: (app: string, search: string, cursor: string) =>
       fetch(`/api/composio?${new URLSearchParams({view: 'tools', app, search, cursor})}`).then(j) as Promise<{ tools: ComposioTool[]; cursor: string }>,
+    composioAccess: (app: string) => fetch(`/api/composio?${new URLSearchParams({view:'access',app})}`).then(j) as Promise<{tools: ComposioTool[]}>,
     composioStatus: () => fetch('/api/composio').then(j) as Promise<ComposioStatus>,
     composioChange: (change: ComposioChange) =>
       post('/api/composio', change).then(j) as Promise<{ url?: string; account?: string }>,

@@ -1,5 +1,14 @@
 {
   "composio": {
+    "apps": "应用",
+    "configure": "配置访问权限",
+    "manage": "管理",
+    "none": "没有聊天或机器人可以访问",
+    "full": "完全访问",
+    "custom": "自定义",
+    "later": "稍后",
+    "connectApp": "连接应用",
+    "scope": "完全访问包括删除。未分类的操作需手动选择。",
     "oauthOwn": "需要自己的 OAuth 应用。",
     "oauthNeeded": "{{name}} 需要有效的 OAuth 2.0 配置。请在 Composio 中添加应用的客户端 ID 和密钥，然后重试。",
     "oauthSetup": "在 Composio 中配置",

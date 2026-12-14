@@ -1,5 +1,14 @@
 {
   "composio": {
+    "apps": "Applications",
+    "configure": "Configurer l’accès",
+    "manage": "Gérer",
+    "none": "Aucun chat ou bot n’a accès",
+    "full": "Accès complet",
+    "custom": "Personnalisé",
+    "later": "Plus tard",
+    "connectApp": "Connecter une application",
+    "scope": "L’accès complet inclut les suppressions. Sélectionnez manuellement les actions non classées.",
     "oauthOwn": "Votre propre application OAuth est requise.",
     "oauthNeeded": "{{name}} nécessite une configuration OAuth 2.0 active. Ajoutez l’identifiant et le secret de l’application dans Composio, puis réessayez.",
     "oauthSetup": "Configurer dans Composio",

@@ -1,5 +1,14 @@
 {
   "composio": {
+    "apps": "앱",
+    "configure": "접근 권한 설정",
+    "manage": "관리",
+    "none": "접근 가능한 채팅이나 봇이 없습니다",
+    "full": "전체 권한",
+    "custom": "사용자 지정",
+    "later": "나중에",
+    "connectApp": "앱 연결",
+    "scope": "전체 권한에는 삭제가 포함됩니다. 미분류 작업은 직접 선택하세요.",
     "oauthOwn": "자체 OAuth 앱이 필요합니다.",
     "oauthNeeded": "{{name}}에 활성 OAuth 2.0 설정이 필요합니다. Composio에서 앱의 클라이언트 ID와 시크릿을 등록하고 다시 연결하세요.",
     "oauthSetup": "Composio에서 설정",

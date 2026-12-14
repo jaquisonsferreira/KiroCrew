@@ -8,6 +8,7 @@
  * The header shows the mate's identity; the X close button is rendered by
  * DialogContent itself.
  */
+import { ComposioBotApps } from '../../pages/connections/ComposioBotApps'
 import { Loader2, ChevronRight, Wrench, Plug, BookOpen, ScrollText, FileText, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -52,7 +53,7 @@ import CrewEditorNextRail from './CrewEditorNextRail'
 import CrewSoulCard from './CrewSoulCard'
 import { uiLocation } from '../../uiLocations/uiLocation'
 
-export type NextSection = 'general' | 'soul' | 'builtFrom' | 'approvals' | 'schedules' | 'webhooks' | 'memory' | 'danger'
+export type NextSection = 'general' | 'soul' | 'builtFrom' | 'apps' | 'approvals' | 'schedules' | 'webhooks' | 'memory' | 'danger'
 type MemoryTab = 'profile' | 'memories' | 'recovery'
 
 /** The sentence under the Abilities pane's load error, never the code. A read
@@ -553,6 +554,7 @@ export default function CrewEditorNextDialog({
   const sections: { key: NextSection; label: string }[] = [
     { key: 'general', label: i18nT('crewEditorNext.section_general') },
     { key: 'soul', label: i18nT('crewEditorNext.section_soul') },
+    { key: 'apps', label: i18nT('composio.apps') },
     { key: 'builtFrom', label: i18nT('crewEditorNext.section_capabilities') },
     { key: 'approvals', label: i18nT('crewEditorNext.tab_approvals') },
     { key: 'schedules', label: i18nT('crewEditorNext.tab_schedules') },
@@ -863,6 +865,7 @@ export default function CrewEditorNextDialog({
                 </fieldset>
               )}
 
+              {effectiveSection === 'apps' && <ComposioBotApps key={editing} name={editing} />}
               {effectiveSection === 'builtFrom' && (
                 <div className="flex min-h-0 flex-1 flex-col" data-testid="next-pane-builtFrom">
                   <div className="min-h-0 flex-1 overflow-y-auto">
