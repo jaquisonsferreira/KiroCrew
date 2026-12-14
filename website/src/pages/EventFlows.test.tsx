@@ -166,3 +166,32 @@ it('targets the clicked step even if the trigger inspector is open', async () =>
   right('0')
   expect(await screen.findByText('Unlock')).toBeTruthy()
 })
+
+it('shows the roster identity in bot pickers and cards while saving the original id', async () => {
+  const save = vi.fn()
+  const draft = {
+    ...newFlow('mate'),
+    source: 'manual' as const,
+    name: 'Check',
+    steps: [{ bot: 'mate', prompt: 'Review' }],
+  }
+  const { container } = render(
+    <Editor
+      initial={draft}
+      bots={{ mate: 'mate' }}
+      roster={[{ name: 'mate', display_name: 'atlas', avatar: {} }]}
+      onBack={() => undefined}
+      onSave={save}
+    />,
+  )
+  fireEvent.click(container.querySelector('.react-flow__node[data-id="2"] button')!)
+  expect(screen.getAllByText('atlas')).toHaveLength(2)
+  expect(screen.queryByText('mate')).toBeNull()
+  expect(container.querySelector('.react-flow__node[data-id="2"] img')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Ask a bot' }))
+  expect(screen.getAllByText('atlas')).toHaveLength(2)
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  })
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ steps: [{ bot: 'mate', prompt: 'Review' }] }), false)
+})
