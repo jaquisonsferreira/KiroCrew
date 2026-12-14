@@ -106,11 +106,12 @@ export const ROSTER_MAX = 420
 const ROSTER_DEFAULT = 264
 export const ROSTER_WIDTH_KEY = 'mc-members-roster-width'
 export const CREW_DASHBOARD_TAB_ID = 'crew-dashboard'
+export const CREW_DESKTOP_TAB_ID = 'crew-desktop'
 export const CREW_SESSIONS_TAB_ID = 'crew-sessions'
 /** Standing host tabs in SidePanel, in strip order. Files comes from the pinned
  * view block; Dashboard and Sessions are host-owned leading tabs. Dashboard is
  * first, so it is the strip's fallback focus. Profile is a sibling surface. */
-export const CREW_PANEL_TAB_IDS: readonly string[] = [CREW_DASHBOARD_TAB_ID, CREW_SESSIONS_TAB_ID]
+export const CREW_PANEL_TAB_IDS: readonly string[] = [CREW_DASHBOARD_TAB_ID, CREW_SESSIONS_TAB_ID, CREW_DESKTOP_TAB_ID]
 /** Chat-panel views this page withholds from the strip and the + menu
  *  (`SidePanel.hiddenViews`). The unfed half is DERIVED, not enumerated: every
  *  view `VIEW_DATA_SOURCE` classifies as `chat-transcript` (Changes / Issues /

@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
-from kiro_crew import mcp_core
+from kiro_crew import bot_permissions, mcp_core, members
 from kiro_crew.context_assembly.replay import RECALL_ROLES
 from kiro_crew.history import ConversationLog, TranscriptBusy, TranscriptWithheld
 from kiro_crew.history_files import _sessions_dir
@@ -267,8 +267,8 @@ _HISTORY_UNCONFIRMED = (
 )
 
 
-def _owner_history_refusal(session_key: str) -> str:
-    """Why the transcript read for *session_key* must not go on, or ``""``.
+def _history_access(session_key: str) -> tuple[str, dict | None]:
+    """Return a refusal or an empty string, alongside any bot visibility policy.
 
     These tools read the transcripts in this process, so the gateway cannot refuse
     the read itself; it refuses this question instead, for a session a Slack shared
@@ -279,19 +279,31 @@ def _owner_history_refusal(session_key: str) -> str:
     status, an unexpected body, or a refused connection for any other session (a
     gateway-minted key whose gateway is down).
     """
-    from kiro_crew.slack.turn_requester import SHARED_TURN_REFUSAL, SHARED_TURN_REFUSED_CODE
+    from kiro_crew.slack.turn_requester import (
+        SHARED_TURN_REFUSAL,
+        SHARED_TURN_REFUSED_CODE,
+    )
     from kiro_crew.validation_parts.input_bounds import infer_use_case
 
     answer = mcp_core._post("/api/sessions/history-access", {}, session_key=session_key)
     if not isinstance(answer, dict):
-        return _HISTORY_UNCONFIRMED
+        return _HISTORY_UNCONFIRMED, None
     if answer.get("refused") is True:
-        return "" if infer_use_case(session_key) == "cli" else _HISTORY_UNCONFIRMED
+        return (
+            "" if infer_use_case(session_key) == "cli" else _HISTORY_UNCONFIRMED
+        ), None
     if answer.get("ok") is True and "error" not in answer:
-        return ""
+        scope = answer.get("scope")
+        if scope is not None and (
+            not isinstance(scope, dict)
+            or not {"bot", "history", "live", "active", "workspaces", "peers"}
+            <= scope.keys()
+        ):
+            return _HISTORY_UNCONFIRMED, None
+        return "", scope
     if answer.get("code") == SHARED_TURN_REFUSED_CODE:
-        return str(answer.get("error") or SHARED_TURN_REFUSAL)
-    return _HISTORY_UNCONFIRMED
+        return str(answer.get("error") or SHARED_TURN_REFUSAL), None
+    return _HISTORY_UNCONFIRMED, None
 
 
 class _ScanListedLog(ConversationLog):
@@ -340,9 +352,11 @@ def search_chat_history(name: str, args: dict[str, Any]) -> str:
     )
     if refusal:
         return refusal
-    refusal = _owner_history_refusal(session_key)
+    refusal, policy = _history_access(session_key)
     if refusal:
         return refusal
+    if policy and (args.get("crew") or policy["history"] == "off"):
+        return "Access denied by the bot history policy."
     query = args["query"]
     limit = args.get("limit", 10)
     all_workspaces = args.get("all_workspaces", False)
@@ -380,6 +394,8 @@ def search_chat_history(name: str, args: dict[str, Any]) -> str:
         """The caller's workspace and dates, and the full line's privacy, for one row."""
         if full_meta is None:
             full_meta = cl.get_metadata(meta.get("key", ""))
+        if not bot_permissions.visible(policy, meta.get("key", ""), full_meta):
+            return False
         if mcp_core._history_is_incognito(full_meta) or mcp_core._history_is_incognito(meta):
             return False  # EB-5: incognito/temporary never surface
         if current_ws is not None and mcp_core._ws_bucket(full_meta.get("workspace")) != current_ws:
@@ -502,9 +518,11 @@ def get_chat_session(name: str, args: dict[str, Any]) -> str:
     )
     if refusal:
         return refusal
-    refusal = _owner_history_refusal(session_key)
+    refusal, policy = _history_access(session_key)
     if refusal:
         return refusal
+    if policy and (args.get("crew") or policy["history"] == "off"):
+        return "Access denied by the bot history policy."
     key = args["session_key"]
     max_messages = args.get("max_messages", 50)
     all_workspaces = args.get("all_workspaces", False)
@@ -553,6 +571,8 @@ def get_chat_session(name: str, args: dict[str, Any]) -> str:
         return f"No conversation found for that session_key (fp:{fp})."
 
     meta = cl.get_metadata(key)
+    if not bot_permissions.visible(policy, key, meta):
+        return "Access denied by the bot history policy."
     if mcp_core._history_is_incognito(meta):
         # EB-7b: no bypass of incognito exclusion via direct fetch.
         mcp_core.sel().log_tool_invocation(
@@ -788,9 +808,11 @@ def list_sessions(name: str, args: dict[str, Any]) -> str:
     )
     if refusal:
         return refusal
-    refusal = _owner_history_refusal(session_key)
+    refusal, policy = _history_access(session_key)
     if refusal:
         return refusal
+    if policy and (args.get("crew") or policy["history"] == "off"):
+        return "Access denied by the bot history policy."
     limit = args.get("limit", 20)
     all_workspaces = args.get("all_workspaces", False)
     summarize = args.get("summarize", False)
@@ -817,6 +839,8 @@ def list_sessions(name: str, args: dict[str, Any]) -> str:
             continue
         if mcp_core._history_is_incognito(meta):
             continue  # incognito/temporary never surface
+        if policy and not bot_permissions.visible(policy, key, cl.get_metadata(key)):
+            continue
         if list_ws is not None:
             # list_sessions() rows omit `workspace`, so scope off the full
             # metadata line (mirrors search_chat_history). Runs in the MCP
@@ -860,6 +884,8 @@ def list_sessions(name: str, args: dict[str, Any]) -> str:
         created = r.get("created", "")
         last_active = r.get("modified")
         meta_bits = []
+        if policy and (activity := policy["active"].get(members._slot_part(key))):
+            meta_bits.append(f"state={activity}")
         if agent:
             meta_bits.append(f"agent={agent}")
         if size:

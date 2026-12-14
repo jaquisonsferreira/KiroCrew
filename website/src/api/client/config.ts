@@ -6,6 +6,42 @@
 
 import type { ClientTransport } from './transport'
 
+export type DesktopSettings = { context: string; cpus: number; memory: number; idle: number; auto: boolean }
+export type DesktopStatus = {
+  settings?: DesktopSettings | null
+  paused?: boolean
+  running: boolean
+  contexts: Record<string, 'local' | 'remote'>
+  context?: string
+  manual: boolean
+}
+
+export type DesktopInput =
+  | { op: 'click' | 'right' | 'double'; x: number; y: number }
+  | { op: 'key'; key: string }
+  | { op: 'type'; text: string }
+  | { op: 'terminal' | 'files' | 'browser' | 'up' | 'down' }
+
+export type BotPolicy = {
+  history: 'off' | 'own' | 'all'
+  live: 'off' | 'read'
+  peers: string[] | null
+  workspaces: string[] | null
+  owner: 'off' | 'ask'
+  workers: 'off' | 'read' | 'manage'
+  create: boolean
+  schedules: 'off' | 'read' | 'manage'
+}
+
+export type BotAccess = {
+  bot: string
+  policy: BotPolicy
+  revision: string
+  bots: Record<string, string>
+  workspaces: string[]
+  approval: string
+}
+
 export type ComposioListing = { app: string; name: string; description?: string; logo?: string; noAuth?: boolean; customOAuth?: boolean }
 export type AccessMode = 'off' | 'read' | 'write' | 'full' | 'custom'
 export type AppPermission = {mode: AccessMode | 'keep'; default: boolean; tools?: string[]}
@@ -327,6 +363,16 @@ export function createConfigEndpoints({ post, put, j, jfetch: fetch }: ClientTra
       if (refresh) params.set('refresh', '1')
       return fetch(`/api/acp-backends/${backend}/accounts/limits?${params}`).then(j) as Promise<{ accounts: AccountReading[] }>
     },
+    botComputer: (name: string, action: ({ op: 'configure' } & DesktopSettings) | { op: 'start'; context: string } | { op: 'status' | 'stop' | 'take' | 'release' | 'pause' | 'resume' }) =>
+      post('/api/bot-computer', { name, ...action }).then(j) as Promise<DesktopStatus>,
+    botScreen: (name: string) =>
+      post('/api/bot-computer', { name, op: 'screen' }).then(j) as Promise<{ image: string }>,
+    botInput: (name: string, action: DesktopInput) =>
+      post('/api/bot-computer', { name, ...action }).then(j) as Promise<{ ok: boolean }>,
+    botPermissions: (name: string) =>
+      fetch(`/api/bot-permissions?${new URLSearchParams({ name })}`).then(j) as Promise<BotAccess>,
+    saveBotPermissions: (bot: string, policy: BotPolicy, revision: string) =>
+      post('/api/bot-permissions', { bot, policy, revision }).then(j) as Promise<Omit<BotAccess, 'approval'>>,
     composioCatalog: () => fetch('/api/composio?view=catalog').then(j) as Promise<{ apps: ComposioListing[] }>,
     composioTools: (app: string, search: string, cursor: string) =>
       fetch(`/api/composio?${new URLSearchParams({view: 'tools', app, search, cursor})}`).then(j) as Promise<{ tools: ComposioTool[]; cursor: string }>,

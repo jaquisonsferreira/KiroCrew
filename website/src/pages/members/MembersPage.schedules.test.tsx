@@ -307,7 +307,7 @@ describe('MembersPage Profile card Schedules tab', () => {
   it('the side panel carries no Schedules chip and no count badge — the strip is Dashboard and Sessions', async () => {
     await openCrewmate()
     // Waits across LazySidePanel's lazyRetry import of SidePanel.
-    await waitFor(() => expect(strip()).toEqual(['Dashboard', 'Sessions']), { timeout: 5000 })
+    await waitFor(() => expect(strip()).toEqual(['Dashboard', 'Sessions', 'Desktop']), { timeout: 5000 })
     expect(screen.queryByTestId(`side-panel-leading-tab-${CREW_SCHEDULES_TAB_ID}`)).toBeNull()
     expect(screen.queryByTestId('member-schedules-count')).toBeNull()
     // Nor is the editor's pane mounted anywhere before the card asks for it.

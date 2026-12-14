@@ -68,6 +68,7 @@ _OWNER_DATA_ROUTES: dict[str, frozenset[_Shape]] = {
     ),
     "POST": frozenset(
         {
+            ("bot-computer","tool"),
             ("sessions", "history-access"),
             ("sessions", "summarize"),
             ("deploy", "deploy"),
@@ -215,4 +216,24 @@ async def api_history_access(request: web.Request) -> web.Response:
     Internal callers only (``server_internal_paths``). A marked session never gets
     here: :func:`shared_turn_owner_data_middleware` answers it first.
     """
+    from kiro_crew import bot_permissions, members
+
+    key = request.headers.get("X-Session-Key", "").strip()
+    try:
+        scope = await asyncio.to_thread(bot_permissions.for_session, key)
+    except (OSError, ValueError):
+        logger.warning("bot_history_policy_unavailable")
+        return web.json_response({"error": "bot_permissions_unavailable"}, status=403)
+    if scope is not None:
+        state = request.app["state"]
+        from kiro_crew.dashboard.chat_utils_slots import slot_history_key
+        from kiro_crew.history_files import transcript_stem
+
+        active = {}
+        for slot in state._slots.values():
+            history_key = slot_history_key(slot)
+            activity = "running" if slot.turn_running else "open"
+            for alias in (slot.key, history_key, transcript_stem(history_key)):
+                active[members._slot_part(alias)] = activity
+        return web.json_response({"ok": True, "scope": {**scope, "active": active}})
     return web.json_response({"ok": True})

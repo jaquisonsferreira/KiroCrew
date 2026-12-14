@@ -8,6 +8,8 @@
  * The header shows the mate's identity; the X close button is rendered by
  * DialogContent itself.
  */
+import { BotComputer } from './BotComputer'
+import { BotPermissions } from './BotPermissions'
 import { ComposioBotApps } from '../../pages/connections/ComposioBotApps'
 import { Loader2, ChevronRight, Wrench, Plug, BookOpen, ScrollText, FileText, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -53,7 +55,7 @@ import CrewEditorNextRail from './CrewEditorNextRail'
 import CrewSoulCard from './CrewSoulCard'
 import { uiLocation } from '../../uiLocations/uiLocation'
 
-export type NextSection = 'general' | 'soul' | 'builtFrom' | 'apps' | 'approvals' | 'schedules' | 'webhooks' | 'memory' | 'danger'
+export type NextSection = 'general' | 'soul' | 'builtFrom' | 'apps' | 'computer' | 'permissions' | 'approvals' | 'schedules' | 'webhooks' | 'memory' | 'danger'
 type MemoryTab = 'profile' | 'memories' | 'recovery'
 
 /** The sentence under the Abilities pane's load error, never the code. A read
@@ -554,6 +556,8 @@ export default function CrewEditorNextDialog({
   const sections: { key: NextSection; label: string }[] = [
     { key: 'general', label: i18nT('crewEditorNext.section_general') },
     { key: 'soul', label: i18nT('crewEditorNext.section_soul') },
+    { key: 'computer', label: i18nT('botDesktop.title') },
+    { key: 'permissions', label: i18nT('pages.membersPage.profile_permissions') },
     { key: 'apps', label: i18nT('composio.apps') },
     { key: 'builtFrom', label: i18nT('crewEditorNext.section_capabilities') },
     { key: 'approvals', label: i18nT('crewEditorNext.tab_approvals') },
@@ -865,6 +869,10 @@ export default function CrewEditorNextDialog({
                 </fieldset>
               )}
 
+              {effectiveSection === 'computer' && <BotComputer key={editing} name={editing} />}
+              {effectiveSection === 'permissions' && (
+                <BotPermissions key={editing} name={editing} onDirtyChange={childDirtyHandlers.permissions} onBusyChange={setCapabilityBusy} />
+              )}
               {effectiveSection === 'apps' && <ComposioBotApps key={editing} name={editing} />}
               {effectiveSection === 'builtFrom' && (
                 <div className="flex min-h-0 flex-1 flex-col" data-testid="next-pane-builtFrom">
@@ -1183,7 +1191,7 @@ export default function CrewEditorNextDialog({
             </div>
           </div>
 
-          <DialogFooter>
+          {((effectiveSection !== 'permissions' && effectiveSection !== 'computer') || error || sheetHint || [...dirtyPanes].some(p => p !== 'capabilities')) && <DialogFooter>
             {/* Left-aligned feedback: a failed-save error, a blocking hint
                 (e.g. finish the schedule draft first), or an unsaved-changes
                 note — mutually exclusive, error first.
@@ -1219,7 +1227,7 @@ export default function CrewEditorNextDialog({
                  confirm still see the full set. */
               disabled={sheetBusy || schedDraft || dirtyPanes.has('capabilities') || [...dirtyPanes].every(p => p === 'capabilities' || p === 'schedules')}
             >{i18nT('pages.kiroCrewAgentsPage.save_changes')}</SendBtn>
-          </DialogFooter>
+          </DialogFooter>}
         </DialogContent>
       </Dialog>
 

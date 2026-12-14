@@ -429,13 +429,13 @@ describe('MembersPage side panel (Dashboard / Work log / Notes / Schedules) and 
     expect(classes()).not.toContain('md:flex')
   })
 
-  it('the side panel has Dashboard, Sessions and Workspace as its standing tabs', async () => {
+  it('the side panel has Dashboard, Sessions, Desktop and Workspace as its standing tabs', async () => {
     await renderPage([row({ bound: true, slot_key: 'member-oncall' })])
     fireEvent.click(await rosterRow('oncall'))
     await screen.findByTestId('member-dashboard')
 
     const leading = within(screen.getByTestId('side-panel-leading-tabs')).getAllByRole('tab')
-    expect(leading.map((t) => t.getAttribute('aria-label'))).toEqual(['Dashboard', 'Sessions'])
+    expect(leading.map((t) => t.getAttribute('aria-label'))).toEqual(['Dashboard', 'Sessions', 'Desktop'])
     // Dashboard stays first and is the tab the panel opens on.
     expect(leading[0]).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tab', { name: 'Workspace' })).toBeInTheDocument()
@@ -444,6 +444,20 @@ describe('MembersPage side panel (Dashboard / Work log / Notes / Schedules) and 
     expect(screen.queryByRole('tab', { name: 'Schedules' })).toBeNull()
     // Side Chat remains dynamic rather than standing.
     expect(screen.queryByRole('tab', { name: 'Side Chat' })).toBeNull()
+  })
+
+  it('opens the active bot desktop on demand and leaves it running on tab change', async () => {
+    const status = vi.mocked(api.botComputer).mockResolvedValue({ running: false, manual: false, contexts: { local: 'local' } })
+    await renderPage([row({ bound: true, slot_key: 'member-oncall' })])
+    fireEvent.click(await rosterRow('oncall'))
+    await screen.findByTestId('member-dashboard')
+    expect(status).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('tab', { name: 'Desktop' }))
+    expect(await screen.findByRole('button', { name: 'Start desktop' })).toBeInTheDocument()
+    expect(status).toHaveBeenCalledWith('oncall', { op: 'status' })
+    fireEvent.click(screen.getByRole('tab', { name: 'Dashboard' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Start desktop' })).toBeNull())
+    expect(status).not.toHaveBeenCalledWith('oncall', { op: 'stop' })
   })
 
   it('the Sessions tab lists the Bot\'s sessions, opens one to chat in, and keeps it open across Dashboard', async () => {
@@ -1199,7 +1213,7 @@ describe('MembersPage side panel (Dashboard / Work log / Notes / Schedules) and 
       [...(Object.keys(VIEW_DATA_SOURCE) as string[]), 'terminal', 'app'].sort(),
     )
     expect(MEMBERS_UNCONFIRMED_WITHHELD_VIEWS).toEqual(expect.arrayContaining([...MEMBERS_WITHHELD_VIEWS]))
-    expect(CREW_PANEL_TAB_IDS).toEqual([CREW_DASHBOARD_TAB_ID, CREW_SESSIONS_TAB_ID])
+    expect(CREW_PANEL_TAB_IDS).toEqual([CREW_DASHBOARD_TAB_ID, CREW_SESSIONS_TAB_ID, 'crew-desktop'])
 
     const { store } = await renderPage([row({ bound: true, slot_key: 'member-oncall' })])
     fireEvent.click(await rosterRow('oncall'))
@@ -1210,7 +1224,7 @@ describe('MembersPage side panel (Dashboard / Work log / Notes / Schedules) and 
     })
     // Standing tabs: Dashboard and Sessions (leading) + Files (pinned, labelled
     // Workspace here) — no Artifacts, no Changes.
-    expect(screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label'))).toEqual(['Dashboard', 'Sessions', 'Workspace'])
+    expect(screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label'))).toEqual(['Dashboard', 'Sessions', 'Desktop', 'Workspace'])
     fireEvent.pointerDown(
       screen.getByRole('button', { name: 'Open side panel tab' }),
       { button: 0, ctrlKey: false, pointerType: 'mouse' },

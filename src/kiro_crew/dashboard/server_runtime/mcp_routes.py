@@ -235,6 +235,7 @@ def _register_mcp_routes(app: web.Application) -> None:
     app.router.add_delete("/api/connection-proxy", _connection_proxy)
     # The ``aws_access`` tool's gateway leg: strict internal, the caller's attested
     # session only. It answers only against an approval the permission gate recorded.
+    app.router.add_post("/api/bot-computer/tool", _deferred("bot_computer", "api_desktop_tool"))
     app.router.add_post("/api/composio/tool", _deferred("composio", "api_composio_tool"))
     app.router.add_post("/api/aws-access", _deferred("aws_access", "api_aws_access"))
     # The ``pinned_memory`` tool's gateway leg: strict internal, the caller's

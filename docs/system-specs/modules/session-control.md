@@ -1678,7 +1678,7 @@ Two rules give a member caller its shape:
   ceiling is read at the switch gate (`member_dispatch_enabled()`) and, like
   the switch, **fails closed** — an unreadable config withdraws the bypass
   rather than granting it.
-- **A member caller may only act on sessions it created.** Slot creation records
+- **Por padrão, cada bot só pode controlar as sessões que criou.** Slot creation records
   `created_by` (the creator's caller key) in the slot's birth metadata; it is
   persisted with the session and rehydrated on restart (both restore paths). A
   sandboxed shell can write that line, so a restart keeps a creator only when the
@@ -1695,7 +1695,13 @@ Two rules give a member caller its shape:
   target's `created_by` (`not_creator`, 403) — and this ownership boundary binds
   **even when the global switch is enabled**, so a member never widens to the
   ordinary caller's reach. It binds identically for case (b): the chat-slot
-  member is fenced to the workers it created, never the user's own sessions.
+  member is fenced to the workers it created.
+  A única exceção a essa regra exige que o proprietário habilite a solicitação de
+  aprovação no editor do bot. Em uma conversa autenticada do bot, cada envio
+  de mensagem (até 2.000 caracteres) ou interrupção de resposta em uma sessão
+  pessoal persistente do mesmo workspace exige confirmação humana em até 90 segundos.
+  A decisão vale para aquela operação e aquele destino. O servidor confere
+  novamente as permissões após a decisão. Sessões privadas ficam de fora.
   Every other refusal in the table above still applies to member callers
   unchanged.
 
