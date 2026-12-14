@@ -142,13 +142,12 @@ async def probe(backend: str, path: Path) -> list[Window]:
             "--disable-slash-commands",
         ]
     )
-    variable = account_profiles.PROFILES[backend][0]
     try:
         process = await asyncio.create_subprocess_exec(
             executable,
             *args,
             cwd=path,
-            env={**os.environ, variable: str(path)},
+            env=account_profiles.profile_env(backend, path),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,

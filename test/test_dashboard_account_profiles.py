@@ -269,3 +269,24 @@ async def test_login_timeout_reaps_process_and_expires_session(store, monkeypatc
     await login.run("codex", store)
     assert login.snapshot() == {"loginId": login.token, "state": "expired"}
     reap.assert_awaited_once_with(process)
+
+
+@pytest.mark.parametrize("backend", ["claude", "codex"])
+def test_primary_status_comes_from_cli_without_exposing_identity(store, monkeypatch, backend):
+    home = store / "primary"
+    home.mkdir()
+    monkeypatch.setattr(registry.shutil, "which", lambda _: str(store / backend))
+    check = MagicMock(return_value=SimpleNamespace(returncode=0))
+    monkeypatch.setattr(registry.subprocess, "run", check)
+    data = registry.profiles(backend)
+    assert data["primaryConnected"] is True
+    assert check.call_args.kwargs["cwd"] == home
+    assert check.call_args.kwargs["stdout"] == registry.subprocess.DEVNULL
+    check.return_value.returncode = 1
+    assert registry.profiles(backend)["primaryConnected"] is False
+    check.side_effect = OSError("unavailable")
+    assert registry.profiles(backend)["primaryConnected"] is None
+    monkeypatch.setenv(registry.PROFILES[backend][2][0], "fixture")
+    check.reset_mock()
+    assert registry.profiles(backend)["primaryConnected"] is None
+    check.assert_not_called()

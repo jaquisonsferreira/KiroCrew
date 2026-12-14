@@ -21,7 +21,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { type NavigateFunction, type Location, type SetURLSearchParams } from 'react-router-dom'
 import { BotComputer } from '../../components/crew/BotComputer'
-import { LayoutDashboard, Monitor, Route, Search } from 'lucide-react'
+import { BotFlows } from './BotFlows'
+import { LayoutDashboard, Monitor, Route, Search, Workflow } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { type MemberRosterRow } from '../../api/client'
 import { crewDisplayName } from '../../components/AgentSelector'
@@ -63,7 +64,7 @@ import { type MembersPageRosterView } from './MembersPageRoster'
 import { type MembersPageThreadState } from './MembersPageThread'
 import { CREW_HISTORY_SEARCH_TAB_ID, CREW_HISTORY_SEARCH_TAB_IDS, useCrewHistorySearchTab } from './useCrewHistorySearchTab'
 import { historySearchHostMarks } from '../../hooks/useMessageSearch'
-import { CREW_DASHBOARD_TAB_ID, CREW_DESKTOP_TAB_ID, CREW_PANEL_TAB_IDS, CREW_SESSIONS_TAB_ID, MEMBERS_UNCONFIRMED_WITHHELD_VIEWS, MEMBERS_WITHHELD_VIEWS, PANEL_GAPS_W, type ProfileCardOpen } from './membersPageModel'
+import { CREW_DASHBOARD_TAB_ID, CREW_DESKTOP_TAB_ID, CREW_FLOWS_TAB_ID, CREW_PANEL_TAB_IDS, CREW_SESSIONS_TAB_ID, MEMBERS_UNCONFIRMED_WITHHELD_VIEWS, MEMBERS_WITHHELD_VIEWS, PANEL_GAPS_W, type ProfileCardOpen } from './membersPageModel'
 import { type MembersPageDrawers } from './useMembersPageDrawers'
 import { type MembersPageLayout } from './useMembersPageLayout'
 import { type MembersPageNavigation } from './useMembersPageNavigation'
@@ -766,6 +767,14 @@ export function MembersPageSidePanel({
         <div className="p-3">
           <BotComputer key={activeMemberName} name={activeMemberName} compact />
         </div>
+      ) : null,
+    },
+    {
+      id: CREW_FLOWS_TAB_ID,
+      title: t('flows.tab'),
+      icon: <Workflow className="lucide-inline" aria-hidden="true" />,
+      render: () => activeMemberName && !sidePanelHiddenNow ? (
+        <BotFlows key={activeMemberName} name={activeMemberName} />
       ) : null,
     },
     // The chat's history search, only while it is open. The bot's ChatPane

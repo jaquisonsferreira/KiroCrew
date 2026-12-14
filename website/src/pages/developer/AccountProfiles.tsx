@@ -21,7 +21,8 @@ export function AccountProfiles({ backend }: { backend: AccountBackend }) {
   const list = useQuery({
     queryKey,
     queryFn: () => api.accountProfiles(backend),
-    enabled: open,
+    refetchOnWindowFocus: true,
+    staleTime: 15_000,
     retry: false,
   })
   const edit = useMutation({
@@ -41,7 +42,13 @@ export function AccountProfiles({ backend }: { backend: AccountBackend }) {
 
   return (
     <section className="space-y-3 border-t border-border pt-3">
-      <ProviderLogin backend={backend} id="primary" />
+      {list.isPending ? (
+        <p role="status" className="text-sm text-muted">{t('pages.developer.kiroSignInCard.checking')}</p>
+      ) : data?.overridden ? (
+        <p role="status" className="text-sm text-muted">{t('backupAccounts.override')}</p>
+      ) : (
+        <ProviderLogin backend={backend} id="primary" primaryConnected={list.isError ? null : data?.primaryConnected} />
+      )}
       <details open={open}>
         <summary className="cursor-pointer text-sm font-medium text-text" onClick={event => {
           event.preventDefault()
@@ -60,7 +67,6 @@ export function AccountProfiles({ backend }: { backend: AccountBackend }) {
           {data && (
             <>
               <p className="text-muted">{t('backupAccounts.order')}</p>
-              {data.overridden && <p role="status" className="text-text">{t('backupAccounts.override')}</p>}
               <ol className="space-y-2">
                 {data.accounts.map(({ id, label: name, enabled, command }, index) => (
                   <li key={id} className="space-y-2 rounded-lg border border-border p-3">

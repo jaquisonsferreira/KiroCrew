@@ -30,6 +30,7 @@ vi.mock('../api/client', () => ({
     kirocrewConfig: kirocrewConfigMock,
     patchConfig: patchConfigMock,
     acpBackends: acpBackendsMock,
+    accountProfiles: async () => ({ primaryConnected: false, accounts: [], overridden: false, limit: 12 }),
     acpBackendRecheck: acpBackendRecheckMock,
   },
 }))
@@ -499,7 +500,7 @@ describe('AgentBackendTab detail card', () => {
     const { rerender } = render(view())
     await screen.findByTestId('agent-harness-about-summary')
     highlight('Claude Code')
-    const signIn = screen.getByRole('button', { name: 'Sign in to primary account' })
+    const signIn = await screen.findByRole('button', { name: 'Sign in to primary account' })
     rerender(view())
     expect(screen.getByRole('button', { name: 'Sign in to primary account' })).toBe(signIn)
   })

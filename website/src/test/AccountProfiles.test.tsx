@@ -85,7 +85,7 @@ it('submits a one-time code to the primary Claude flow and clears it on success'
     .mockResolvedValueOnce({ state: 'waiting', loginId: 'b', url: 'https://claude.ai/oauth/authorize?state=test' })
     .mockResolvedValueOnce({ state: 'connected', loginId: 'b' })
   show('claude')
-  fireEvent.click(screen.getByText('Sign in to primary account'))
+  fireEvent.click(await screen.findByText('Sign in to primary account'))
   const field = await screen.findByLabelText('Code from Claude')
   fireEvent.change(field, { target: { value: 'example#state' } })
   fireEvent.click(screen.getByText('Submit code'))
@@ -101,7 +101,44 @@ it('allows another attempt after expiration', async () => {
     .mockResolvedValueOnce({ state: 'starting', loginId: 'c' })
     .mockResolvedValueOnce({ state: 'expired', loginId: 'c' })
   show('codex')
-  fireEvent.click(screen.getByText('Sign in to primary account'))
+  fireEvent.click(await screen.findByText('Sign in to primary account'))
   await screen.findByText('Sign-in expired. Try again.')
   expect(screen.getByText('Sign in to primary account')).toBeEnabled()
+})
+
+it.each(['claude', 'codex'] as const)('shows an existing primary %s login before opening backups', async backend => {
+  vi.mocked(api.accountProfiles).mockResolvedValue({ ...empty, primaryConnected: true })
+  const login = vi.mocked(api.accountLogin).mockReset()
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AccountProfiles backend={backend} />
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText('Connected')).toBeTruthy()
+  expect(screen.getByText('Primary account')).toBeTruthy()
+  expect(screen.queryByText('Sign in to primary account')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Switch account' })).toBeEnabled()
+  expect(screen.getByText('Backup accounts').closest('details')).not.toHaveAttribute('open')
+  expect(login).not.toHaveBeenCalled()
+})
+
+it('distinguishes an unavailable primary status from a connected account', async () => {
+  vi.mocked(api.accountProfiles).mockResolvedValue({ ...empty, primaryConnected: null })
+  show('claude')
+  expect(await screen.findByText('Could not verify the primary account.')).toBeTruthy()
+  expect(screen.queryByText('Connected')).toBeNull()
+})
+
+it('preserves the connected primary account after cancelling a switch', async () => {
+  vi.mocked(api.accountProfiles).mockResolvedValue({ ...empty, primaryConnected: true })
+  const login = vi.mocked(api.accountLogin).mockReset()
+    .mockResolvedValueOnce({ state: 'starting', loginId: 'switch' })
+    .mockResolvedValueOnce({ state: 'waiting', loginId: 'switch', url: 'https://claude.ai/oauth/authorize?state=test' })
+    .mockResolvedValueOnce({ state: 'cancelled', loginId: 'switch' })
+  show('claude')
+  fireEvent.click(await screen.findByRole('button', { name: 'Switch account' }))
+  await screen.findByLabelText('Code from Claude')
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(await screen.findByText('Connected')).toBeTruthy()
+  expect(login).toHaveBeenCalledWith('claude', { action: 'cancel', id: 'primary', loginId: 'switch' })
 })

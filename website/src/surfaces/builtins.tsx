@@ -110,6 +110,11 @@ registerBuiltinSurface({
   icon: <CalendarDays size={16} />,
 })
 
+registerBuiltinSurface({
+  ...BUILTIN_SURFACE_NAV.eventFlows,
+  icon: <Workflow size={16} />,
+})
+
 // Inbound webhooks: token store, registered contexts, and run history for
 // POST /api/hooks/agent. Carries BOTH gates because they answer different
 // questions:

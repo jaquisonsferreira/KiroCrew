@@ -22,6 +22,7 @@ from kiro_crew.dashboard.account_profiles import (
     _root,
     _signed_in,
     overridden,
+    profile_env,
     profiles,
 )
 
@@ -110,7 +111,7 @@ class Login:
                     executable,
                     *_LOGIN_ARGS[self.backend],
                     cwd=path,
-                    env={**os.environ, PROFILES[self.backend][0]: str(path), "BROWSER": "none"},
+                    env=profile_env(self.backend, path) | {"BROWSER": "none"},
                     stdin=asyncio.subprocess.PIPE,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.STDOUT,

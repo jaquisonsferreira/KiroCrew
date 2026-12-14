@@ -85,18 +85,30 @@ def _command(backend: str, path: Path) -> str:
     return f"env {variable}={shlex.quote(str(path))} {login}"
 
 
-def _signed_in(backend: str, path: Path) -> bool:
-    if path.is_symlink() or not path.is_dir() or overridden(backend):
+def profile_env(backend: str, path: Path) -> dict[str, str]:
+    variable, default, _ = PROFILES[backend]
+    env = os.environ.copy()
+    if backend == ACP_BACKEND_CLAUDE and not env.get(variable) and path == Path.home() / default:
+        env.pop(variable, None)
+    else:
+        env[variable] = str(path)
+    return env
+
+
+def _signed_in(backend: str, path: Path) -> bool | None:
+    if path.is_symlink() or overridden(backend):
+        return None
+    if not path.is_dir():
         return False
     executable = shutil.which(backend)
     if not executable or not os.path.isabs(executable):
-        return False
+        return None
     args = ["login", "status"] if backend == ACP_BACKEND_CODEX else ["auth", "status"]
     try:
         result = subprocess.run(
             [executable, *args],
             cwd=path,
-            env={**os.environ, PROFILES[backend][0]: str(path)},
+            env=profile_env(backend, path),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -104,8 +116,8 @@ def _signed_in(backend: str, path: Path) -> bool:
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
-        return False
-    return result.returncode == 0
+        return None
+    return result.returncode == 0 if result.returncode in (0, 1) else None
 
 
 def _view(backend: str, root: Path, rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -121,7 +133,14 @@ def _view(backend: str, root: Path, rows: list[dict[str, Any]]) -> dict[str, Any
                 "command": None if enabled else _command(backend, path),
             }
         )
-    return {"accounts": accounts, "overridden": overridden(backend), "limit": _MAX_PROFILES}
+    variable, default, _ = PROFILES[backend]
+    primary = Path(os.environ.get(variable) or Path.home() / default)
+    return {
+        "accounts": accounts,
+        "primaryConnected": _signed_in(backend, primary),
+        "overridden": overridden(backend),
+        "limit": _MAX_PROFILES,
+    }
 
 
 def profiles(backend: str, update: dict[str, Any] | None = None) -> dict[str, Any]:

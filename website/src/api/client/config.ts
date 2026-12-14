@@ -6,6 +6,103 @@
 
 import type { ClientTransport } from './transport'
 
+export type SketchKind = 'note' | 'text' | 'sticker' | 'rectangle' | 'circle' | 'ellipse' | 'diamond' | 'triangle' | 'inverted' | 'star' | 'pen' | 'marker' | 'arrow' | 'line'
+export type SketchColor = 'lemon' | 'peach' | 'rose' | 'violet' | 'sky' | 'mint' | 'ink'
+export type SketchItem = {
+  id: string
+  kind: SketchKind
+  color: SketchColor
+  x: number
+  y: number
+  width: number
+  height: number
+  text: string
+  points: [number,number][]
+  comments: string[]
+}
+export type EventCanvas = { locked?: string[]; layers?: string[]; items?: SketchItem[]; positions: { x: number; y: number }[]; parents: number[] }
+export type FlowStep = {
+  inputs?: number[]
+  retries?: number
+  flow?: string
+  revision?: string
+  kind?: 'each' | 'join' | 'subflow' | 'bot' | 'wait' | 'approval' | 'condition' | 'composio'
+  bot?: string
+  prompt?: string
+  branch?: 'yes' | 'no'
+  seconds?: number
+  path?: string
+  value?: string
+  app?: string
+  account?: string
+  tool?: string
+  arguments?: string
+}
+export type FlowAccount = { id: string; bot: string; alias: string; app: string; tools: string[] }
+export type FlowRun = {
+  id: number
+  flow: string
+  revision: string
+  created: number
+  status: string
+  ref: string
+  result: string
+  step: number
+  nodes?: Record<string, { status: string; branch?: string; session?: string; detail?: string; wake?: number }>
+}
+export type EventFlow = {
+  canvas?: EventCanvas
+  id?: string
+  revision?: string
+  name: string
+  installation?: string
+  minutes?: number
+  source: 'schedule' | 'githubApp' | 'github' | 'webhook' | 'manual' | 'poll' | 'sketch' | 'composio'
+  triggerAccount?: string
+  event: string
+  repos: string[]
+  labels: string[]
+  branch: string
+  humans: boolean
+  ready: boolean
+  active: boolean
+  path: string
+  equals: string
+  steps: FlowStep[]
+}
+export type FlowSchema = {
+  type?: string
+  title?: string
+  description?: string
+  default?: unknown
+  enum?: (string | number | boolean)[]
+  required?: string[]
+  properties?: Record<string, FlowSchema>
+  items?: FlowSchema
+  anyOf?: FlowSchema[]
+}
+export type EventFlowResponse = {
+  schema?: FlowSchema
+  triggers?: {slug: string; name: string; schema: FlowSchema}[]
+  subscribed?: boolean
+  versions?: {flow: EventFlow; created: number}[]
+  sessions?: {session: string; started: number; status: string; prompt: string; answer: string; truncated: boolean}[]
+  inspection?: Record<string,{input?: string;output?:string}>
+  install?: string
+  url?: string
+  repositories?: string[]
+  more?: boolean
+  answer?: string
+  bots: Record<string, string>
+  flows: EventFlow[]
+  errors: Record<string, string>
+  runs: FlowRun[]
+  accounts?: FlowAccount[]
+  enabled: boolean
+  flow?: EventFlow
+  secret?: string
+  status?: string
+}
 export type DesktopSettings = { context: string; cpus: number; memory: number; idle: number; auto: boolean }
 export type DesktopStatus = {
   settings?: DesktopSettings | null
@@ -320,6 +417,7 @@ export type ProfileChange =
   | { action: 'add'; label: string }
   | { action: 'pause' | 'enable' | 'up' | 'remove'; id: string }
 export interface ProfileList {
+  primaryConnected?: boolean | null
   accounts: { id: string; label: string; enabled: boolean; command: string | null }[]
   overridden: boolean
   limit: number
@@ -363,6 +461,8 @@ export function createConfigEndpoints({ post, put, j, jfetch: fetch }: ClientTra
       if (refresh) params.set('refresh', '1')
       return fetch(`/api/acp-backends/${backend}/accounts/limits?${params}`).then(j) as Promise<{ accounts: AccountReading[] }>
     },
+    eventFlows: (body: Record<string, unknown>) =>
+      post('/api/event-flows', body).then(j) as Promise<EventFlowResponse>,
     botComputer: (name: string, action: ({ op: 'configure' } & DesktopSettings) | { op: 'start'; context: string } | { op: 'status' | 'stop' | 'take' | 'release' | 'pause' | 'resume' }) =>
       post('/api/bot-computer', { name, ...action }).then(j) as Promise<DesktopStatus>,
     botScreen: (name: string) =>

@@ -272,6 +272,7 @@ _BYPASS_EXACT_METHODS: dict[str, frozenset[str]] = {
     CREW_OAUTH_CALLBACK_PATH: frozenset({"GET"}),
     RELAY_VIEWER_TOKEN_PATH: frozenset({"POST"}),
     TEAMS_WEBHOOK_PATH: _SELF_AUTH_WEBHOOK_METHODS,
+    "/api/flow-events": _SELF_AUTH_WEBHOOK_METHODS,
     UPDATE_REVALIDATE_PATH: _SELF_AUTH_WEBHOOK_METHODS,
 }
 
@@ -332,6 +333,7 @@ def _exact_method_bypass(path: str, method: str) -> bool:
 # their wildcard.
 CSRF_EXEMPT_EXACT_METHODS: dict[str, frozenset[str]] = {
     TEAMS_WEBHOOK_PATH: _SELF_AUTH_WEBHOOK_METHODS,
+    "/api/flow-events": _SELF_AUTH_WEBHOOK_METHODS,
 }
 
 

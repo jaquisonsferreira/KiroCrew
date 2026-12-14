@@ -130,3 +130,40 @@ async def test_usage_probe_only_requests_plan_status(backend):
             {"subtype": "get_usage", "skip_behaviors": True},
         ]
         assert all(row["type"] == "control_request" for row in requests)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("profile", ["default", "configured", "backup"])
+async def test_claude_login_status_and_usage_share_profile(tmp_path, monkeypatch, profile):
+    from kiro_crew.dashboard import account_limits, account_login
+
+    monkeypatch.setattr(registry.Path, "home", lambda: tmp_path)
+    variable = "CLAUDE_CONFIG_DIR"
+    for key in registry.PROFILES["claude"][2]:
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.delenv(variable, raising=False)
+    path = tmp_path / (".claude" if profile == "default" else profile)
+    path.mkdir()
+    if profile == "configured":
+        monkeypatch.setenv(variable, str(path))
+    expected = None if profile == "default" else str(path)
+    executable = str(tmp_path / "claude")
+    monkeypatch.setattr(registry.shutil, "which", lambda _: executable)
+    status = MagicMock(return_value=SimpleNamespace(returncode=0))
+    monkeypatch.setattr(registry.subprocess, "run", status)
+    output = asyncio.StreamReader()
+    output.feed_eof()
+    process = MagicMock(stdout=output, returncode=0, wait=AsyncMock(return_value=0))
+    spawn = AsyncMock(return_value=process)
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+    usage = {"rate_limits": {"five_hour": None, "seven_day": {"utilization": 100}}}
+    monkeypatch.setattr(account_limits, "_read_usage", AsyncMock(return_value=usage))
+    assert await account_limits.probe("claude", path) == [
+        {"minutes": 10080, "usedPercent": 100, "resetsAt": None}
+    ]
+    if profile != "backup":
+        login = account_login.Login("claude", "primary")
+        await login.run(executable, path)
+        assert login.state == "connected"
+    for call in [*status.call_args_list, *spawn.await_args_list]:
+        assert call.kwargs["env"].get(variable) == expected
