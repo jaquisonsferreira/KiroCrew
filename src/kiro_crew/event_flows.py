@@ -35,6 +35,10 @@ class Invalid(ValueError):
     pass
 
 
+class MissingFlow(Invalid):
+    pass
+
+
 def verify(secret: str, body: bytes, signature: str) -> bool:
     expected = "sha256=" + hmac.digest(secret.encode(), body, "sha256").hex()
     return signature.isascii() and hmac.compare_digest(expected, signature)
@@ -526,6 +530,8 @@ class Flows:
     def lookup(self, key: str) -> tuple[dict, str]:
         with self.transaction() as db:
             row = db.execute("SELECT * FROM flows WHERE id=?", (key,)).fetchone()
+            if row is None:
+                raise MissingFlow
             flow = self.read(row)
             return flow, self.sign("secret:" + key + row["salt"])
 
@@ -994,9 +1000,7 @@ class Flows:
                         (row["id"],),
                     )
                     continue
-                resumable = nodes and not any(
-                    n["status"] == "running" for n in nodes.values()
-                )
+                resumable = not any(n["status"] == "running" for n in nodes.values())
                 db.execute(
                     "UPDATE runs SET status=? WHERE id=?",
                     ("queued" if resumable else "interrupted", row["id"]),

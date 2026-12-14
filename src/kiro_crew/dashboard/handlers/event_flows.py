@@ -676,6 +676,11 @@ async def execute(app: web.Application, db: Flows, work: dict) -> None:
             return
         if status == "waiting" and current["wake"] > time.time():
             return
+        if step.get("branch") != source.get("branch") or (
+            source["status"] == "skipped" and kind != "join"
+        ):
+            await save(node, {"status": "skipped"})
+            return
         if kind == "join":
             sources = [nodes[str(i)] for i in [parent, *step["inputs"]]]
             outputs = []
@@ -694,13 +699,6 @@ async def execute(app: web.Application, db: Flows, work: dict) -> None:
                 await save(node, dict(status="failed", detail="OutputLimit"))
                 return
             await save(node, dict(status="completed", input=previous, output=previous))
-            return
-        if (
-            source["status"] == "skipped"
-            or source["status"] == "completed"
-            and step.get("branch") != source.get("branch")
-        ):
-            await save(node, {"status": "skipped"})
             return
         if source["status"] != "completed":
             return

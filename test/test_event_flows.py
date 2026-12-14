@@ -168,6 +168,7 @@ def test_loop_limit_and_tamper(tmp_path):
     assert db.claim() is None
     assert db.snapshot()["runs"][-1]["status"] == "invalid"
     assert db.claim()["id"] == 2
+    db.checkpoint(2, {"2": {"status": "running"}}, "running", 1)
     assert db.claim() is None
     db.recover()
     assert db.claim()["id"] == 3
@@ -1177,3 +1178,90 @@ async def test_app_repositories_local(monkeypatch):
     assert client.get.call_args.kwargs["headers"]["Authorization"] == "Bearer local"
     with pytest.raises(Invalid):
         await flow_relay.repositories("not-an-id", 1)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("branch,expected", [("yes", "skipped"), ("no", "approval")])
+async def test_join_uses_condition_branch(tmp_path, branch, expected):
+    from kiro_crew.dashboard.handlers.event_flows import execute
+
+    db = Flows(tmp_path, b"test")
+    condition = dict(kind="condition", path="event.action", value="opened")
+    item = db.save(
+        flow(
+            source="manual",
+            steps=[
+                condition,
+                condition,
+                dict(kind="join", branch=branch, inputs=[2]),
+                dict(kind="approval", prompt="Approve?"),
+            ],
+            canvas=dict(
+                parents=[1, 1, 3, 4], positions=[dict(x=i, y=0) for i in range(6)]
+            ),
+        ),
+        {"mate"},
+    )
+    db.enqueue(item["id"], {"action": "closed"}, "", "one", manual=True)
+    await execute({}, db, db.claim())
+    assert db.snapshot()["runs"][0]["nodes"]["5"]["status"] == expected
+
+
+def test_resume_before_first_checkpoint(tmp_path):
+    db = Flows(tmp_path, b"test")
+    item = db.save(flow(), {"mate"})
+    db.enqueue(item["id"], payload(), "pull_request", "one")
+    first = db.claim()
+    db.recover()
+    assert db.claim() == first
+    assert db.enqueue(item["id"], payload(), "pull_request", "one") == "duplicate"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["deleted", "rotated", "converted"])
+async def test_obsolete_hook_does_not_block_queue(tmp_path, monkeypatch, change):
+    import sqlite3
+    from aiohttp.test_utils import TestClient, TestServer
+    from kiro_crew import flow_relay
+
+    db = Flows(tmp_path, b"test")
+    token = "x" * 40
+    monkeypatch.setattr(flow_relay, "setting", lambda name: token)
+    async with TestClient(
+        TestServer(flow_relay.relay(tmp_path / "queue.db", token, "fixture"))
+    ) as client:
+        monkeypatch.setattr(
+            flow_relay, "config", lambda: {"url": str(client.make_url("/")).rstrip("/")}
+        )
+        for name in ["old", "new"]:
+            key = db.save(flow(name=name, source="webhook", event=""), {"mate"})["id"]
+            secret = db.lookup(key)[1]
+            monkeypatch.setenv("FLOW_HOOK_" + key, secret)
+            data = json.dumps({"id": name}).encode()
+            headers = {
+                "X-Kiro-Signature": "sha256="
+                + hmac.digest(secret.encode(), data, "sha256").hex(),
+                "Content-Type": "application/json",
+            }
+            assert (
+                await client.post("/hooks/" + key, data=data, headers=headers)
+            ).status == 202
+            if name == "old" and change == "rotated":
+                db.save(db.lookup(key)[0], {"mate"}, rotate=True)
+            elif name == "old" and change == "converted":
+                db.save(db.lookup(key)[0] | {"source": "manual"}, {"mate"})
+            elif name == "old":
+                with db.transaction() as conn:
+                    conn.execute("DELETE FROM flows WHERE id=?", (key,))
+        await flow_relay.poll_relay(db)
+        with monkeypatch.context() as patch:
+
+            def unavailable(key):
+                raise sqlite3.OperationalError("busy")
+
+            patch.setattr(db, "lookup", unavailable)
+            with pytest.raises(sqlite3.OperationalError):
+                await flow_relay.poll_relay(db)
+        await flow_relay.poll_relay(db)
+        assert db.claim()["flow"]["id"] == key
+        assert await flow_relay.poll_relay(db) == 5

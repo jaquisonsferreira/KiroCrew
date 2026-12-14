@@ -17,7 +17,7 @@ import aiohttp
 from aiohttp import web
 
 from kiro_crew.config.paths import config_dir
-from kiro_crew.event_flows import Flows, Invalid, bounded, obj, verify
+from kiro_crew.event_flows import Flows, Invalid, MissingFlow, bounded, obj, verify
 from kiro_crew.secrets import SecretVault
 
 logger = logging.getLogger(__name__)
@@ -121,10 +121,22 @@ def dispatch(db: Flows, envelope: dict, secret: str) -> None:
     if target:
         if not isinstance(target, str) or not re.fullmatch("[0-9a-f]{32}", target):
             raise Invalid
-        flow, secret = db.lookup(target)
+        try:
+            flow, secret = db.lookup(target)
+        except MissingFlow:
+            logger.warning("workflow_relay_target_deleted", extra={"flow_id": target})
+            return
         if flow["source"] != "webhook":
-            raise Invalid
-    if len(raw) > LIMIT or not secret or not verify(secret, raw, envelope["signature"]):
+            logger.warning("workflow_relay_target_changed", extra={"flow_id": target})
+            return
+    if len(raw) > LIMIT or not secret:
+        raise Invalid
+    if not verify(secret, raw, envelope["signature"]):
+        if target:
+            logger.warning(
+                "workflow_relay_hook_signature_rejected", extra={"flow_id": target}
+            )
+            return
         raise Invalid
     body = json.loads(raw)
     if not isinstance(body, dict):
