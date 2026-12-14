@@ -1,4 +1,21 @@
 {
+  "botAccess": {
+    "all": "Todos",
+    "own": "Sesiones propias",
+    "ask": "Preguntar siempre",
+    "selected": "Seleccionados",
+    "allow": "Permitido",
+    "visibility": "Qué puede leer el bot",
+    "history": "Historial de conversaciones",
+    "live": "Sesiones abiertas",
+    "peers": "Otros bots",
+    "actions": "Qué puede hacer el bot",
+    "workers": "Gestionar sus sesiones",
+    "create": "Crear sesiones",
+    "review": "Enviar un mensaje o detener una respuesta en el mismo espacio con tu aprobación. Requiere todo el historial, sesiones abiertas y gestión de sesiones.",
+    "commands": "Comandos y herramientas de este chat",
+    "error": "No se pudieron consultar o guardar los permisos. Vuelve a abrir el editor."
+  },
   "composio": {
     "apps": "Aplicaciones",
     "configure": "Configurar acceso",

@@ -535,7 +535,7 @@ export function useCrewEditor(args: UseCrewEditorArgs): CrewEditorController {
   // `memory-*`-scoped dirty flag so the dialog can block navigation while such
   // a draft is live (approvals, being lifted, stays navigable).
   // The Soul section's draft is pane-local the same way, so it blocks too.
-  const memoryDirty = [...childDirty].some(k => k.startsWith('memory-') || k === 'soul')
+  const memoryDirty = [...childDirty].some(k => k.startsWith('memory-') || k === 'soul' || k === 'permissions')
   const setChildDirty = useCallback((key: string, dirty: boolean) => {
     setChildDirtySet(prev => {
       if (dirty === prev.has(key)) return prev
@@ -555,6 +555,7 @@ export function useCrewEditor(args: UseCrewEditorArgs): CrewEditorController {
     const make = (key: string) => (dirty: boolean) => setChildDirty(key, dirty)
     return {
       approvals: make('approvals'),
+      permissions: make('permissions'),
       'memory-preferences': make('memory-preferences'),
       'memory-projects': make('memory-projects'),
       'memory-records': make('memory-records'),

@@ -1,4 +1,21 @@
 {
+  "botAccess": {
+    "all": "All",
+    "own": "Own sessions",
+    "ask": "Ask every time",
+    "selected": "Selected",
+    "allow": "Allowed",
+    "visibility": "What the bot can read",
+    "history": "Chat history",
+    "live": "Open sessions",
+    "peers": "Other bots",
+    "actions": "What the bot can do",
+    "workers": "Manage its sessions",
+    "create": "Create sessions",
+    "review": "Send a message or stop a turn in the same workspace with your approval. Requires all history, open sessions and session management.",
+    "commands": "Commands and tools in this chat",
+    "error": "Could not load or save permissions. Reopen the editor to check the latest settings."
+  },
   "composio": {
     "apps": "Apps",
     "configure": "Configure access",

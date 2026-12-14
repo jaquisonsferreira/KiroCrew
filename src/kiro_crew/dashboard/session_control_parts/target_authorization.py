@@ -1239,6 +1239,10 @@ def authorize_target(
             )
         raise deny(reason, "workspace_mismatch")
     if outside_fence:
+        from kiro_crew.bot_permissions import approved
+
+        if approved(caller_slot, slot, operation):
+            return slot
         # The fence every exempted caller class is bounded by, plus anything they
         # created. It reaches ONLY the sessions the caller made itself
         # (`created_by` is written at birth and rehydrated on restart), or, for the

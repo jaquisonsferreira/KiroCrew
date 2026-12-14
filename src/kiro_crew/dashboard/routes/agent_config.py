@@ -14,6 +14,7 @@ from aiohttp import web
 from kiro_crew.dashboard import handlers
 from kiro_crew.dashboard.account_limits import ACCOUNT_LIMITS, AccountLimits
 from kiro_crew.dashboard.account_login import LOGINS, Logins
+from kiro_crew.dashboard.handlers.bot_access import api_bot_permissions
 from kiro_crew.dashboard.handlers.composio import api_composio
 from kiro_crew.dashboard.handlers.account_profiles import api_account_limits, api_account_profiles
 from kiro_crew.dashboard.handlers.acp_backend_status import (
@@ -57,6 +58,8 @@ def register(app: web.Application) -> None:
     # Beside the schema route because the dashboard's backend switch reads both:
     # the schema says which options this build/policy allows, this says which of
     # them would actually start.
+    app.router.add_get("/api/bot-permissions", api_bot_permissions)
+    app.router.add_post("/api/bot-permissions", api_bot_permissions)
     app.router.add_get("/api/composio", api_composio)
     app.router.add_post("/api/composio", api_composio)
     app.router.add_get("/api/acp-backends/{backend}/accounts/limits", api_account_limits)

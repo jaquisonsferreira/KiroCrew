@@ -1,4 +1,21 @@
 {
+  "botAccess": {
+    "all": "Tous",
+    "own": "Ses sessions",
+    "ask": "Toujours demander",
+    "selected": "Sélection",
+    "allow": "Autorisé",
+    "visibility": "Ce que le bot peut lire",
+    "history": "Historique des conversations",
+    "live": "Sessions ouvertes",
+    "peers": "Autres bots",
+    "actions": "Actions du bot",
+    "workers": "Gérer ses sessions",
+    "create": "Créer des sessions",
+    "review": "Envoyer un message ou interrompre une réponse dans le même espace avec votre accord. Nécessite tout l’historique, les sessions ouvertes et leur gestion.",
+    "commands": "Commandes et outils de ce chat",
+    "error": "Impossible de lire ou d’enregistrer les autorisations. Rouvrez l’éditeur."
+  },
   "composio": {
     "apps": "Applications",
     "configure": "Configurer l’accès",

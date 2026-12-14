@@ -327,6 +327,10 @@ cue beside the select, until the new answer arrives (`keepPreviousData`); each
 answer carries the dimension it was split by, so the stand-in keeps its own
 labels and caption rather than the new selection's.
 
+## Permissões de agendamento por bot
+
+O gateway verifica a política do bot antes de encaminhar as ferramentas de agendamento. Sem acesso, todas ficam bloqueadas. A leitura permite apenas `cron_list`. A gestão mantém as regras de propriedade e as demais restrições existentes.
+
 ## Bot return summary
 
 Opening a Bot thread draws no static card; the warm task brief is the only return greeting.

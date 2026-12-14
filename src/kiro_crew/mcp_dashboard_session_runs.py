@@ -614,6 +614,7 @@ def _run_session_stop(args: dict[str, Any], ctx: ToolContext) -> str:
             "/api/session-control/stop",
             {"target": args["target"]},
             session_key=ctx.caller_key,
+            timeout=125,
         )
     except DashboardError as refused:
         return f"Error: could not stop that session: {refused.error}"
@@ -986,6 +987,7 @@ def _run_session_send(args: dict[str, Any], ctx: ToolContext) -> str:
             # ``receipt``: this call's row draws the outgoing card from what the
             # gateway delivered (``dashboard.session_send_receipts``).
             {"target": args["target"], "message": args["message"], "steer": steer, "receipt": True},
+            timeout=125,
         )
     except DashboardError as refused:
         if refused.body.get("transport_error"):

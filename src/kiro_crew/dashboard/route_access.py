@@ -60,6 +60,8 @@ class RouteAccess:
 # records it.
 ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     # Owner dashboard only. Profile IDs never select caller-supplied filesystem paths.
+    ("GET", "/api/bot-permissions"): RouteAccess("bot_permissions.read", UNSTABLE),
+    ("POST", "/api/bot-permissions"): RouteAccess("bot_permissions.manage", UNSTABLE),
     ("GET", "/api/composio"): RouteAccess("composio.list", UNSTABLE),
     ("POST", "/api/composio"): RouteAccess("composio.manage", UNSTABLE),
     ("POST", "/api/composio/tool"): RouteAccess("composio.tool", UNSTABLE),

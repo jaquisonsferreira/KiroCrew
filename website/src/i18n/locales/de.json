@@ -1,4 +1,21 @@
 {
+  "botAccess": {
+    "all": "Alle",
+    "own": "Eigene Sitzungen",
+    "ask": "Immer fragen",
+    "selected": "Ausgewählt",
+    "allow": "Erlaubt",
+    "visibility": "Lesezugriff des Bots",
+    "history": "Chatverlauf",
+    "live": "Offene Sitzungen",
+    "peers": "Andere Bots",
+    "actions": "Aktionen des Bots",
+    "workers": "Eigene Sitzungen verwalten",
+    "create": "Sitzungen erstellen",
+    "review": "Mit deiner Zustimmung im selben Arbeitsbereich Nachrichten senden oder Antworten stoppen. Erfordert den gesamten Verlauf, offene Sitzungen und Sitzungsverwaltung.",
+    "commands": "Befehle und Tools in diesem Chat",
+    "error": "Berechtigungen konnten nicht geladen oder gespeichert werden. Öffne den Editor erneut."
+  },
   "composio": {
     "apps": "Apps",
     "configure": "Zugriff einrichten",
