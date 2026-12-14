@@ -518,9 +518,13 @@ build_backend() {
   # >= 49 is arm64-only), and a source build inside the bundle needs toolchains
   # (Rust targets) the build host may lack — an older universal2/x86_64 wheel is
   # the portable choice. No-op where the newest release has a usable wheel.
+  local install_target="$ROOT"
+  if [ "$OS" = "darwin" ]; then
+    install_target="$ROOT[workflow-github]"
+  fi
   env PYTHONNOUSERSITE=1 PYTHONPATH= KIROCREW_SKIP_FRONTEND=1 \
     "$out/bin/python3.12" -m pip install --prefer-binary \
-    --no-warn-script-location --disable-pip-version-check "$ROOT"
+    --no-warn-script-location --disable-pip-version-check "$install_target"
 
   # Each voice provider's dependencies install separately so a recogniser
   # resolution failure cannot omit the independent cloud transports.
