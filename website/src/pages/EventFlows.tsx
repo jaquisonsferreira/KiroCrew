@@ -1,4 +1,6 @@
-import { useFlowUpdates } from './useFlowUpdates'
+import { useFlowList } from './useFlowList'
+import { withBase } from '../lib/basePath'
+import ErrorNotice from '../components/ErrorNotice'
 import { useQuery } from '@tanstack/react-query'
 import { membersRosterQuery } from '../api/membersQuery'
 import type { MemberRosterRow } from '../api/client'
@@ -14,7 +16,7 @@ import EventBoard from './EventCanvas'
 import { appendBot, connect, layout, removeBot } from './eventGraph'
 import SimpleSelect from '../components/SimpleSelect'
 import { useConfirm } from '../components/ConfirmDialog'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   ArrowLeft,
@@ -145,8 +147,9 @@ function Clipboard({ value }: { value: string }) {
           }
         }}
       >
-        {status === 'ok' ? <Check size={16} /> : status === 'error' ? t('flows.error') : <Copy size={16} />}
+        {status === 'ok' ? <Check size={16} /> : <Copy size={16} />}
       </button>
+      {status === 'error' && <ErrorNotice message={t('flows.error')} />}
     </div>
   )
 }
@@ -184,6 +187,7 @@ export function Editor({
   const { confirm, confirmDialog } = useConfirm()
   const sources = ['github', 'poll', 'webhook', 'manual', 'composio', 'githubApp', 'schedule']
   const [flow, set] = useState(initial)
+  const edits = useRef(0)
   const choices = events.slice(0, flow.source === 'poll' ? 2 : undefined)
   const sketch = flow.source === 'sketch'
   const [node, select] = useState(initial.id || initial.source === 'sketch' ? -2 : 0)
@@ -223,6 +227,7 @@ export function Editor({
             : 'yes'),
       }
     })
+    edits.current++
     set(next)
     mark(true)
     notify('')
@@ -306,13 +311,17 @@ export function Editor({
     notify('')
     try {
       if (op === 'save' || op === 'rotate') {
+        const submitted = edits.current
         const result = await onSave(flow, op === 'rotate')
         if (result?.flow) {
-          set(result.flow)
+          const saved = result.flow
+          const changed = submitted !== edits.current
+          set((current) => (changed ? { ...current, id: saved.id, revision: saved.revision } : saved))
           reveal(result.secret || '')
-          mark(false)
+          mark(changed)
           review(false)
-          notify('saved')
+          if (!changed) notify('saved')
+          void refresh?.()
           if (result.secret) select(0)
         }
       } else {
@@ -325,6 +334,7 @@ export function Editor({
           kind: kindFor(flow),
           sample: payload,
         })
+        if (op === 'run') void refresh?.()
         notify(op === 'preview' && result.status === 'queued' ? 'matched' : result.status || 'error')
       }
     } catch (e) {
@@ -433,10 +443,14 @@ export function Editor({
               <RunSteps run={latest} refresh={refresh} />
             </details>
           )}
-          {feedback && (
-            <div className="px-5 py-2 bg-accent-subtle" role="status">
-              {t(eventKey(feedback))}
-            </div>
+          {feedback === 'error' || feedback === 'invalidJson' ? (
+            <ErrorNotice message={t(eventKey(feedback))} />
+          ) : (
+            feedback && (
+              <div className="px-5 py-2 bg-accent-subtle" role="status">
+                {t(eventKey(feedback))}
+              </div>
+            )
           )}
         </>
       )}
@@ -509,6 +523,7 @@ export function Editor({
                       <button
                         className={button}
                         onClick={() => {
+                          edits.current++
                           set({ ...version.flow, revision: flow.revision, active: false })
                           mark(true)
                           review(true)
@@ -713,7 +728,7 @@ export function Editor({
                       </p>
                       {flow.id && !dirty ? (
                         <>
-                          <Clipboard value={window.location.origin + '/api/flow-events?id=' + flow.id} />
+                          <Clipboard value={window.location.origin + withBase('/api/flow-events?id=' + flow.id)} />
                           {secret && (
                             <>
                               <strong>{t('flows.secret')}</strong>
@@ -900,19 +915,14 @@ export default function EventFlows() {
   const { t, i18n } = useTranslation()
   const { confirm, confirmDialog } = useConfirm()
   const { data: roster = [] } = useQuery(membersRosterQuery)
-  const [data, show] = useState<EventFlowResponse>()
+  const { data, isError, refresh: invalidate } = useFlowList()
   const [draft, edit] = useState<Flow>()
   const [history, view] = useState(false)
   const [error, fail] = useState(false)
-  const refresh = useCallback(async () => {
-    try {
-      show(await api.eventFlows({ op: 'list' }))
-      fail(false)
-    } catch {
-      fail(true)
-    }
-  }, [])
-  useFlowUpdates(refresh)
+  const refresh = async () => {
+    fail(false)
+    await invalidate()
+  }
   const [target, clear] = useState(new URLSearchParams(window.location.search))
   useEffect(() => {
     if (!data || draft || !target.size) return
@@ -976,7 +986,7 @@ export default function EventFlows() {
             <RefreshCw size={15} />
           </button>
         </nav>
-        {error && <p role="alert">{t('flows.error')}</p>}
+        {(error || isError) && <ErrorNotice message={t('flows.error')} askAgent />}
         {data && !data.enabled && <p>{t('flows.off')}</p>}
         {data && !history && !flows.length && (
           <div className="grid sm:grid-cols-3 gap-3">
@@ -1021,8 +1031,8 @@ export default function EventFlows() {
                     </>
                   )}
                 </span>
-                {f.id && data.errors[f.id] && <span className="text-warn">{t('flows.pollError')}</span>}
               </button>
+              {f.id && data.errors[f.id] && <ErrorNotice message={t('flows.pollError')} askAgent />}
               <span className={f.active ? 'text-ok-text' : 'text-muted'}>
                 {t(
                   f.source === 'sketch'
@@ -1076,7 +1086,7 @@ export default function EventFlows() {
                 )}
                 {r.result || t(eventKey(r.status))}
               </p>
-              <RunSteps run={r} refresh={refresh} />
+              <RunSteps run={r} refresh={refresh} askAgent />
             </details>
           ))}
       </div>

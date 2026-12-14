@@ -1,5 +1,7 @@
+import ErrorNotice from '../components/ErrorNotice'
 import { ActionFields } from './FlowForm'
-import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import type { EventFlow, EventFlowResponse, FlowStep, FlowAccount, FlowRun } from '../api/client/config'
@@ -267,11 +269,13 @@ export function StepFields({
 }
 
 function SessionHistory({
+  askAgent,
   run,
   node,
   session,
   status,
 }: {
+  askAgent: boolean
   run: number
   node: number
   session: string
@@ -279,30 +283,18 @@ function SessionHistory({
 }) {
   const { t } = useTranslation()
   const [open, toggle] = useState(false)
-  const [turns, set] = useState<EventFlowResponse['sessions']>()
-  const [error, fail] = useState(false)
-  useEffect(() => {
-    if (!open) return
-    let active = true
-    fail(false)
-    set(undefined)
-    api
-      .eventFlows({ op: 'sessions', run, node })
-      .then((data) => {
-        if (active) set(data.sessions)
-      })
-      .catch(() => {
-        if (active) fail(true)
-      })
-    return () => {
-      active = false
-    }
-  }, [open, run, node, session, status])
+  const { data: turns, isError: error } = useQuery({
+    queryKey: ['event-flows', 'sessions', run, node, session, status],
+    enabled: open,
+    gcTime: 0,
+    queryFn: () => api.eventFlows({ op: 'sessions', run, node }),
+    select: (data) => data.sessions,
+  })
   return (
     <details className="mt-2 text-xs" onToggle={(event) => toggle(event.currentTarget.open)}>
       <summary className="cursor-pointer text-accent">{t('flows.sessionHistory')}</summary>
       {error ? (
-        <p role="alert">{t('flows.error')}</p>
+        <ErrorNotice message={t('flows.error')} askAgent={askAgent} />
       ) : !turns ? (
         '…'
       ) : !turns.length ? (
@@ -330,7 +322,15 @@ function SessionHistory({
   )
 }
 
-export function RunSteps({ run, refresh }: { run: FlowRun; refresh: () => Promise<void> }) {
+export function RunSteps({
+  run,
+  refresh,
+  askAgent = false,
+}: {
+  askAgent?: boolean
+  run: FlowRun
+  refresh: () => Promise<void>
+}) {
   const { t } = useTranslation()
   const { confirm, confirmDialog } = useConfirm()
   const [busy, lock] = useState(false)
@@ -339,11 +339,12 @@ export function RunSteps({ run, refresh }: { run: FlowRun; refresh: () => Promis
   return (
     <div className="grid gap-2 my-2">
       {confirmDialog}
-      {error && <p role="alert">{t('flows.error')}</p>}
+      {error && <ErrorNotice message={t('flows.error')} askAgent={askAgent} />}
       <button
         className={button}
         onClick={async () => {
           try {
+            fail(false)
             inspect((await api.eventFlows({ op: 'inspect', run: run.id })).inspection)
           } catch {
             fail(true)
@@ -369,6 +370,7 @@ export function RunSteps({ run, refresh }: { run: FlowRun; refresh: () => Promis
             {state.wake && <div>{new Date(state.wake * 1000).toLocaleString()}</div>}
             {state.session && (
               <SessionHistory
+                askAgent={askAgent}
                 key={run.id}
                 run={run.id}
                 node={Number(id)}
@@ -396,6 +398,7 @@ export function RunSteps({ run, refresh }: { run: FlowRun; refresh: () => Promis
                   onClick={async () => {
                     if (!(await confirm({ title: t('flows.' + op + 'Confirm'), confirmLabel: t('flows.' + op) })))
                       return
+                    fail(false)
                     lock(true)
                     fail(false)
                     try {

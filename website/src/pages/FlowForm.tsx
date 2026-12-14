@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import ErrorNotice from '../components/ErrorNotice'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
-import type { EventFlow, FlowStep, FlowSchema, EventFlowResponse } from '../api/client/config'
+import type { EventFlow, FlowStep, FlowSchema } from '../api/client/config'
 import SimpleSelect from '../components/SimpleSelect'
 import { useConfirm } from '../components/ConfirmDialog'
 
@@ -146,24 +148,13 @@ export function FlowForm({
 
 export function ActionFields({ step, change }: { step: FlowStep; change: (args: string) => void }) {
   const { t } = useTranslation()
-  const [schema, set] = useState<FlowSchema>()
-  const [failed, fail] = useState(false)
   const { app, account, bot, tool } = step
-  useEffect(() => {
-    let live = true
-    if (!account || !tool) return
-    api
-      .eventFlows({ op: 'actionSchema', step: { app, account, bot, tool } })
-      .then((r) => {
-        if (live) set(r.schema)
-      })
-      .catch(() => {
-        if (live) fail(true)
-      })
-    return () => {
-      live = false
-    }
-  }, [app, account, bot, tool])
+  const { data: schema, isError: failed } = useQuery({
+    queryKey: ['event-flows', 'actionSchema', app, account, bot, tool],
+    enabled: !!account && !!tool,
+    queryFn: () => api.eventFlows({ op: 'actionSchema', step: { app, account, bot, tool } }),
+    select: (data) => data.schema,
+  })
   let values: Values | undefined
   try {
     const data: unknown = JSON.parse(step.arguments || '{}')
@@ -173,7 +164,7 @@ export function ActionFields({ step, change }: { step: FlowStep; change: (args: 
   }
   return (
     <>
-      {failed && <p role="alert">{t('flows.schemaError')}</p>}
+      {failed && <ErrorNotice message={t('flows.schemaError')} />}
       {schema && values && (
         <FlowForm variables schema={schema} values={values} change={(next) => change(JSON.stringify(next))} />
       )}
@@ -205,29 +196,17 @@ export function TriggerFields({
 }) {
   const { t } = useTranslation()
   const { confirm, confirmDialog } = useConfirm()
-  const [triggers, set] = useState<EventFlowResponse['triggers']>()
-  const [subscribed, subscribe] = useState(false)
+  const client = useQueryClient()
+  const { data, isError } = useQuery({
+    queryKey: ['event-flows', 'triggerTypes', flow.triggerAccount],
+    enabled: !!flow.triggerAccount,
+    queryFn: () => api.eventFlows({ op: 'triggerTypes', account: flow.triggerAccount }),
+  })
+  const triggers = data?.triggers
+  const subscribed = data?.subscribed
   const [status, notice] = useState('')
   const [config, edit] = useState<Values>({})
   const [busy, lock] = useState(false)
-  useEffect(() => {
-    let live = true
-    if (!flow.triggerAccount) return
-    api
-      .eventFlows({ op: 'triggerTypes', account: flow.triggerAccount })
-      .then((r) => {
-        if (live) {
-          set(r.triggers)
-          subscribe(!!r.subscribed)
-        }
-      })
-      .catch(() => {
-        if (live) notice('schemaError')
-      })
-    return () => {
-      live = false
-    }
-  }, [flow.triggerAccount])
   const current = triggers?.find((r) => r.slug === flow.event)
   const op = subscribed ? 'configureTrigger' : 'subscribe'
   return (
@@ -273,7 +252,7 @@ export function TriggerFields({
               lock(true)
               try {
                 await api.eventFlows({ op, id: flow.id, revision: flow.revision, config })
-                subscribe(true)
+                void client.invalidateQueries({ queryKey: ['event-flows', 'triggerTypes'] })
                 notice(subscribed ? 'configuredTrigger' : 'subscribed')
               } catch {
                 notice('triggerError')
@@ -286,7 +265,12 @@ export function TriggerFields({
           </button>
         </>
       )}
-      {status && <p role="status">{t('flows.' + status)}</p>}
+      {isError && <ErrorNotice message={t('flows.schemaError')} />}
+      {status === 'triggerError' ? (
+        <ErrorNotice message={t('flows.' + status)} />
+      ) : (
+        status && <p role="status">{t('flows.' + status)}</p>
+      )}
     </>
   )
 }

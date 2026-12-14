@@ -199,47 +199,50 @@ it('shows the roster identity in bot pickers and cards while saving the original
 it('opens saved messages only on demand for the selected run and step', async () => {
   const { api } = await import('../api/client')
   const { RunSteps } = await import('./FlowSteps')
-  const request = vi
-    .spyOn(api, 'eventFlows')
-    .mockResolvedValue({
-      bots: {},
-      errors: {},
-      flows: [],
-      runs: [],
-      enabled: true,
-      accounts: [],
-      sessions: [
-        {
-          session: 'local',
-          started: 100,
-          status: 'completed',
-          answer: 'Local reply',
-          prompt: 'Local question',
-          truncated: false,
-        },
-      ],
-    })
+  const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query')
+  const client = new QueryClient()
+  const request = vi.spyOn(api, 'eventFlows').mockResolvedValue({
+    bots: {},
+    errors: {},
+    flows: [],
+    runs: [],
+    enabled: true,
+    accounts: [],
+    sessions: [
+      {
+        session: 'local',
+        started: 100,
+        status: 'completed',
+        answer: 'Local reply',
+        prompt: 'Local question',
+        truncated: false,
+      },
+    ],
+  })
   try {
     render(
-      <RunSteps
-        run={{
-          id: 17,
-          flow: 'flow',
-          revision: 'rev',
-          created: 1,
-          status: 'completed',
-          ref: '',
-          step: 2,
-          result: '',
-          nodes: { '2': { status: 'completed', session: 'local' } },
-        }}
-        refresh={async () => undefined}
-      />,
+      <QueryClientProvider client={client}>
+        <RunSteps
+          run={{
+            id: 17,
+            flow: 'flow',
+            revision: 'rev',
+            created: 1,
+            status: 'completed',
+            ref: '',
+            step: 2,
+            result: '',
+            nodes: { '2': { status: 'completed', session: 'local' } },
+          }}
+          refresh={async () => undefined}
+        />
+      </QueryClientProvider>,
     )
     expect(request).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText('Session history'))
     expect(await screen.findByText('Local reply')).toBeTruthy()
     expect(screen.getByText('Local question')).toBeTruthy()
+    expect(client.getQueryCache().getAll()).toHaveLength(1)
     expect(request).toHaveBeenCalledWith({ op: 'sessions', run: 17, node: 2 })
   } finally {
     request.mockRestore()

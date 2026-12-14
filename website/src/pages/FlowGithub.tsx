@@ -1,30 +1,21 @@
-import { useEffect, useState } from 'react'
+import ErrorNotice from '../components/ErrorNotice'
+import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import type { EventFlow } from '../api/client/config'
 
 export function FlowGithub({ flow, update }: { flow: EventFlow; update: (patch: Partial<EventFlow>) => void }) {
   const { t } = useTranslation()
-  const [config, setConfig] = useState<{ url?: string; install?: string }>({})
+  const { data: config, isError } = useQuery({
+    queryKey: ['event-flows', 'githubConfig'],
+    queryFn: () => api.eventFlows({ op: 'githubConfig' }),
+  })
   const [repos, set] = useState<string[]>([])
   const [busy, lock] = useState(false)
   const [error, fail] = useState(false)
   const [page, more] = useState(1)
   const [search, filter] = useState('')
-  useEffect(() => {
-    let live = true
-    api
-      .eventFlows({ op: 'githubConfig' })
-      .then((r) => {
-        if (live) setConfig(r)
-      })
-      .catch(() => {
-        if (live) fail(true)
-      })
-    return () => {
-      live = false
-    }
-  }, [])
   const load = async () => {
     lock(true)
     fail(false)
@@ -39,20 +30,22 @@ export function FlowGithub({ flow, update }: { flow: EventFlow; update: (patch: 
     }
   }
   if (flow.source === 'webhook')
-    return config.url && flow.id ? (
+    return isError ? (
+      <ErrorNotice message={t('flows.appError')} />
+    ) : config?.url && flow.id ? (
       <p className="text-xs break-all">
         Relay · {config.url}/hooks/{flow.id}
       </p>
     ) : null
   return (
     <div className="grid gap-2">
-      {config.install && (
+      {config?.install && (
         <a className="text-accent" href={config.install} target="_blank" rel="noreferrer">
           {t('flows.installApp')}
         </a>
       )}
       <p className="text-xs text-muted">{t('flows.appSetup')}</p>
-      {config.url && <code className="text-xs break-all">{config.url}/github</code>}
+      {config?.url && <code className="text-xs break-all">{config.url}/github</code>}
       <label>
         {t('flows.installation')}
         <input
@@ -74,7 +67,7 @@ export function FlowGithub({ flow, update }: { flow: EventFlow; update: (patch: 
       >
         {t(page > 1 ? 'flows.moreRepos' : 'flows.loadRepos')}
       </button>
-      {error && <p role="alert">{t('flows.appError')}</p>}
+      {(error || isError) && <ErrorNotice message={t('flows.appError')} />}
       {!!repos.length && (
         <input
           className="border border-border rounded-lg p-2"

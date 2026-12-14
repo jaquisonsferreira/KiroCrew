@@ -1,26 +1,14 @@
-import { useFlowUpdates } from '../useFlowUpdates'
-import { useState, useCallback } from 'react'
+import { useFlowList } from '../useFlowList'
+import ErrorNotice from '../../components/ErrorNotice'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { api } from '../../api/client'
-import type { EventFlowResponse } from '../../api/client/config'
 
 export function BotFlows({ name }: { name: string }) {
   const { t } = useTranslation()
-  const [data, set] = useState<EventFlowResponse>()
-  const [failed, fail] = useState(false)
-  const refresh = useCallback(async () => {
-    try {
-      set(await api.eventFlows({ op: 'list' }))
-      fail(false)
-    } catch {
-      fail(true)
-    }
-  }, [])
-  useFlowUpdates(refresh)
+  const { data, isError } = useFlowList()
   const bot = Object.keys(data?.bots || {}).find((key) => data?.bots[key] === name)
   const flows = data?.flows.filter((f) => f.steps.some((s) => s.bot === bot)) || []
-  if (failed) return <p className="p-4">{t('flows.error')}</p>
+  if (isError) return <ErrorNotice message={t('flows.error')} askAgent />
   if (!data || !bot) return <p className="p-4">{data ? t('flows.noBot') : '…'}</p>
   return (
     <div className="p-4 grid gap-3 text-sm">

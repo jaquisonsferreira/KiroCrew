@@ -1,3 +1,4 @@
+import ErrorNotice from '../components/ErrorNotice'
 import { Lock } from 'lucide-react'
 import type { NodeActions } from './FlowBoardMenu'
 import { FlowBoardMenu } from './FlowBoardMenu'
@@ -513,7 +514,7 @@ function Board({
           <>
             {exportError && (
               <Panel position="top-center" className={toolbar}>
-                <span role="alert">{t('flows.exportError')}</span>
+                <ErrorNotice message={t('flows.exportError')} />
               </Panel>
             )}
             <Panel position="top-left" className={toolbar}>
