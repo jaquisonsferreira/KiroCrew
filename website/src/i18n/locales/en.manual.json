@@ -1,4 +1,7 @@
 {
+  "accountLogin": {
+    "statusUnavailable": "Could not verify the primary account."
+  },
   "flows": {
     "sessionHistory": "Session history",
     "noHistory": "No saved messages for this step.",

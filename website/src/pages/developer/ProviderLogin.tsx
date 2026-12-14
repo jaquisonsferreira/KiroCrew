@@ -23,10 +23,11 @@ function providerLink(backend: AccountBackend, value?: string) {
   return allowed ? value : null
 }
 
-export function ProviderLogin({ backend, id, disabled = false }: {
+export function ProviderLogin({ backend, id, disabled = false, primaryConnected }: {
   backend: AccountBackend
   id: string
   disabled?: boolean
+  primaryConnected?: boolean | null
 }) {
   const { t } = useTranslation()
   const cache = useQueryClient()
@@ -46,6 +47,7 @@ export function ProviderLogin({ backend, id, disabled = false }: {
   })
   const result = status.data
   const state = result?.state
+  const connected = id === 'primary' ? primaryConnected ?? (state === 'connected') : state === 'connected'
   const expired = apiErrorCode(status.error) === 'expired'
   const running = Boolean(loginId) && !expired && (!result || active(state))
   const link = providerLink(backend, result?.url)
@@ -101,11 +103,17 @@ export function ProviderLogin({ backend, id, disabled = false }: {
     <div className="space-y-2 text-[13px]">
       {!running ? (
         <div className="flex flex-wrap items-center gap-2">
+          {id === 'primary' && connected && <span className="font-medium">{t('providerLimits.primary')}</span>}
+          {connected && <Badge variant="ok">{t('accountLogin.connected')}</Badge>}
+          {primaryConnected === null && !connected && (
+            <ErrorNotice message={t('accountLogin.statusUnavailable')} variant="inline" noHandoffReason="Account setup may be needed to start the agent." />
+          )}
           <Btn type="button" primary={id !== 'primary'} disabled={disabled || action.isPending}
             busy={action.isPending} onClick={() => action.mutate('start')}>
-            <LogIn size={14} /> {id === 'primary' ? t('accountLogin.primary') : t('accountLogin.connect')}
+            <LogIn size={14} />
+            {id !== 'primary' ? t('accountLogin.connect')
+              : connected ? t('pages.developer.kiroSignInCard.switch_account') : t('accountLogin.primary')}
           </Btn>
-          {state === 'connected' && <Badge variant="ok">{t('accountLogin.connected')}</Badge>}
         </div>
       ) : (
         <>

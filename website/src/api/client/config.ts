@@ -417,6 +417,7 @@ export type ProfileChange =
   | { action: 'add'; label: string }
   | { action: 'pause' | 'enable' | 'up' | 'remove'; id: string }
 export interface ProfileList {
+  primaryConnected?: boolean | null
   accounts: { id: string; label: string; enabled: boolean; command: string | null }[]
   overridden: boolean
   limit: number

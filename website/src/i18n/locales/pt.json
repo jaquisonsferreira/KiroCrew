@@ -322,6 +322,7 @@
     "refresh": "Atualizar limites"
   },
   "accountLogin": {
+    "statusUnavailable": "Não foi possível verificar a conta principal.",
     "primary": "Entrar na conta principal",
     "connect": "Conectar conta",
     "connected": "Conectada",
