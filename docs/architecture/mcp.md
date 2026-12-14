@@ -4,6 +4,8 @@ How MCP (Model Context Protocol) servers are configured, merged, probed and
 loaded, plus the two invariants every new Kiro Crew MCP tool must satisfy: it
 ships as an MCP tool (not only a CLI command), and it holds no per-caller state.
 
+A ferramenta `bot_desktop` do servidor principal encaminha as operações com a chave estrita da sessão. O gateway mantém o vínculo com o [desktop isolado](../system-specs/modules/computer-use.md#desktop-isolado-do-bot). A captura retorna uma imagem de 1280 × 800. A ferramenta aceita entrada por coordenadas, teclado, rolagem e abertura de aplicativos definidos pelo servidor.
+
 Async spawn receipts declare supported parent-work delivery
 (`dashboard/handlers/messaging.py::parent_work_supported`). See the
 [subagent contract](../system-specs/modules/subagent.md) for the enforced limits

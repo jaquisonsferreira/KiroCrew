@@ -83,6 +83,7 @@ _STRICT_INTERNAL_API_PATHS = frozenset(
         # The ``aws_access`` tool's gateway leg (``aws_vend.access``). MCP-only: it
         # marks an AWS identity confirmed for the caller's attested session, so a
         # dashboard cookie must not reach it. No browser caller.
+        "/api/bot-computer/tool",
         "/api/composio/tool",
         "/api/aws-access",
         # The ``pinned_memory`` tool's gateway leg. MCP-only: it changes the

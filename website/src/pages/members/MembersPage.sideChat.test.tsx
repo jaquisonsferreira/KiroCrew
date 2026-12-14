@@ -213,7 +213,7 @@ describe('MembersPage Side Chat in the side panel (selection Ask)', () => {
     expect(screen.queryByTestId('chat-pane-stub')).toBeNull()
     // … and the strip is the slot-free bucket: Dashboard and Sessions. Side Chat
     // remains dynamic and requires a confirmed member thread.
-    await waitFor(() => expect(tabLabels()).toEqual(['Dashboard', 'Sessions']))
+    await waitFor(() => expect(tabLabels()).toEqual(['Dashboard', 'Sessions', 'Desktop']))
     expect(screen.queryByTestId('side-chat-stub')).toBeNull()
   })
 })

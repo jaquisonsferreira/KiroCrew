@@ -46,6 +46,7 @@ DOMAIN_MODULES: tuple[str, ...] = (
     "server_request",
     "code_channels",
     "resources",
+    "bot_desktop",
     "composio",
     "aws_access",
     "app_store",

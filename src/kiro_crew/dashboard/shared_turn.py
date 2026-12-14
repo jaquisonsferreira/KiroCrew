@@ -68,6 +68,7 @@ _OWNER_DATA_ROUTES: dict[str, frozenset[_Shape]] = {
     ),
     "POST": frozenset(
         {
+            ("bot-computer","tool"),
             ("sessions", "history-access"),
             ("sessions", "summarize"),
             ("deploy", "deploy"),

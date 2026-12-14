@@ -1,5 +1,23 @@
 # Computer Use Module (native desktop GUI automation)
 
+## Desktop isolado do bot
+
+O proprietário escolhe o contexto Docker em **Computador** e inicia o desktop. O primeiro uso pode baixar a imagem Debian e instalar o Firefox, o terminal e o gerenciador de arquivos. Um contexto SSH existente usa o Docker do servidor escolhido, sem provisionar infraestrutura. A imagem é construída nesse destino recebendo apenas a receita de construção.
+
+O contêiner usa um usuário sem privilégios. O padrão é de 2 CPUs e 2 GiB de memória. Com o ambiente parado, o proprietário pode salvar um limite de 1, 2 ou 4 CPUs e 1, 2, 4 ou 8 GiB. Não monta diretórios do computador nem publica portas. Tem acesso à rede do Docker. O perfil e os arquivos permanecem na camada gravável do contêiner quando ele para. Remover o contêiner apaga esses dados. Cada destino tem armazenamento independente.
+
+A prévia usa o WebSocket do proprietário em `/api/bot-computer/live`. Uma única execução de captura por visualização envia quadros PNG com confirmação de carregamento, sem expor portas do contêiner. O modo automático reduz a frequência após cinco segundos sem atividade. Os modos fluido e econômico alteram o intervalo, sem mudar a resolução. Em caso de desconexão o painel tenta capturas avulsas até conseguir reconectar.
+
+O servidor informa a geometria da janela ativa e identifica Firefox, terminal ou arquivos pela classe da janela. O título da janela fica fora dos metadados. As últimas 24 operações bem-sucedidas ficam na memória do gateway sem texto digitado, teclas ou imagens. A imagem transmitida ainda pode mostrar conteúdo sensível. No navegador, as preferências de exibição ficam separadas por bot. O cursor acompanha os alvos confirmados, respeita a redução de movimento e some após 15 segundos. A borda destaca a janela ativa por até um minuto desde a última ação do bot.
+
+**Pausar bot** mantém a prévia e impede novas ações do bot, inclusive capturas. Ao assumir o controle, o proprietário bloqueia novas leituras e entradas do bot pela ferramenta. Processos iniciados antes da troca continuam rodando. Fechar a aba mantém o desktop ativo. Após reiniciar o gateway, abra a aba para recuperar o vínculo assinado em controle manual e devolver o controle ao bot. Use **Parar** para encerrar o desktop.
+
+Em **Recursos e inicialização**, salvar o início sob demanda autoriza o próximo uso da ferramenta a iniciar o ambiente no contexto escolhido. A opção começa desligada e **Parar** a desativa. A configuração assinada permite suspender o contêiner depois de 15, 30, 60 ou 120 minutos sem atividade e sem visualizadores conectados. O formulário sugere 30 minutos. Sem configuração salva ou com **Nunca**, não há suspensão automática. Abrir o painel ou solicitar uma ação permitida reativa um ambiente suspenso. A suspensão congela os processos, inclusive tarefas em segundo plano.
+
+O isolamento cobre somente o ambiente da ferramenta `bot_desktop`. O agente e as outras ferramentas continuam sujeitos às permissões próprias. O atalho para o computador real abre as configurações globais abaixo. Iniciar o desktop Linux não habilita o controle do computador real.
+
+## Controle do computador real
+
 Lets the agent **read and drive the operator's own desktop applications** through
 the platform accessibility layer: enumerate on-screen apps, walk one app window
 into an indexed accessibility tree, then act on an element by index (press,

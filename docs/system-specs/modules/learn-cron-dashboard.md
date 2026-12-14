@@ -327,6 +327,10 @@ cue beside the select, until the new answer arrives (`keepPreviousData`); each
 answer carries the dimension it was split by, so the stand-in keeps its own
 labels and caption rather than the new selection's.
 
+## Computadores dos bots
+
+Somente o proprietário acompanha o fluxo em `GET /api/bot-computer/live`, com validação de origem, e usa `POST /api/bot-computer` para iniciar ou parar o ambiente, acompanhar a tela e transferir o controle. A rota interna `POST /api/bot-computer/tool` identifica o bot pela sessão autenticada. Não aceita seleção do bot, do destino nem gerenciamento do ciclo de vida. Turnos compartilhados ficam bloqueados.
+
 ## Permissões de agendamento por bot
 
 O gateway verifica a política do bot antes de encaminhar as ferramentas de agendamento. Sem acesso, todas ficam bloqueadas. A leitura permite apenas `cron_list`. A gestão mantém as regras de propriedade e as demais restrições existentes.

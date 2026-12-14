@@ -92,6 +92,7 @@ which restates what a member's DM session carries in its context.
 | `src/kiro_crew/dashboard/handlers/members.py` and its `members_<role>.py` owners | `/api/members` roster, thread get-or-create, rules, activity |
 | `src/kiro_crew/crew_teams.py` + `src/kiro_crew/dashboard/handlers/teams.py` | Bot teams (`teams.json` in the masked gateway-only data-home directory `crew-teams`; `/api/teams`): the Bots page's roster grouping and team view — specified under [learn-cron-dashboard](learn-cron-dashboard.md) with the members handlers |
 | `website/src/pages/KiroCrewAgentsPage.tsx` | The Bot roster, mounted as the **Bots** tab of `CapabilitiesPage` (Customize), and a host of the one Bot editor. The page holds the roster query, the create door (`NewCrewmateDialog`), the deep links (`?crew=`, `&avatar=1`, `&pane=capabilities`, `?new=1`), the fresh-roster admission latch the editor opens behind, and the editor's guide facts, and composes the roster cards, rows, toolbar and list (`KiroCrewAgentsPageRoster.tsx`) and mounts the binding fields every crew form shares (`components/crew/crewFields.tsx`; each consumer imports them from there, and the page re-exports each for its existing importers). Editing a Bot opens `components/crew/CrewEditorModal.tsx` (`CrewEditorNextDialog` driven by `useCrewEditor`), the same editor the Bots page opens in place; that hook re-exports `INHERIT_MODEL` from `crewFields.tsx`. The editor's General section edits the Bot's `description` in a field labelled **About** (`DescriptionField`), the text the Profile card's About section shows and whose empty state points at the card's pencil: seeded from the record on open, sent as `description` with every Save like `triggers`, and an edit counts as unsaved (`dirtyPanes`), so Save enables and closing asks before discarding it. The General section also names what the Bot's Profile card holds instead (sessions, goals, permission) and opens that card on its Profile tab (`onOpenProfile`, through the editor's `leaveGate`): from here it navigates to `/members?member=<name>` with `OpenMateSessionsState`, and on the Bots page it closes the editor and opens the card in place |
+| `website/src/components/crew/BotComputer.tsx` | **Computador** inicia um desktop Linux por bot em um contexto Docker local ou remoto via SSH. A aba mostra capturas periódicas e permite assumir o controle, devolver ao bot ou parar o ambiente. [Funcionamento e limites](computer-use.md#desktop-isolado-do-bot). |
 | `website/src/components/crew/BotPermissions.tsx` | **Permissões** define histórico, sessões em andamento, outros bots, workspaces, criação e gestão de sessões, intervenção em conversas pessoais e agendamentos. Só o proprietário pode alterar essas regras em `/api/bot-permissions`. O servidor verifica a revisão e assina o arquivo na área protegida de registros dos membros. O modo de aprovação de comandos usa a configuração existente do bot e é salvo separadamente. |
 | `website/src/pages/connections/ComposioBotApps.tsx` | **Aplicativos** no editor mostra as contas ativas do Composio e o acesso do bot atual. O diálogo salva somente esse destino, independentemente do formulário do bot. A galeria de [Conexões](connections.md) usa as mesmas permissões. |
 | `website/src/components/crew/crewEditorSections.ts` | The `CrewPaneKey` names and section facts `useCrewEditor` keeps for its deep links and dirty tracking. No dashboard editor renders a Routing, template or Capabilities pane from it; `triggers` is edited on the editor's General section (`TriggersField`), and an edit there marks the `routing` key dirty |
@@ -4482,8 +4483,11 @@ it. Files is the standard SidePanel browser scoped
 to the workspace rule above, labelled **Workspace** on this page's strip (the
 Profile card's word for the same directory; `SidePanel.viewTitles` changes the
 title only, the tab id stays `files`). The browser's own header carries the same
-`viewTitles` word, so tab and header agree. Dashboard and Files are the only
-STANDING tabs. Side Chat remains available dynamically through selection Ask
+`viewTitles` word, so tab and header agree. As abas fixas são Dashboard, Sessões, Desktop e Workspace. Desktop usa o
+mesmo computador do editor, identificado pelo nome do bot ativo. Abrir a aba
+consulta o estado do ambiente. Só captura a tela enquanto o painel está aberto
+e a aba está selecionada. Mudar de aba ou fechar o painel mantém o desktop em
+execução e preserva o controle manual. Side Chat remains available dynamically through selection Ask
 and the plus menu; it is not a standing entry — and the plus menu offers
 Terminal, Browser and app-contributed tabs, bound to the member's slot
 once the thread is confirmed. Withheld outright are the
@@ -4491,7 +4495,7 @@ transcript-fed views (Changes / Issues / Links / Pins, plus the session
 Summary), Subagents, Workflows and Git (a Bot hands its work to workers), the
 diagnostics group (Logs / Context / Crew log), the chat page's Command Center,
 and Artifacts — a pinned standing
-tab on the chat page that has no place in this page's Dashboard, Sessions + Files set
+tab on the chat page that has no place in this page's Dashboard, Sessions, Desktop + Files set
 (`MEMBERS_WITHHELD_VIEWS`). Withholding that LIST does not withhold an
 artifact DOCUMENT: `SidePanel.isWithheld` ties every document tab (file, diff,
 folder, artifact) to `'files'`, which this page withholds only while the
