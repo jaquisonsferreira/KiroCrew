@@ -1,0 +1,757 @@
+import { newSketch, implement } from './sketch'
+import EventBoard from './EventCanvas'
+import { appendBot, connect, layout, removeBot } from './eventGraph'
+import SimpleSelect from '../components/SimpleSelect'
+import { useConfirm } from '../components/ConfirmDialog'
+import { useState, useEffect, useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
+import {
+  ArrowLeft,
+  PencilRuler,
+  Bot,
+  Check,
+  X,
+  Copy,
+  Filter,
+  GitPullRequest,
+  Play,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Webhook,
+  Workflow,
+  Zap,
+} from 'lucide-react'
+import { api } from '../api/client'
+import type { EventFlow as Flow, EventFlowResponse } from '../api/client/config'
+
+const events = [
+  'pr.opened',
+  'pr.merged',
+  'pr.updated',
+  'pr.reviewRequested',
+  'pr.ready',
+  'pr.closed',
+  'issue.opened',
+  'issue.closed',
+  'issue.labeled',
+  'comment',
+  'ci.failed',
+]
+const field = 'rounded-lg bg-bg border border-border px-3 py-2 w-full text-sm focus:border-accent'
+const button =
+  'inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 font-medium hover:bg-accent-subtle disabled:opacity-40 cursor-pointer disabled:cursor-default'
+const primary = button + ' bg-accent text-accent-fg hover:bg-accent-hover'
+const eventKey = (key: string) => 'flows.' + key.replace('.', '_')
+const parseList = (s: string) =>
+  s
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean)
+
+export function newFlow(bot: string): Flow {
+  return {
+    name: '',
+    source: 'github',
+    event: 'pr.opened',
+    repos: [],
+    branch: '',
+    labels: [],
+    humans: true,
+    ready: true,
+    active: false,
+    path: '',
+    equals: '',
+    steps: [{ bot, prompt: '' }],
+  }
+}
+
+function Source({ source }: { source: Flow['source'] }) {
+  const Icon =
+    source === 'sketch' ? PencilRuler : source === 'manual' ? Play : source === 'webhook' ? Webhook : GitPullRequest
+  return <Icon size={18} />
+}
+
+function example(flow: Flow) {
+  const repo = { full_name: flow.repos[0] || 'org/repo' }
+  const user = { type: 'User' }
+  const labels = flow.labels.map((name) => ({ name }))
+  const action =
+    (
+      {
+        'pr.merged': 'closed',
+        'pr.updated': 'synchronize',
+        'pr.reviewRequested': 'review_requested',
+        'pr.ready': 'ready_for_review',
+        'pr.closed': 'closed',
+        'issue.closed': 'closed',
+        'issue.labeled': 'labeled',
+      } as Record<string, string>
+    )[flow.event] || 'opened'
+  const item = { number: 42, user, labels }
+  const base = { repository: repo, sender: user, action }
+  if (flow.source === 'webhook' || flow.source === 'manual') return { type: flow.event, id: 'sample-1', data: {} }
+  if (flow.event === 'ci.failed')
+    return {
+      ...base,
+      action: 'completed',
+      workflow_run: { id: 42, head_branch: flow.branch || 'main', conclusion: 'failure' },
+    }
+  if (flow.event === 'comment') return { ...base, action: 'created', issue: item, comment: { body: 'Review' } }
+  if (flow.event.startsWith('issue.')) return { ...base, issue: item }
+  return {
+    ...base,
+    pull_request: { ...item, base: { ref: flow.branch || 'main' }, draft: false, merged: flow.event === 'pr.merged' },
+  }
+}
+
+function kindFor(flow: Flow) {
+  if (flow.event === 'comment') return 'issue_comment'
+  if (flow.event === 'ci.failed') return 'workflow_run'
+  return flow.event.startsWith('issue.') ? 'issues' : 'pull_request'
+}
+
+function Clipboard({ value }: { value: string }) {
+  const { t } = useTranslation()
+  const [status, set] = useState('')
+  return (
+    <div className="flex items-center gap-1">
+      <input
+        aria-label={t('flows.copy')}
+        readOnly
+        className={field + ' font-mono'}
+        value={value}
+        onFocus={(e) => e.target.select()}
+      />
+      <button
+        className={button}
+        aria-label={t('flows.copy')}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(value)
+            set('ok')
+          } catch {
+            set('error')
+          }
+        }}
+      >
+        {status === 'ok' ? <Check size={16} /> : status === 'error' ? t('flows.error') : <Copy size={16} />}
+      </button>
+    </div>
+  )
+}
+
+export function Editor({
+  initial,
+  bots,
+  onBack,
+  onSave,
+}: {
+  initial: Flow
+  bots: Record<string, string>
+  onBack: () => void
+  onSave: (flow: Flow, rotate: boolean) => Promise<EventFlowResponse | undefined>
+}) {
+  const { t } = useTranslation()
+  const { confirm, confirmDialog } = useConfirm()
+  const sources = ['github', 'poll', 'webhook', 'manual']
+  const [flow, set] = useState(initial)
+  const choices = events.slice(0, flow.source === 'poll' ? 2 : undefined)
+  const sketch = flow.source === 'sketch'
+  const [node, select] = useState(initial.id || initial.source === 'sketch' ? -2 : 0)
+  const [sample, input] = useState('')
+  const [feedback, notify] = useState('')
+  const [busy, lock] = useState(false)
+  const [secret, reveal] = useState('')
+  const [dirty, mark] = useState(!initial.id)
+  const github = flow.source === 'github' || flow.source === 'poll'
+  const external = flow.source === 'github' || flow.source === 'webhook'
+  const update = (patch: Partial<Flow>) => {
+    set({ ...flow, ...patch })
+    mark(true)
+    notify('')
+    reveal('')
+  }
+  const step = flow.steps[node - 2]
+  const botNames = Object.keys(bots)
+  const canSave =
+    flow.name.trim() && (!github || flow.repos.length) && flow.steps.every((s) => bots[s.bot] && s.prompt.trim())
+  const stepChange = (patch: Partial<Flow['steps'][number]>) =>
+    update({ steps: flow.steps.map((s, i) => (i === node - 2 ? { ...s, ...patch } : s)) })
+  const graph = flow.canvas ?? layout(flow.steps.map((_, i) => i + 1))
+  const blocks = [
+    {
+      kind: t('flows.trigger'),
+      title: t(eventKey(flow.source)),
+      icon: <Source source={flow.source} />,
+      detail: github ? t(eventKey(flow.event)) : flow.event || t('flows.trigger'),
+    },
+    {
+      kind: t('flows.filters'),
+      title: t('flows.filters'),
+      icon: <Filter size={18} />,
+      detail:
+        [flow.branch, ...flow.labels, flow.path, github && flow.humans && t('flows.humans')]
+          .filter(Boolean)
+          .join(' · ') || t('flows.all'),
+    },
+    ...flow.steps.map((s, i) => ({
+      kind: t('flows.step') + ' ' + (i + 1),
+      title: bots[s.bot] || t('flows.botName'),
+      icon: <Bot size={18} />,
+      detail: s.prompt || t('flows.instructions'),
+    })),
+  ]
+  const inputs = blocks.flatMap((_, i) =>
+    i > 0 && (graph.parents[node - 2] === i || connect(graph, i, node) !== graph) ? [String(i)] : [],
+  )
+  const activate = async (op: 'save' | 'rotate' | 'preview' | 'run') => {
+    lock(true)
+    notify('')
+    try {
+      if (op === 'save' || op === 'rotate') {
+        const result = await onSave(flow, op === 'rotate')
+        if (result?.flow) {
+          set(result.flow)
+          reveal(result.secret || '')
+          mark(false)
+          notify('saved')
+          if (result.secret) select(0)
+        }
+      } else {
+        const payload: unknown = JSON.parse(sample || JSON.stringify(example(flow)))
+        const result = await api.eventFlows({
+          op,
+          flow,
+          id: flow.id,
+          revision: flow.revision,
+          kind: kindFor(flow),
+          sample: payload,
+        })
+        notify(op === 'preview' && result.status === 'queued' ? 'matched' : result.status || 'error')
+      }
+    } catch (e) {
+      notify(e instanceof SyntaxError ? 'invalidJson' : 'error')
+    } finally {
+      lock(false)
+    }
+  }
+  const sampleValue = sample || JSON.stringify(example(flow), null, 2)
+  return (
+    <div className="flex flex-col h-full min-h-0 text-sm">
+      {confirmDialog}
+      <header className="flex items-center gap-2 flex-wrap p-3 border-b border-border">
+        <button
+          aria-label={t('flows.back')}
+          className={button}
+          onClick={async () => {
+            if (!dirty || (await confirm({ title: t('flows.discard'), confirmLabel: t('flows.back') }))) onBack()
+          }}
+        >
+          <ArrowLeft size={18} />
+        </button>
+        <input
+          aria-label={t('flows.name')}
+          className="font-semibold text-base px-2 flex-1 min-w-32"
+          placeholder={t('flows.name')}
+          value={flow.name}
+          maxLength={180}
+          onChange={(e) => update({ name: e.target.value })}
+        />
+        {!sketch && flow.source !== 'manual' && (
+          <label className="flex items-center gap-2">
+            <input
+              aria-label={t('flows.active')}
+              type="checkbox"
+              checked={flow.active}
+              onChange={(e) => update({ active: e.target.checked })}
+            />
+            {t('flows.active')}
+          </label>
+        )}
+        {!sketch && (
+          <button className={button} onClick={() => select(-1)}>
+            <Play size={15} />
+            {t('flows.test')}
+          </button>
+        )}
+        <button disabled={!canSave || busy} className={primary} onClick={() => void activate('save')}>
+          {t('flows.save')}
+        </button>
+      </header>
+      {feedback && (
+        <div className="px-5 py-2 bg-accent-subtle" role="status">
+          {t(eventKey(feedback))}
+        </div>
+      )}
+      <div className="flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden">
+        <div className="min-w-0 flex-1 min-h-0 relative">
+          <EventBoard
+            blocks={sketch ? [] : blocks}
+            canAdd={!!botNames.length && flow.steps.length < 8}
+            promote={(item) => {
+              update(implement(flow, botNames[0], item))
+              select(flow.steps.length + 2)
+            }}
+            graph={graph}
+            selected={node}
+            open={select}
+            change={(canvas) => update({ canvas })}
+            add={(from) => {
+              update({ steps: [...flow.steps, { bot: botNames[0] || '', prompt: '' }], canvas: appendBot(graph, from) })
+              select(flow.steps.length + 2)
+            }}
+          />
+        </div>
+        {node !== -2 && (
+          <aside
+            key={node}
+            className="relative border-t md:border-t-0 md:border-l border-border p-5 overflow-auto bg-card md:w-[340px] max-h-[44%] md:max-h-none shrink-0"
+          >
+            <button
+              className="absolute top-3 right-3 p-2 rounded-lg hover:bg-bg-hover"
+              aria-label={t('flows.closePanel')}
+              onClick={() => select(-2)}
+            >
+              <X size={16} />
+            </button>
+            <div className="grid gap-4 [&_label]:grid [&_label]:gap-2">
+              {node === 0 && (
+                <>
+                  <h2 className="font-semibold text-base">{t('flows.trigger')}</h2>
+                  <label>
+                    {t('flows.source')}
+                    <SimpleSelect
+                      aria-label={t('flows.source')}
+                      options={sources}
+                      optionLabels={sources.map((x) => t(eventKey(x)))}
+                      value={flow.source}
+                      onChange={(value) => {
+                        const source = value as Flow['source']
+                        update({
+                          source,
+                          event: source === 'github' || source === 'poll' ? 'pr.opened' : '',
+                          active: false,
+                          branch: '',
+                          labels: [],
+                        })
+                        input('')
+                      }}
+                    />
+                  </label>
+                  {github && (
+                    <>
+                      <label>
+                        {t('flows.repos')}
+                        <input
+                          aria-label={t('flows.repos')}
+                          className={field}
+                          placeholder="org/repo, org/web"
+                          defaultValue={flow.repos.join(', ')}
+                          onChange={(e) => update({ repos: parseList(e.target.value) })}
+                        />
+                      </label>
+                      <label>
+                        {t('flows.eventName')}
+                        <SimpleSelect
+                          aria-label={t('flows.eventName')}
+                          options={choices}
+                          optionLabels={choices.map((x) => t(eventKey(x)))}
+                          value={flow.event}
+                          onChange={(value) => {
+                            update({ event: value, branch: '', labels: [] })
+                            input('')
+                          }}
+                        />
+                      </label>
+                      {flow.source === 'poll' && <p className="text-muted text-xs">{t('flows.pollHelp')}</p>}
+                    </>
+                  )}
+                  {flow.source === 'webhook' && (
+                    <label>
+                      {t('flows.type')}
+                      <input
+                        aria-label={t('flows.type')}
+                        className={field}
+                        value={flow.event}
+                        onChange={(e) => update({ event: e.target.value })}
+                      />
+                    </label>
+                  )}
+                  {external && (
+                    <div className="border-t border-border pt-4 grid gap-3">
+                      <p className="text-muted text-xs leading-relaxed">
+                        {t(github ? 'flows.ghHelp' : 'flows.hookHelp')} {github && <code>{kindFor(flow)}</code>}
+                      </p>
+                      {flow.id && !dirty ? (
+                        <>
+                          <Clipboard value={window.location.origin + '/api/flow-events?id=' + flow.id} />
+                          {secret && (
+                            <>
+                              <strong>{t('flows.secret')}</strong>
+                              <Clipboard value={secret} />
+                              <button className={button} onClick={() => reveal('')}>
+                                {t('flows.hide')}
+                              </button>
+                            </>
+                          )}
+                          <button
+                            className={button}
+                            disabled={busy}
+                            onClick={async () => {
+                              if (await confirm({ title: t('flows.rotateConfirm'), confirmLabel: t('flows.rotate') }))
+                                void activate('rotate')
+                            }}
+                          >
+                            {t('flows.rotate')}
+                          </button>
+                        </>
+                      ) : (
+                        <span>{t('flows.saveFirst')}</span>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+              {node === 1 && (
+                <>
+                  <h2 className="font-semibold text-base">{t('flows.filters')}</h2>
+                  {github && (
+                    <>
+                      {(flow.event.startsWith('pr.') || flow.event === 'ci.failed') && (
+                        <label>
+                          {t('flows.branch')}
+                          <input
+                            aria-label={t('flows.branch')}
+                            className={field}
+                            value={flow.branch}
+                            onChange={(e) => update({ branch: e.target.value })}
+                          />
+                        </label>
+                      )}
+                      {flow.event !== 'ci.failed' && (
+                        <label>
+                          {t('flows.labels')}
+                          <input
+                            aria-label={t('flows.labels')}
+                            className={field}
+                            defaultValue={flow.labels.join(', ')}
+                            onChange={(e) => update({ labels: parseList(e.target.value) })}
+                          />
+                        </label>
+                      )}
+                      <label className="grid-cols-[auto_1fr]">
+                        <input
+                          aria-label={t('flows.humans')}
+                          type="checkbox"
+                          checked={flow.humans}
+                          onChange={(e) => update({ humans: e.target.checked })}
+                        />
+                        {t('flows.humans')}
+                      </label>
+                      {flow.event.startsWith('pr.') && (
+                        <label className="grid-cols-[auto_1fr]">
+                          <input
+                            aria-label={t('flows.ready')}
+                            type="checkbox"
+                            checked={flow.ready}
+                            onChange={(e) => update({ ready: e.target.checked })}
+                          />
+                          {t('flows.ready')}
+                        </label>
+                      )}
+                    </>
+                  )}
+                  <label>
+                    {t('flows.path')}
+                    <input
+                      aria-label={t('flows.path')}
+                      placeholder="data.plan"
+                      className={field}
+                      value={flow.path}
+                      onChange={(e) => update({ path: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    {t('flows.equals')}
+                    <input
+                      aria-label={t('flows.equals')}
+                      className={field}
+                      value={flow.equals}
+                      onChange={(e) => update({ equals: e.target.value })}
+                    />
+                  </label>
+                </>
+              )}
+              {step && (
+                <>
+                  <h2 className="font-semibold text-base">
+                    {t('flows.step')} {node - 1}
+                  </h2>
+                  <label>
+                    {t('flows.inputFrom')}
+                    <SimpleSelect
+                      aria-label={t('flows.inputFrom')}
+                      value={String(graph.parents[node - 2])}
+                      options={inputs}
+                      optionLabels={inputs.map((id) =>
+                        Number(id) === 1
+                          ? t('flows.filters')
+                          : blocks[Number(id)].kind + ' · ' + blocks[Number(id)].title,
+                      )}
+                      onChange={(value) => update({ canvas: connect(graph, Number(value), node) })}
+                    />
+                  </label>
+                  <label>
+                    {t('flows.botName')}
+                    <SimpleSelect
+                      aria-label={t('flows.botName')}
+                      options={botNames}
+                      optionLabels={botNames.map((x) => bots[x])}
+                      value={step.bot}
+                      onChange={(value) => {
+                        stepChange({ bot: value })
+                      }}
+                    />
+                  </label>
+                  <label>
+                    {t('flows.instructions')}
+                    <textarea
+                      aria-label={t('flows.instructions')}
+                      className={field}
+                      rows={9}
+                      maxLength={4000}
+                      value={step.prompt}
+                      onChange={(e) => stepChange({ prompt: e.target.value })}
+                    />
+                  </label>
+                  <p className="text-xs text-muted">{t('flows.inputs')}</p>
+                  <div className="flex gap-2">
+                    <button
+                      disabled={flow.steps.length === 1}
+                      className={button}
+                      onClick={() => {
+                        update({ canvas: removeBot(graph, node), steps: flow.steps.filter((_, i) => i !== node - 2) })
+                        select(2)
+                      }}
+                    >
+                      <Trash2 size={15} />
+                      {t('flows.remove')}
+                    </button>
+                  </div>
+                </>
+              )}
+              {node === -1 && (
+                <>
+                  <label>
+                    {t('flows.sample')}
+                    <textarea
+                      aria-label={t('flows.sample')}
+                      rows={13}
+                      className={field + ' font-mono text-xs'}
+                      value={sampleValue}
+                      onChange={(e) => input(e.target.value)}
+                    />
+                  </label>
+                  <button className={button} onClick={() => input('')}>
+                    {t('flows.reset')}
+                  </button>
+                  <button className={primary} disabled={busy || !canSave} onClick={() => void activate('preview')}>
+                    {t('flows.preview')}
+                  </button>
+                  <p className="text-xs text-muted">{t('flows.runHelp')}</p>
+                  <button
+                    className={button + ' border border-border'}
+                    disabled={busy || dirty}
+                    onClick={async () => {
+                      if (await confirm({ title: t('flows.runHelp'), confirmLabel: t('flows.run') }))
+                        void activate('run')
+                    }}
+                  >
+                    <Play size={15} />
+                    {t('flows.run')}
+                  </button>
+                </>
+              )}
+              {!botNames.length && <p>{t('flows.noBot')}</p>}
+            </div>
+          </aside>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export default function EventFlows() {
+  const { t, i18n } = useTranslation()
+  const { confirm, confirmDialog } = useConfirm()
+  const [data, show] = useState<EventFlowResponse>()
+  const [draft, edit] = useState<Flow>()
+  const [history, view] = useState(false)
+  const [error, fail] = useState(false)
+  const refresh = useCallback(async () => {
+    try {
+      show(await api.eventFlows({ op: 'list' }))
+      fail(false)
+    } catch {
+      fail(true)
+    }
+  }, [])
+  useEffect(() => {
+    void refresh()
+    if (draft) return
+    const timer = setInterval(() => void refresh(), 5000)
+    return () => clearInterval(timer)
+  }, [refresh, draft])
+  const flows = data?.flows || []
+  if (draft && data)
+    return (
+      <Editor
+        initial={draft}
+        bots={data.bots}
+        onBack={() => edit(undefined)}
+        onSave={async (flow, rotate) => api.eventFlows({ op: rotate ? 'rotate' : 'save', flow })}
+      />
+    )
+  return (
+    <div className="h-full overflow-auto text-sm">
+      <div className="max-w-5xl mx-auto p-5 md:p-8 grid gap-5">
+        {confirmDialog}
+        <header className="flex items-center justify-between gap-3 flex-wrap">
+          <h1 className="flex gap-3 items-center text-xl font-semibold">
+            <Workflow className="text-accent" />
+            {t('pages.capabilitiesPage.workflows_label')}
+          </h1>
+          <button
+            className={button + ' ml-auto border border-border'}
+            disabled={!data}
+            onClick={() => edit(newSketch(t('flows.untitled')))}
+          >
+            <PencilRuler size={16} />
+            {t('flows.blank')}
+          </button>
+          <button
+            className={primary}
+            disabled={!data}
+            onClick={() => edit(newFlow(Object.keys(data?.bots || {})[0] || ''))}
+          >
+            <Plus size={16} />
+            {t('flows.new')}
+          </button>
+        </header>
+        <nav className="flex gap-1 border-b border-border pb-2">
+          {[false, true].map((v) => (
+            <button
+              key={String(v)}
+              className={button + (history === v ? ' bg-accent-subtle text-accent' : ' text-muted')}
+              onClick={() => view(v)}
+            >
+              {t(v ? 'flows.history' : 'flows.library')}
+            </button>
+          ))}
+          <button className={button + ' ml-auto'} aria-label={t('flows.refresh')} onClick={() => void refresh()}>
+            <RefreshCw size={15} />
+          </button>
+        </nav>
+        {error && <p role="alert">{t('flows.error')}</p>}
+        {data && !data.enabled && <p>{t('flows.off')}</p>}
+        {data && !history && !flows.length && (
+          <div className="grid sm:grid-cols-3 gap-3">
+            {['pr.opened', 'pr.merged', 'webhook'].map((e) => (
+              <button
+                key={e}
+                className="grid gap-3 rounded-xl border border-border bg-card p-5 hover:border-accent text-left"
+                onClick={() =>
+                  edit({
+                    ...newFlow(Object.keys(data.bots)[0] || ''),
+                    source: e === 'webhook' ? 'webhook' : 'github',
+                    event: e === 'webhook' ? '' : e,
+                    name: t(eventKey(e)),
+                  })
+                }
+              >
+                <span className="text-accent">{e === 'webhook' ? <Webhook /> : <GitPullRequest />}</span>
+                <strong>{t(eventKey(e))}</strong>
+                <span className="text-xs text-muted">{t('flows.template')}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {data &&
+          !history &&
+          flows.map((f) => (
+            <div key={f.id} className="flex items-center gap-3 border-b border-border pb-4">
+              <Source source={f.source} />
+              <button className="text-left flex-1 min-w-0" onClick={() => edit(f)}>
+                <strong className="block truncate">{f.name}</strong>
+                <span className="text-muted block truncate mt-1">
+                  {f.source === 'sketch' ? (
+                    t('flows.sketch')
+                  ) : (
+                    <>
+                      {f.source === 'github' || f.source === 'poll' ? t(eventKey(f.event)) : t(eventKey(f.source))} →{' '}
+                      {f.steps.map((s) => data.bots[s.bot] || s.bot).join(' → ')}
+                    </>
+                  )}
+                </span>
+                {f.id && data.errors[f.id] && <span className="text-warn">{t('flows.pollError')}</span>}
+              </button>
+              <span className={f.active ? 'text-ok-text' : 'text-muted'}>
+                {t(
+                  f.source === 'sketch'
+                    ? 'flows.draftBoard'
+                    : f.source === 'manual'
+                      ? 'flows.manual'
+                      : f.active
+                        ? 'flows.active'
+                        : 'flows.paused',
+                )}
+              </span>
+              <button
+                className={button}
+                aria-label={t('flows.remove')}
+                onClick={async () => {
+                  if (await confirm({ title: t('flows.deleteConfirm'), confirmLabel: t('flows.remove') })) {
+                    try {
+                      await api.eventFlows({ op: 'remove', id: f.id, revision: f.revision })
+                      await refresh()
+                    } catch {
+                      fail(true)
+                    }
+                  }
+                }}
+              >
+                <Trash2 size={16} />
+              </button>
+            </div>
+          ))}
+        {data && history && !data.runs.length && <p className="text-muted">{t('flows.empty')}</p>}
+        {data &&
+          history &&
+          data.runs.map((r) => (
+            <details key={r.id} className="pb-3 border-b border-border">
+              <summary className="cursor-pointer">
+                <span className="inline-flex gap-2 flex-wrap items-center">
+                  <Zap size={14} className="text-accent" />
+                  <strong>{flows.find((f) => f.id === r.flow)?.name}</strong>
+                  {r.ref === 'manual' ? t('flows.manual') : r.ref}
+                  <span className="text-muted">{new Date(r.created * 1000).toLocaleString(i18n.language)}</span>
+                  <span className={r.status === 'completed' ? 'text-ok-text' : 'text-accent'}>
+                    {t(eventKey(r.status))}
+                  </span>
+                </span>
+              </summary>
+              <p className="mt-3 whitespace-pre-wrap break-words">
+                {r.step > 0 && (
+                  <strong>
+                    {t('flows.step')} {r.step} ·{' '}
+                  </strong>
+                )}
+                {r.result || t(eventKey(r.status))}
+              </p>
+            </details>
+          ))}
+      </div>
+    </div>
+  )
+}

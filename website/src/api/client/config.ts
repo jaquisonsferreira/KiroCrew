@@ -6,6 +6,48 @@
 
 import type { ClientTransport } from './transport'
 
+export type SketchKind = 'note' | 'text' | 'sticker' | 'rectangle' | 'circle' | 'ellipse' | 'diamond' | 'triangle' | 'inverted' | 'star' | 'pen' | 'marker' | 'arrow' | 'line'
+export type SketchColor = 'lemon' | 'peach' | 'rose' | 'violet' | 'sky' | 'mint' | 'ink'
+export type SketchItem = {
+  id: string
+  kind: SketchKind
+  color: SketchColor
+  x: number
+  y: number
+  width: number
+  height: number
+  text: string
+  points: [number,number][]
+  comments: string[]
+}
+export type EventCanvas = { items?: SketchItem[]; positions: { x: number; y: number }[]; parents: number[] }
+export type EventFlow = {
+  canvas?: EventCanvas
+  id?: string
+  revision?: string
+  name: string
+  source: 'github' | 'webhook' | 'manual' | 'poll' | 'sketch'
+  event: string
+  repos: string[]
+  labels: string[]
+  branch: string
+  humans: boolean
+  ready: boolean
+  active: boolean
+  path: string
+  equals: string
+  steps: { bot: string; prompt: string }[]
+}
+export type EventFlowResponse = {
+  bots: Record<string, string>
+  flows: EventFlow[]
+  errors: Record<string, string>
+  runs: { id: number; flow: string; created: number; status: string; ref: string; result: string; step: number }[]
+  enabled: boolean
+  flow?: EventFlow
+  secret?: string
+  status?: string
+}
 export type DesktopSettings = { context: string; cpus: number; memory: number; idle: number; auto: boolean }
 export type DesktopStatus = {
   settings?: DesktopSettings | null
@@ -363,6 +405,8 @@ export function createConfigEndpoints({ post, put, j, jfetch: fetch }: ClientTra
       if (refresh) params.set('refresh', '1')
       return fetch(`/api/acp-backends/${backend}/accounts/limits?${params}`).then(j) as Promise<{ accounts: AccountReading[] }>
     },
+    eventFlows: (body: Record<string, unknown>) =>
+      post('/api/event-flows', body).then(j) as Promise<EventFlowResponse>,
     botComputer: (name: string, action: ({ op: 'configure' } & DesktopSettings) | { op: 'start'; context: string } | { op: 'status' | 'stop' | 'take' | 'release' | 'pause' | 'resume' }) =>
       post('/api/bot-computer', { name, ...action }).then(j) as Promise<DesktopStatus>,
     botScreen: (name: string) =>

@@ -73,6 +73,10 @@ export const BUILTIN_SURFACE_NAV = {
     navId: 'schedule', route: '/schedule', label: surfaceMachineValue('Schedule'), labelKey: 'nav.schedule',
     group: surfaceMachineValue('Main'),
   },
+  eventFlows: {
+    navId: 'eventFlows', route: '/event-flows', label: surfaceMachineValue('Workflows'), labelKey: 'pages.capabilitiesPage.workflows_label',
+    group: surfaceMachineValue('Main'),
+  },
   webhooks: {
     navId: 'webhooks', route: '/webhooks', label: surfaceMachineValue('Webhooks'), labelKey: 'nav.webhooks',
     group: surfaceMachineValue('Main'), previewFlag: PREVIEW_WEBHOOKS, hiddenFromNav: true,

@@ -147,6 +147,7 @@ const ArtifactDeployPage = lazyPage(() => import('./pages/ArtifactDeployPage'))
 const SettingsPage = lazyPage(() => import('./pages/SettingsPage'))
 const EmbedSettingsPage = lazyPage(() => import('./pages/EmbedSettingsPage'))
 const DeveloperPage = lazyPage(() => import('./pages/DeveloperPage'))
+const EventFlows = lazyPage(() => import('./pages/EventFlows'))
 const SchedulePage = lazyPage(() => import('./pages/SchedulePage'))
 const AppPage = lazyPage(() => import('./pages/AppPage'))
 const AppDetailPage = lazyPage(() => import('./pages/AppDetailRoute'))
@@ -205,6 +206,7 @@ const MainRoutes = memo(function MainRoutes() {
       <Route path="/members" element={<ErrorBoundary><Suspense fallback={null}><MembersPage /></Suspense></ErrorBoundary>} />
       <Route path="/overview" element={<Navigate to="/settings/about" replace />} />
       <Route path="/crew-board" element={<ErrorBoundary><Suspense fallback={null}><CrewBoardPage /></Suspense></ErrorBoundary>} />
+      <Route path="/event-flows" element={<EventFlows />} />
       <Route path="/schedule" element={<SchedulePage />} />
       {/* Task Runner: a core page, routed here rather than through the builtin app registry. */}
       <Route path="/projects/*" element={<ProjectsPage />} />

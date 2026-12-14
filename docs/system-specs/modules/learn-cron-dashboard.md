@@ -9241,3 +9241,27 @@ Only the non-interactive
 arrow and outline overlay a target. Missing controls stop the guide instead of
 falling back to another element. Existing form drafts and navigation guards remain
 in force.
+
+### Fluxos por evento
+
+A página `/event-flows` configura sequências de até oito bots com identidade persistente. O painel usa `POST /api/event-flows` com autenticação do proprietário. Apenas o proprietário define instruções, ordem dos bots e condições. A simulação testa os filtros, inclusive em rascunhos. A execução manual confirmada ignora os filtros e a pausa e usa as permissões reais dos bots.
+
+Cada etapa abre uma sessão efêmera com a identidade do bot e usa o executor de webhooks sem entrega automática a canais. O campo `event` contém os dados externos e `previous` contém a resposta da etapa anterior. Estes dados são entradas não confiáveis. O limite do contexto externo é de 32 mil caracteres. Conecte apenas fontes confiáveis e restrinja as ferramentas de cada bot antes de ativar. O histórico mostra as últimas 100 entregas e até 6 mil caracteres do resultado. O banco local limita o histórico concluído a mil entradas, que também compõem a janela de deduplicação.
+
+Em **GitHub · Consulta local**, a conta autenticada no GitHub CLI do gateway consulta PRs a cada minuto. A consulta cobre aberturas e merges posteriores à ativação, com até 20 páginas de 50 PRs por repositório e verificação do estado atual. Para observar eventos intermediários use o webhook do GitHub. Falhas de consulta mantêm o marcador anterior.
+
+Para receber eventos externos, publique somente `POST /api/flow-events?id=<id>` em HTTPS. Preserve os cabeçalhos e o corpo bruto. Cada fluxo tem seu próprio segredo. O interruptor global de webhooks bloqueia novas entregas. A origem GitHub exige JSON, `X-GitHub-Event`, `X-GitHub-Delivery` e `X-Hub-Signature-256`. O modo personalizado exige um objeto JSON com `id` textual único e `X-Kiro-Signature` igual a `sha256=` seguido do HMAC-SHA256 hexadecimal dos bytes originais com o segredo. Requisições acima de 256 KiB são recusadas. O recebimento retorna 202 com o estado da entrega após persistência ou deduplicação. Uma fila cheia retorna 429.
+
+A fila SQLite fica em `event-flows/flows.sqlite` no diretório do gateway. Há dois consumidores. Eventos do mesmo item no mesmo fluxo aguardam a execução anterior. Alterar o fluxo invalida entregas pendentes daquela revisão. Após reinício as execuções em curso são marcadas como interrompidas para evitar repetir efeitos externos. O gateway retoma as que ainda aguardavam na fila.
+
+O editor visual grava em `canvas.positions` as coordenadas do gatilho, das condições e dos bots. Cada entrada de `canvas.parents` informa de onde o bot recebe a resposta. O índice 1 identifica as condições e os índices a partir de 2 identificam bots. Sem canvas, vale a sequência original. Arraste uma saída até outra entrada para substituir a conexão ou escolha a origem pelo painel. O botão de adição de um bloco cria um novo ramo a partir dele. Ao excluir uma etapa, os filhos passam a receber a entrada da etapa excluída.
+
+A execução segue as dependências em ordem topológica, uma etapa por vez. Cada bot recebe somente o resultado do seu antecessor e o evento. A primeira falha encerra a execução. O histórico reúne as respostas dos ramos finais. Servidor e cliente rejeitam ciclos. Alterações exclusivas de posição preservam a revisão de execução, a fila e o marcador de consulta do GitHub.
+
+### Quadros de planejamento
+
+Em Workflows, **Quadro em branco** cria um rascunho de origem `sketch` sem gatilho, bot ou permissão de execução. A API recusa a ativação e o enfileiramento manual ou externo desses rascunhos. Notas, texto, stickers, formas, linhas, setas, traços e comentários são elementos visuais em `canvas.items`. O limite é de 300 elementos por quadro, sujeito ao limite de 256 KiB da requisição. Cada elemento aceita até 50 comentários. O botão de salvar persiste o quadro no gateway. A exportação PNG é local.
+
+Selecione uma ferramenta à esquerda e clique ou arraste no quadro. Para editar, selecione um item. O painel permite comentar, duplicar, excluir e trocar a cor. O controle no canto redimensiona os elementos de texto, stickers e formas. A borracha remove um elemento por clique. Os comentários ficam no quadro, sem envio de mensagens. As setas desenhadas são ilustrativas. As conexões entre portas dos bots definem a execução.
+
+**Criar fluxo** acrescenta os primeiros blocos abaixo do desenho. **Usar como instruções do bot** copia o texto do item selecionado para uma nova etapa. A conversão mantém o material de planejamento e deixa o fluxo desativado para revisão. O executor não inclui os itens do quadro ou seus comentários no contexto dos bots.
