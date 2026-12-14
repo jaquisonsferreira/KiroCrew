@@ -90,3 +90,11 @@ describe('in-app links in a message', () => {
     expect(navigate).not.toHaveBeenCalled()
   })
 })
+
+it('preserves the account reference when opening Composio access from a message', () => {
+  const navigate = install()
+  const href = '/settings/connections#composio-' + 'a'.repeat(24)
+  render(<MarkdownRenderer content={`[Configure access](${href})`} />)
+  expect(clickLink('Configure access')).toBe(true)
+  expect(navigate).toHaveBeenCalledWith(href)
+})

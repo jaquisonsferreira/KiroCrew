@@ -11,6 +11,7 @@ vi.mock('../api/client', () => ({
   api: {
     mcpServers: vi.fn(async () => []),
     mcpProbe: vi.fn(async () => []),
+    composioStatus: async () => ({ configured: false, targets: {}, apps: [] }),
     connectionsStatus: vi.fn(async () => ({ schema_version: 1, connections: [] })),
     connectionsPremint: vi.fn(async () => ({ ok: true, preminting: [] })),
     connectionsMintState: vi.fn(async () => ({ state: 'idle' })),
@@ -29,9 +30,9 @@ import ConnectionsPage from '../pages/connections/ConnectionsPage'
 import { ThemeProvider } from '../hooks/useTheme'
 import { createTestStore } from './helpers'
 
-function mount() {
+async function mount() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <Provider store={createTestStore()}>
         <ThemeProvider>
@@ -42,6 +43,8 @@ function mount() {
       </Provider>
     </QueryClientProvider>,
   )
+  await screen.findByRole('button', { name: 'Refresh Composio' })
+  return view
 }
 
 const searchBox = () => screen.getByRole('textbox', { name: 'Search services' })
@@ -51,17 +54,17 @@ beforeEach(() => {
 })
 
 describe('Connections — Services search survives leaving the page (#25962)', () => {
-  it('keeps the typed search across an unmount and remount', () => {
-    const first = mount()
+  it('keeps the typed search across an unmount and remount', async () => {
+    const first = await mount()
     fireEvent.change(searchBox(), { target: { value: 'slack' } })
     first.unmount()
 
-    mount()
+    await mount()
     expect(searchBox()).toHaveValue('slack')
   })
 
-  it('opens with an empty search in a fresh tab', () => {
-    mount()
+  it('opens with an empty search in a fresh tab', async () => {
+    await mount()
     expect(searchBox()).toHaveValue('')
   })
 })

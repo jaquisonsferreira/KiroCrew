@@ -1999,3 +1999,91 @@ subdirectory is this slice's to make. The name is `vendors`, not `providers`,
 deliberately: `src/kiro_crew/providers/` already exists and means LLM providers,
 so a `connections/providers/` here would be one word for two different things in
 one package tree.
+
+## Apps do Composio
+
+O proprietário salva a chave do projeto como `COMPOSIO_API_KEY` no cofre em
+Configurações → Segredos. A galeria em Conexões usa a mesma busca para serviços
+locais e apps da API do Composio. O selo Composio indica a origem do cartão.
+Quando o serviço existe nas duas origens, cada uma tem autorização independente.
+Os filtros permitem exibir só o catálogo do Composio ou as conexões ativas dele.
+
+O gateway lê as páginas de `/toolkits` via `/api/composio?view=catalog` e mantém
+os metadados em memória por dez minutos por chave. A busca por nome e identificador
+ocorre no navegador. A galeria carrega 24 cartões adicionais por vez. Apps que
+dispensam autenticação aparecem apenas para consulta. A disponibilidade do login
+depende da configuração de autenticação do projeto no Composio.
+
+Quando o único método é OAuth 2.0 e o Composio não gerencia o login, o cartão
+direciona o proprietário a [Auth Configs](https://dashboard.composio.dev/~/project/auth-configs).
+É o caso do TikTok. No projeto que corresponde à chave do cofre, crie uma configuração
+OAuth 2.0 com as credenciais do aplicativo cadastrado no provedor. Registre no
+provedor a URL de retorno exibida pelo Composio. Mantenha as credenciais do
+aplicativo no Composio. Ao conectar, o gateway consulta as configurações do
+projeto e usa a primeira ativa e compatível com o conector e o roteador de
+ferramentas. Se não encontrar nenhuma, devolve `composio_oauth_required`
+antes de criar uma sessão. O TikTok Ads tem configuração independente.
+
+Ao clicar em Conectar, o navegador reserva uma aba e a redireciona para o
+domínio de autorização do Composio quando o link chega. No aplicativo desktop,
+o link é entregue ao navegador padrão. A autorização continua dependendo do
+consentimento do proprietário. O cartão mantém o link manual enquanto aguarda
+a aprovação e o destaca se o navegador bloquear a abertura.
+
+Ao concluir a autorização com a galeria aberta, **Configurar acesso** sugere
+somente leitura para Meus chats quando há ações de leitura. Os bots começam
+sem acesso. **Depois** fecha sem gravar. **Salvar** grava o apelido e as mudanças
+dos destinos editados em uma única operação. O cartão fechado mostra os destinos
+com acesso por conta ou um aviso com o botão de configuração.
+
+A galeria e o editor do bot consultam as ações em `view=access`. O gateway
+percorre as páginas, valida a origem e grava a lista de ações no momento da
+concessão. Somente leitura inclui `readOnlyHint`. Leitura e escrita acrescenta
+`createHint` e `updateHint`. Acesso total acrescenta `destructiveHint`, que
+prevalece sobre os demais. Ações sem classificação ou com indicações conflitantes
+de leitura e escrita exigem seleção em **Personalizado**. O gateway revalida o
+perfil ao executar. Sem acesso remove a permissão e a escolha de conta padrão.
+
+Cada app aceita até dez contas. O botão Adicionar conta solicita um apelido
+único no app antes de abrir o consentimento. Renomear altera o apelido local
+sem alterar as permissões. Cada conta nova começa sem acesso para os bots e
+para Meus chats. A seleção de ferramentas, os perfis e a desconexão valem
+somente para a conta selecionada. A escolha
+do bot vale para a conversa dele e para os trabalhos identificados como dele.
+Trocar a conta do modelo mantém essa escolha.
+
+As permissões antigas dos cinco apps abaixo aparecem como personalizadas.
+A migração mantém as ações originais até que o proprietário escolha um perfil.
+
+| App | Somente leitura | Ação adicional em leitura e escrita |
+| --- | --- | --- |
+| Gmail | Consultar e-mails | Criar rascunho |
+| Google Calendar | Listar eventos | Criar evento |
+| Google Drive | Listar arquivos | Criar pasta |
+| GitHub | Listar issues de um repositório | Abrir issue |
+| Slack | Pesquisar mensagens | Enviar mensagem |
+
+O gateway administra as conexões em `/api/composio`. A ferramenta
+`kirocrew-core/composio_apps` usa a rota interna `/api/composio/tool`,
+que exige identidade de sessão verificada. Uma chamada vazia lista as ações.
+Uma consulta com apenas `app` verifica o serviço solicitado. Se a conta estiver
+ativa sem permissão, devolve `access_required` e um link para abrir o diálogo
+da conta em Conexões, sem divulgar apelidos nem conceder acesso.
+O campo `tool` solicita o esquema e a presença de `arguments` executa a ação.
+O campo `account` aceita o apelido exato. A listagem mostra ao chamador
+somente as contas e ações que ele pode usar. Cada destino pode marcar uma
+conta padrão por app. Se houver várias contas autorizadas e nenhuma padrão,
+a ferramenta devolve `account_required` e aguarda a escolha da pessoa.
+Uma conta sem permissão para a ação ou indisponível interrompe a chamada.
+A execução fixa o identificador da conexão selecionada. Remover a última
+permissão de um destino também remove o padrão dele nessa conta.
+A chave fica no gateway. O Composio recebe os argumentos e processa os dados
+da conta autorizada. As operações de escrita podem ter efeito externo.
+
+O arquivo local `composio-apps.json` guarda os identificadores e as permissões
+assinadas. Na leitura do formato antigo, o gateway verifica a assinatura e
+converte cada app em uma conta com o nome do serviço, mantendo a conexão e
+as concessões anteriores. O novo formato só é gravado na alteração seguinte.
+A remoção de acesso vale para novas chamadas. Desconectar remove
+a conta no Composio e as permissões locais. Se a página for fechada durante
+a autorização, atualize o estado ou desconecte a conta pendente para recomeçar.

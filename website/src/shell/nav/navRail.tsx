@@ -1,3 +1,4 @@
+import { ProviderLimits } from './ProviderLimits'
 import { surfaceLabel } from '../../surfaces/registry'
 import { SortableAppNavRow, NavToggle } from './appRail'
 import { AppRailMenu } from './appRailMenu'
@@ -425,6 +426,7 @@ export function ShellNavRail({ shell }: { shell: AppShell }) {
                   {...uiLocation('shell.menu-search')}
                 />
               )}
+              <ProviderLimits collapsed={effectiveCollapsed} kiro={kiroUsageState} onKiro={() => shell.setKiroUsageOpen(true)} />
               <div>{renderNavRow(cap)}</div>
               {/* Phone only: the capsule's quiet "Sign in to Kiro" segment. */}
               {isMobile && kiroSignInPrompt && (

@@ -12,6 +12,7 @@ vi.mock('../api/client', () => ({
   api: {
     mcpServers: vi.fn(async () => []),
     mcpProbe: vi.fn(async () => []),
+    composioStatus: async () => ({ configured: false, targets: {}, apps: [] }),
     connectionsStatus: vi.fn(async () => ({ schema_version: 1, connections: [] })),
     connectionsPremint: vi.fn(async () => ({ ok: true, preminting: [] })),
     connectionsMintState: vi.fn(async () => ({ state: 'idle' })),

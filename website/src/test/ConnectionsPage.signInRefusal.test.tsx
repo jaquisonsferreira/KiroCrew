@@ -43,6 +43,7 @@ vi.mock('../api/client', () => ({
     connectionsMint: (...a: unknown[]) => connectionsMint(...a),
     connectionsMintState: (...a: unknown[]) => connectionsMintState(...a),
     connectionsPremint: (...a: unknown[]) => connectionsPremint(...a),
+    composioStatus: async () => ({ configured: false, targets: {}, apps: [] }),
     connectionsStatus: (...a: unknown[]) => connectionsStatus(...a),
     connectionsCancel: (...a: unknown[]) => connectionsCancel(...a),
     connectionsDisconnect: (...a: unknown[]) => connectionsDisconnect(...a),

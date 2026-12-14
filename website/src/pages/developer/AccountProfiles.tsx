@@ -29,6 +29,7 @@ export function AccountProfiles({ backend }: { backend: AccountBackend }) {
     onMutate: () => cache.cancelQueries({ queryKey }),
     onSuccess: (data, change) => {
       cache.setQueryData(queryKey, data)
+      void cache.invalidateQueries({ queryKey: ['accountLimits', backend] })
       if (change.action === 'add') setLabel('')
     },
   })

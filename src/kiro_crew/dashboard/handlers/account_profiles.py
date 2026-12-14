@@ -4,8 +4,10 @@ import asyncio
 
 from aiohttp import web
 
+from kiro_crew.dashboard.account_limits import ACCOUNT_LIMITS
 from kiro_crew.dashboard.account_login import LOGINS
-from kiro_crew.dashboard.account_profiles import profiles
+from kiro_crew.dashboard.account_profiles import PROFILES, profiles
+from kiro_crew.dashboard.chat_utils import effective_session_key
 from kiro_crew.dashboard.handlers.acp_backend_status import _deny_non_owner
 from kiro_crew.dashboard.handlers.source_providers import (
     is_host_owner_dashboard_request,
@@ -40,4 +42,35 @@ async def api_account_profiles(request: web.Request) -> web.Response:
         return web.json_response({"error": code, "code": code}, status=400)
     except OSError:
         return web.json_response({"error": "profile_unavailable"}, status=503)
+    if request.method == "POST" and update and ACCOUNT_LIMITS in request.app:
+        if (
+            update.get("action") not in ("start", "status", "submit", "cancel")
+            or data.get("state") == "connected"
+        ):
+            request.app[ACCOUNT_LIMITS].invalidate(backend)
     return web.json_response(data, headers={"Cache-Control": "no-store"})
+
+
+async def api_account_limits(request: web.Request) -> web.Response:
+    denial = await _deny_non_owner(request, operation="acp_account_limits")
+    if denial is not None:
+        return denial
+    if not is_host_owner_dashboard_request(request):
+        return web.json_response({"error": "owner_only"}, status=403)
+    backend = request.match_info["backend"]
+    key = request.query.get("slot", "")
+    if backend not in PROFILES or len(key) > 512 or (key and not key.isprintable()):
+        return web.json_response({"error": "invalid_profile"}, status=400)
+    slot = request.app["state"].get_slot(key) if key else None
+    selected = None
+    if slot is not None:
+        tried = slot._account_profiles.get((effective_session_key(slot), backend))
+        if tried:
+            selected = tried[-1]
+    try:
+        accounts = await request.app[ACCOUNT_LIMITS].read(
+            backend, selected, request.query.get("refresh") == "1"
+        )
+    except (ValueError, OSError, RuntimeError):
+        return web.json_response({"error": "profile_unavailable"}, status=503)
+    return web.json_response({"accounts": accounts}, headers={"Cache-Control": "no-store"})

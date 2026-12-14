@@ -64,6 +64,7 @@ export function ProviderLogin({ backend, id, disabled = false }: {
     current.current = ''
     if (state === 'connected') {
       void cache.invalidateQueries({ queryKey: ['accountProfiles', backend] })
+      void cache.invalidateQueries({ queryKey: ['accountLimits', backend] })
       void cache.invalidateQueries({ queryKey: ['acpBackends'] })
     }
   }, [state, backend, cache])
