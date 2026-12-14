@@ -537,3 +537,85 @@ async def invoke(who: str, body: dict, *, expected_account: str = "") -> dict:
     if result.get("successful") is not True:
         raise Unavailable
     return {"data": result.get("data")}
+
+
+async def flow_triggers(app: str) -> list[dict]:
+    from urllib.parse import urlencode
+
+    items = []
+    params = {"toolkit_slugs": app, "limit": 50}
+    for _ in range(10):
+        result = await remote("GET", "/triggers_types?" + urlencode(params))
+        for row in result.get("items", []):
+            if row.get("toolkit", {}).get("slug") != app or not re.fullmatch(
+                "[a-zA-Z0-9_-]{1,180}", row.get("slug", "")
+            ):
+                continue
+            schema = row.get("config") or {}
+            if not isinstance(schema, dict):
+                continue
+            if "properties" not in schema:
+                schema = {
+                    "properties": schema,
+                    "required": [
+                        key
+                        for key, value in schema.items()
+                        if isinstance(value, dict) and value.get("required") is True
+                    ],
+                }
+            items.append(
+                dict(
+                    slug=row["slug"], name=row.get("name") or row["slug"], schema=schema
+                )
+            )
+        if not result.get("next_cursor"):
+            break
+        params["cursor"] = result["next_cursor"]
+    return items
+
+
+async def configure_trigger(
+    app: str, account: str, bot: str, event: str, config: dict, url: str
+) -> dict:
+    state = await asyncio.to_thread(_load)
+    entry = next(
+        (
+            item
+            for item in state["apps"].get(app, {}).get("accounts", [])
+            if _key(item) == account and _actions(app, item, "bot:" + bot)
+        ),
+        None,
+    )
+    if not entry or await _account(state, app, entry) != "active":
+        raise Refused
+    trigger = next(
+        (row for row in await flow_triggers(app) if row["slug"] == event), None
+    )
+    if not trigger:
+        raise Refused
+    schema = trigger["schema"]
+    if (
+        not isinstance(config, dict)
+        or len(json.dumps(config)) > 16000
+        or config.keys() - schema["properties"].keys()
+        or any(
+            key not in config or config[key] in ("", None)
+            for key in schema.get("required", [])
+        )
+    ):
+        raise Refused
+    if state != await asyncio.to_thread(_load):
+        raise Refused
+    result = await remote(
+        "POST",
+        "/trigger_instances/" + event + "/upsert",
+        dict(
+            connected_account_id=entry["account"],
+            user_id=state["user"],
+            trigger_config=config,
+            egress_url=url,
+        ),
+    )
+    if not result.get("trigger_id"):
+        raise Unavailable
+    return {"status": "configured"}

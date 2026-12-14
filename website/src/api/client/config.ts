@@ -22,7 +22,11 @@ export type SketchItem = {
 }
 export type EventCanvas = { locked?: string[]; layers?: string[]; items?: SketchItem[]; positions: { x: number; y: number }[]; parents: number[] }
 export type FlowStep = {
-  kind?: 'bot' | 'wait' | 'approval' | 'condition' | 'composio'
+  inputs?: number[]
+  retries?: number
+  flow?: string
+  revision?: string
+  kind?: 'each' | 'join' | 'subflow' | 'bot' | 'wait' | 'approval' | 'condition' | 'composio'
   bot?: string
   prompt?: string
   branch?: 'yes' | 'no'
@@ -51,7 +55,9 @@ export type EventFlow = {
   id?: string
   revision?: string
   name: string
-  source: 'github' | 'webhook' | 'manual' | 'poll' | 'sketch' | 'composio'
+  installation?: string
+  minutes?: number
+  source: 'schedule' | 'githubApp' | 'github' | 'webhook' | 'manual' | 'poll' | 'sketch' | 'composio'
   triggerAccount?: string
   event: string
   repos: string[]
@@ -64,7 +70,28 @@ export type EventFlow = {
   equals: string
   steps: FlowStep[]
 }
+export type FlowSchema = {
+  type?: string
+  title?: string
+  description?: string
+  default?: unknown
+  enum?: (string | number | boolean)[]
+  required?: string[]
+  properties?: Record<string, FlowSchema>
+  items?: FlowSchema
+  anyOf?: FlowSchema[]
+}
 export type EventFlowResponse = {
+  schema?: FlowSchema
+  triggers?: {slug: string; name: string; schema: FlowSchema}[]
+  subscribed?: boolean
+  versions?: {flow: EventFlow; created: number}[]
+  inspection?: Record<string,{input?: string;output?:string}>
+  install?: string
+  url?: string
+  repositories?: string[]
+  more?: boolean
+  answer?: string
   bots: Record<string, string>
   flows: EventFlow[]
   errors: Record<string, string>

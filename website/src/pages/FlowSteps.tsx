@@ -1,14 +1,18 @@
+import { ActionFields } from './FlowForm'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
-import type { FlowStep, FlowAccount, FlowRun } from '../api/client/config'
-import SimpleSelect from '../components/SimpleSelect'
+import type { EventFlow, EventFlowResponse, FlowStep, FlowAccount, FlowRun } from '../api/client/config'
+import SimpleSelect, { type SimpleSelectProps } from '../components/SimpleSelect'
 import { useConfirm } from '../components/ConfirmDialog'
 
 const field = 'rounded-lg bg-bg border border-border px-3 py-2 w-full text-sm focus:border-accent'
 const button = 'px-3 py-2 rounded-lg border border-border hover:bg-accent-subtle disabled:opacity-50'
-const kinds = ['bot', 'condition', 'wait', 'approval', 'composio'] as const
+const kinds = ['bot', 'condition', 'wait', 'approval', 'composio', 'each', 'join', 'subflow'] as const
 export function validStep(s: FlowStep, bots: Record<string, string>, accounts: FlowAccount[]) {
+  if (s.kind === 'join') return !!s.inputs?.length
+  if (s.kind === 'subflow') return !!s.flow && !!s.revision
+  if (s.kind === 'each' && !s.path?.trim()) return false
   if (s.kind === 'wait') return Number.isInteger(s.seconds) && !!s.seconds && s.seconds >= 1 && s.seconds <= 86400
   if (s.kind === 'condition') return !!s.path?.trim()
   if (s.kind === 'approval') return !!s.prompt?.trim()
@@ -31,19 +35,23 @@ export function validStep(s: FlowStep, bots: Record<string, string>, accounts: F
 }
 
 export function StepFields({
+  childrenFlows,
+  extra,
   step,
-  bots,
+  botOptions,
   accounts,
   change,
 }: {
+  childrenFlows: EventFlow[]
+  extra: number[]
   step: FlowStep
-  bots: Record<string, string>
+  botOptions: Pick<SimpleSelectProps, 'options' | 'optionLabels' | 'optionIcons'>
   accounts: FlowAccount[]
   change: (s: FlowStep) => void
 }) {
   const { t } = useTranslation()
   const kind = step.kind || 'bot'
-  const bot = step.bot || Object.keys(bots)[0] || ''
+  const bot = step.bot || botOptions.options[0] || ''
   const patch = (p: Partial<FlowStep>) => change({ ...step, ...p })
   const actions = accounts.filter((a) => a.bot === bot)
   const tools = actions.find((a) => a.id === step.account)?.tools || []
@@ -82,6 +90,9 @@ export function StepFields({
             wait: { kind: 'wait', seconds: 60 },
             approval: { kind: 'approval', prompt: step.prompt || '' },
             composio: action(actions[0]),
+            each: { kind: 'each', bot, path: 'event.items', prompt: step.prompt || '' },
+            join: { kind: 'join', inputs: extra.slice(0, 1) },
+            subflow: { kind: 'subflow', flow: childrenFlows[0]?.id, revision: childrenFlows[0]?.revision },
           }
           change({ ...defaults[v], branch: step.branch })
         },
@@ -90,10 +101,77 @@ export function StepFields({
         select('onBranch', ['yes', 'no'], [t('flows.yes'), t('flows.no')], step.branch, (v) =>
           patch({ branch: v === 'yes' ? 'yes' : 'no' }),
         )}
-      {(kind === 'bot' || kind === 'composio') &&
-        select('botName', Object.keys(bots), Object.values(bots), bot, (v) =>
-          patch(kind === 'bot' ? { bot: v } : { ...action(accounts.find((a) => a.bot === v)), bot: v }),
-        )}
+      {kind === 'join' && (
+        <>
+          <p className="text-xs text-muted">{t('flows.joinHelp')}</p>
+          {extra.map((i) => (
+            <label key={i} className="grid-cols-[auto_1fr]">
+              <input
+                type="checkbox"
+                checked={step.inputs?.includes(i) || false}
+                onChange={(e) =>
+                  patch({
+                    inputs: e.target.checked ? [...(step.inputs || []), i] : step.inputs?.filter((n) => n !== i),
+                  })
+                }
+              />
+              {t('flows.step')} {i - 1}
+            </label>
+          ))}
+        </>
+      )}
+      {kind === 'subflow' &&
+        (childrenFlows.length ? (
+          <>
+            {select(
+              'childFlow',
+              childrenFlows.map((f) => f.id || ''),
+              childrenFlows.map((f) => f.name),
+              childrenFlows.find((f) => f.id === step.flow && f.revision === step.revision)?.id || '',
+              (v) => patch({ flow: v, revision: childrenFlows.find((f) => f.id === v)?.revision }),
+            )}
+            {!childrenFlows.some((f) => f.id === step.flow && f.revision === step.revision) && (
+              <p>{t('flows.childChanged')}</p>
+            )}
+          </>
+        ) : (
+          <p>{t('flows.childHelp')}</p>
+        ))}
+      {kind === 'each' && (
+        <label>
+          {t('flows.eachPath')}
+          <input className={field} value={step.path} onChange={(e) => patch({ path: e.target.value })} />
+        </label>
+      )}
+      {(kind === 'each' || kind === 'bot') && (
+        <>
+          <label>
+            {t('flows.retries')}
+            <input
+              type="number"
+              min={0}
+              max={3}
+              className={field}
+              value={step.retries || 0}
+              onChange={(e) => patch({ retries: Number(e.target.value) })}
+            />
+          </label>
+          {!!step.retries && <p className="text-xs text-muted">{t('flows.retryHelp')}</p>}
+        </>
+      )}
+      {(kind === 'each' || kind === 'bot' || kind === 'composio') && (
+        <label>
+          {t('flows.botName')}
+          <SimpleSelect
+            aria-label={t('flows.botName')}
+            {...botOptions}
+            value={bot}
+            onChange={(v) =>
+              patch(kind !== 'composio' ? { bot: v } : { ...action(accounts.find((a) => a.bot === v)), bot: v })
+            }
+          />
+        </label>
+      )}
       {kind === 'condition' && (
         <>
           <label>
@@ -144,20 +222,15 @@ export function StepFields({
             <p>{t('flows.noAccount')}</p>
           )}
           {tools.length > 0 && select('action', tools, tools, step.tool || '', (v) => patch({ tool: v }))}
-          <label>
-            {t('flows.arguments')}
-            <textarea
-              className={field + ' font-mono'}
-              rows={6}
-              value={step.arguments}
-              maxLength={16000}
-              onChange={(e) => patch({ arguments: e.target.value })}
-            />
-          </label>
+          <ActionFields
+            key={[step.bot, step.account, step.tool].join(':')}
+            step={step}
+            change={(args) => patch({ arguments: args })}
+          />
           <p className="text-xs text-muted">{t('flows.actionHelp')}</p>
         </>
       )}
-      {(kind === 'bot' || kind === 'approval') && (
+      {(kind === 'each' || kind === 'bot' || kind === 'approval') && (
         <label>
           {t(kind === 'approval' ? 'flows.approvalText' : 'flows.instructions')}
           <textarea
@@ -169,34 +242,23 @@ export function StepFields({
           />
         </label>
       )}
-      {kind !== 'wait' && (
+      {!['wait', 'join', 'subflow', 'composio'].includes(kind) && (
         <div className="flex flex-wrap gap-1 text-xs">
-          {['event.action', 'event.pull_request.number', 'previous'].map((path) => (
-            <button
-              className={button}
-              key={path}
-              onClick={() => {
-                const token = '{{' + path + '}}'
-                if (kind === 'condition') patch({ path })
-                else if (kind === 'composio') {
-                  const args = step.arguments?.trim() || '{}'
-                  if (args.endsWith('}'))
-                    patch({
-                      arguments:
-                        args.slice(0, -1) +
-                        (args.slice(1, -1).trim() ? ',' : '') +
-                        '"' +
-                        path.split('.').pop() +
-                        '":"' +
-                        token +
-                        '"}',
-                    })
-                } else patch({ prompt: (step.prompt || '') + ' ' + token })
-              }}
-            >
-              {path}
-            </button>
-          ))}
+          {['event.action', 'event.pull_request.number', 'previous', ...(kind === 'each' ? ['item', 'index'] : [])].map(
+            (path) => (
+              <button
+                className={button}
+                key={path}
+                onClick={() => {
+                  const token = '{{' + path + '}}'
+                  if (kind === 'condition') patch({ path })
+                  else patch({ prompt: (step.prompt || '') + ' ' + token })
+                }}
+              >
+                {path}
+              </button>
+            ),
+          )}
         </div>
       )}
       {kind === 'bot' && <p className="text-xs text-muted">{t('flows.inputs')}</p>}
@@ -209,10 +271,23 @@ export function RunSteps({ run, refresh }: { run: FlowRun; refresh: () => Promis
   const { confirm, confirmDialog } = useConfirm()
   const [busy, lock] = useState(false)
   const [error, fail] = useState(false)
+  const [inspection, inspect] = useState<EventFlowResponse['inspection']>()
   return (
     <div className="grid gap-2 my-2">
       {confirmDialog}
       {error && <p role="alert">{t('flows.error')}</p>}
+      <button
+        className={button}
+        onClick={async () => {
+          try {
+            inspect((await api.eventFlows({ op: 'inspect', run: run.id })).inspection)
+          } catch {
+            fail(true)
+          }
+        }}
+      >
+        {t('flows.inspect')}
+      </button>
       {Object.entries(run.nodes || {}).map(([id, state]) => {
         const actions =
           state.status === 'approval' && ['waiting', 'approval', 'failed'].includes(run.status)
@@ -229,6 +304,14 @@ export function RunSteps({ run, refresh }: { run: FlowRun; refresh: () => Promis
             </strong>
             {state.wake && <div>{new Date(state.wake * 1000).toLocaleString()}</div>}
             {state.session && <div className="mt-1 break-all text-xs text-muted">{state.session}</div>}
+            {inspection?.[id] && (
+              <div className="text-xs grid gap-1 mt-2">
+                <strong>{t('flows.inputData')}</strong>
+                <pre className="whitespace-pre-wrap break-all">{inspection[id].input}</pre>
+                <strong>{t('flows.outputData')}</strong>
+                <pre className="whitespace-pre-wrap break-all">{inspection[id].output}</pre>
+              </div>
+            )}
             {state.detail && (
               <pre className="max-h-64 overflow-auto my-2 text-xs whitespace-pre-wrap break-words">{state.detail}</pre>
             )}

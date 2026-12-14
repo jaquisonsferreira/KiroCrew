@@ -1,3 +1,10 @@
+import { useQuery } from '@tanstack/react-query'
+import { membersRosterQuery } from '../api/membersQuery'
+import type { MemberRosterRow } from '../api/client'
+import { crewDisplayName } from '../components/AgentSelector'
+import CrewAvatar from '../components/CrewAvatar'
+import { TriggerFields } from './FlowForm'
+import { FlowGithub } from './FlowGithub'
 import { StepFields, validStep, RunSteps } from './FlowSteps'
 import { BotComputer } from '../components/crew/BotComputer'
 import { Clock, GitBranch, ShieldCheck, Blocks, Sparkles } from 'lucide-react'
@@ -11,7 +18,6 @@ import { useTranslation } from 'react-i18next'
 import {
   ArrowLeft,
   PencilRuler,
-  Bot,
   Check,
   X,
   Copy,
@@ -144,7 +150,20 @@ function Clipboard({ value }: { value: string }) {
   )
 }
 
+type FlowMember = Pick<MemberRosterRow, 'name' | 'display_name'> & { avatar?: unknown }
+
+function botProfiles(bots: Record<string, string>, roster: readonly FlowMember[]) {
+  const members = new Map(roster.map((row) => [row.name, row]))
+  return new Map(
+    Object.entries(bots).map(([id, name]) => {
+      const member = members.get(name)
+      return [id, { name: crewDisplayName(member ?? { name }), avatar: member?.avatar }]
+    }),
+  )
+}
+
 export function Editor({
+  roster = [],
   initial,
   bots,
   data,
@@ -153,6 +172,7 @@ export function Editor({
   onSave,
 }: {
   initial: Flow
+  roster?: readonly FlowMember[]
   data?: EventFlowResponse
   refresh?: () => Promise<void>
   bots: Record<string, string>
@@ -161,7 +181,7 @@ export function Editor({
 }) {
   const { t } = useTranslation()
   const { confirm, confirmDialog } = useConfirm()
-  const sources = ['github', 'poll', 'webhook', 'manual', 'composio']
+  const sources = ['github', 'poll', 'webhook', 'manual', 'composio', 'githubApp', 'schedule']
   const [flow, set] = useState(initial)
   const choices = events.slice(0, flow.source === 'poll' ? 2 : undefined)
   const sketch = flow.source === 'sketch'
@@ -171,7 +191,7 @@ export function Editor({
   const [busy, lock] = useState(false)
   const [secret, reveal] = useState('')
   const [dirty, mark] = useState(!initial.id)
-  const github = flow.source === 'github' || flow.source === 'poll'
+  const github = flow.source === 'githubApp' || flow.source === 'github' || flow.source === 'poll'
   const external = flow.source === 'github' || flow.source === 'webhook' || flow.source === 'composio'
   const accounts = data?.accounts || []
   const uniqueAccounts = [...new Map(accounts.map((a) => [a.id, a])).values()]
@@ -179,14 +199,17 @@ export function Editor({
   const latest =
     runs.find((r) => ['approval', 'waiting', 'running', 'failed', 'interrupted'].includes(r.status)) ||
     runs.find((r) => r.nodes && Object.keys(r.nodes).length)
+  const [history, talk] = useState<{ question: string; answer: string }[]>([])
   const [author, choose] = useState(Object.keys(bots)[0] || '')
   const [request, describe] = useState('')
   const [hidden, hide] = useState(false)
   const [desktop, watch] = useState(false)
+  const [versions, listVersions] = useState<EventFlowResponse['versions']>([])
   const [proposal, review] = useState(false)
   const update = (patch: Partial<Flow>) => {
     const next = { ...flow, ...patch }
     next.steps = next.steps.map((s, i) => {
+      if (s.kind === 'join') s = { ...s, inputs: s.inputs?.filter((n) => n !== (next.canvas?.parents[i] ?? i + 1)) }
       const parent = next.canvas?.parents[i] ?? i + 1
       const { branch, ...rest } = s
       if (next.steps[parent - 2]?.kind !== 'condition') return rest
@@ -205,7 +228,16 @@ export function Editor({
     reveal('')
   }
   const step = flow.steps[node - 2]
+  const profiles = botProfiles(bots, roster)
   const botNames = Object.keys(bots)
+  const botAvatar = (id: string, size: number) => (
+    <CrewAvatar key={id} seed={bots[id]} avatar={profiles.get(id)?.avatar} size={size} />
+  )
+  const botOptions = {
+    options: botNames,
+    optionLabels: botNames.map((id) => profiles.get(id)!.name),
+    optionIcons: botNames.map((id) => botAvatar(id, 20)),
+  }
   const canSave =
     flow.name.trim() &&
     (!github || flow.repos.length) &&
@@ -231,10 +263,14 @@ export function Editor({
           .join(' · ') || t('flows.all'),
     },
     ...flow.steps.map((s, i) => ({
+      inputs: s.inputs,
       kind: t('flows.step') + ' ' + (i + 1),
-      title: s.kind && s.kind !== 'bot' ? t('flows.kind_' + s.kind) : bots[s.bot || ''] || t('flows.botName'),
+      title:
+        s.kind && s.kind !== 'bot' ? t('flows.kind_' + s.kind) : profiles.get(s.bot || '')?.name || t('flows.botName'),
       icon:
-        s.kind === 'wait' ? (
+        s.bot && bots[s.bot] ? (
+          botAvatar(s.bot, 20)
+        ) : s.kind === 'wait' ? (
           <Clock size={18} />
         ) : s.kind === 'condition' ? (
           <GitBranch size={18} />
@@ -243,16 +279,20 @@ export function Editor({
         ) : s.kind === 'composio' ? (
           <Blocks size={18} />
         ) : (
-          <Bot size={18} />
+          <Workflow size={18} />
         ),
       detail:
-        s.kind === 'wait'
-          ? s.seconds + ' s'
-          : s.kind === 'condition'
-            ? s.path + ' = ' + s.value
-            : s.kind === 'composio'
-              ? s.tool || t('flows.action')
-              : s.prompt || t('flows.instructions'),
+        s.kind === 'join'
+          ? String(1 + (s.inputs?.length || 0)) + ' · ' + t('flows.inputData')
+          : s.kind === 'subflow'
+            ? data?.flows.find((f) => f.id === s.flow)?.name || t('flows.childFlow')
+            : s.kind === 'wait'
+              ? s.seconds + ' s'
+              : s.kind === 'condition'
+                ? s.path + ' = ' + s.value
+                : s.kind === 'composio'
+                  ? s.tool || t('flows.action')
+                  : s.prompt || t('flows.instructions'),
       branch: s.branch ? t('flows.' + s.branch) : undefined,
       status: dirty ? undefined : latest?.nodes?.[String(i + 2)]?.status,
     })),
@@ -294,7 +334,14 @@ export function Editor({
   }
   const removeStep = (id: number) => {
     if (id < 2 || flow.steps.length <= 1 || graph.locked?.includes(String(id))) return
-    update({ canvas: removeBot(graph, id), steps: flow.steps.filter((_, i) => i !== id - 2) })
+    update({
+      canvas: removeBot(graph, id),
+      steps: flow.steps
+        .filter((_, i) => i !== id - 2)
+        .map((s) =>
+          s.kind === 'join' ? { ...s, inputs: s.inputs?.filter((n) => n !== id).map((n) => (n > id ? n - 1 : n)) } : s,
+        ),
+    })
     select(-2)
   }
   const requestRun = async () => {
@@ -338,6 +385,24 @@ export function Editor({
                 />
                 {t('flows.active')}
               </label>
+            )}
+            {flow.id && (
+              <button
+                className={button}
+                disabled={busy || dirty}
+                onClick={async () => {
+                  try {
+                    listVersions(
+                      (await api.eventFlows({ op: 'versions', id: flow.id, revision: flow.revision })).versions,
+                    )
+                    select(-4)
+                  } catch {
+                    notify('error')
+                  }
+                }}
+              >
+                {t('flows.versions')}
+              </button>
             )}
             {botNames.length > 0 && (
               <button
@@ -432,52 +497,103 @@ export function Editor({
               <X size={16} />
             </button>
             <div className="grid gap-4 [&_label]:grid [&_label]:gap-2">
+              {node === -4 && (
+                <>
+                  <h2>{t('flows.versions')}</h2>
+                  {!versions?.length && <p>{t('flows.noVersions')}</p>}
+                  {versions?.map((version, i) => (
+                    <div className="border-b border-border py-2 grid gap-1" key={i}>
+                      <strong>{version.flow.name}</strong>
+                      {new Date(version.created * 1000).toLocaleString()}
+                      <button
+                        className={button}
+                        onClick={() => {
+                          set({ ...version.flow, revision: flow.revision, active: false })
+                          mark(true)
+                          review(true)
+                          select(-2)
+                          notify('reviewProposal')
+                        }}
+                      >
+                        {t('flows.restore')}
+                      </button>
+                    </div>
+                  ))}
+                </>
+              )}
               {node === -3 && (
                 <>
                   <h2 className="font-semibold">{t('flows.suggest')}</h2>
                   <SimpleSelect
                     aria-label={t('flows.botName')}
-                    options={botNames}
-                    optionLabels={Object.values(bots)}
+                    {...botOptions}
                     value={author}
-                    onChange={choose}
+                    onChange={(v) => {
+                      choose(v)
+                      talk([])
+                    }}
                   />
+                  <p className="text-xs text-muted">{t('flows.shareBoard')}</p>
+                  {history.map(({ question, answer }, i) => (
+                    <div key={i} className="text-sm whitespace-pre-wrap break-words">
+                      <strong>{question}</strong>
+                      <p className="mt-2">{answer}</p>
+                    </div>
+                  ))}
+                  {!!history.length && (
+                    <button className={button} onClick={() => talk([])}>
+                      {t('flows.clearTalk')}
+                    </button>
+                  )}
                   <label>
                     {t('flows.suggestRequest')}
                     <textarea
                       className={field}
-                      rows={6}
+                      rows={4}
                       maxLength={3000}
                       value={request}
                       onChange={(e) => describe(e.target.value)}
                     />
                   </label>
-                  <p className="text-xs text-muted">{t('flows.suggestHelp')}</p>
-                  <button
-                    className={primary}
-                    disabled={busy || !request.trim() || (github && !flow.repos.length)}
-                    onClick={async () => {
-                      lock(true)
-                      try {
-                        const result = await api.eventFlows({ op: 'propose', bot: author, request, flow })
-                        if (result.flow?.canvas) {
-                          update({
-                            ...result.flow,
-                            canvas: { ...result.flow.canvas, ...layout(result.flow.canvas.parents) },
-                          })
-                          select(2)
-                          review(true)
-                          notify('reviewProposal')
-                        } else notify('error')
-                      } catch {
-                        notify('error')
-                      } finally {
-                        lock(false)
-                      }
-                    }}
-                  >
-                    {t('flows.suggest')}
-                  </button>
+                  <div className="flex gap-2">
+                    {['discuss', 'propose'].map((op) => (
+                      <button
+                        key={op}
+                        className={op === 'discuss' ? button : primary}
+                        disabled={busy || !request.trim() || (op === 'propose' && github && !flow.repos.length)}
+                        onClick={async () => {
+                          lock(true)
+                          try {
+                            const result = await api.eventFlows({ op, bot: author, request, flow, history })
+                            if (result.answer) {
+                              talk([...history.slice(-5), { question: request, answer: result.answer }])
+                              describe('')
+                            } else if (result.flow?.canvas) {
+                              const canvas = result.flow.canvas
+                              const arranged = layout(canvas.parents)
+                              const y = Math.max(0, ...(canvas.items || []).map((item) => item.y + item.height + 100))
+                              update({
+                                ...result.flow,
+                                canvas: {
+                                  ...canvas,
+                                  positions: arranged.positions.map((p) => ({ ...p, y: Math.min(99000, p.y + y) })),
+                                },
+                              })
+                              select(2)
+                              review(true)
+                              notify('reviewProposal')
+                            } else notify('error')
+                          } catch {
+                            notify('error')
+                          } finally {
+                            lock(false)
+                          }
+                        }}
+                      >
+                        {t(op === 'discuss' ? 'flows.discuss' : 'flows.makePlan')}
+                      </button>
+                    ))}
+                  </div>
                 </>
               )}
               {node === 0 && (
@@ -494,8 +610,11 @@ export function Editor({
                         const source = value as Flow['source']
                         update({
                           source,
+                          minutes: source === 'schedule' ? 60 : undefined,
                           triggerAccount: source === 'composio' ? uniqueAccounts[0]?.id : undefined,
-                          event: source === 'github' || source === 'poll' ? 'pr.opened' : '',
+                          installation: source === 'githubApp' ? '' : undefined,
+                          repos: [],
+                          event: source === 'githubApp' || source === 'github' || source === 'poll' ? 'pr.opened' : '',
                           active: false,
                           branch: '',
                           labels: [],
@@ -504,18 +623,35 @@ export function Editor({
                       }}
                     />
                   </label>
+                  {flow.source === 'schedule' && (
+                    <label>
+                      {t('flows.interval')}
+                      <input
+                        className={field}
+                        type="number"
+                        min={1}
+                        max={43200}
+                        value={flow.minutes || ''}
+                        onChange={(e) => update({ minutes: Number(e.target.value) })}
+                      />
+                    </label>
+                  )}
                   {github && (
                     <>
-                      <label>
-                        {t('flows.repos')}
-                        <input
-                          aria-label={t('flows.repos')}
-                          className={field}
-                          placeholder="org/repo, org/web"
-                          defaultValue={flow.repos.join(', ')}
-                          onChange={(e) => update({ repos: parseList(e.target.value) })}
-                        />
-                      </label>
+                      {flow.source === 'githubApp' ? (
+                        <FlowGithub flow={flow} update={update} />
+                      ) : (
+                        <label>
+                          {t('flows.repos')}
+                          <input
+                            aria-label={t('flows.repos')}
+                            className={field}
+                            placeholder="org/repo, org/web"
+                            defaultValue={flow.repos.join(', ')}
+                            onChange={(e) => update({ repos: parseList(e.target.value) })}
+                          />
+                        </label>
+                      )}
                       <label>
                         {t('flows.eventName')}
                         <SimpleSelect
@@ -541,13 +677,16 @@ export function Editor({
                           options={uniqueAccounts.map((a) => a.id)}
                           optionLabels={uniqueAccounts.map((a) => a.app + ' · ' + a.alias)}
                           value={flow.triggerAccount || ''}
-                          onChange={(triggerAccount) => update({ triggerAccount })}
+                          onChange={(triggerAccount) => update({ triggerAccount, event: '', active: false })}
                         />
                       </label>
                     ) : (
                       <p>{t('flows.noAccount')}</p>
                     ))}
-                  {(flow.source === 'webhook' || flow.source === 'composio') && (
+                  {flow.source === 'composio' && (
+                    <TriggerFields key={flow.triggerAccount} flow={flow} dirty={dirty} update={update} />
+                  )}
+                  {flow.source === 'webhook' && (
                     <label>
                       {t('flows.type')}
                       <input
@@ -558,6 +697,7 @@ export function Editor({
                       />
                     </label>
                   )}
+                  {flow.source === 'webhook' && <FlowGithub flow={flow} update={update} />}
                   {external && (
                     <div className="border-t border-border pt-4 grid gap-3">
                       <p className="text-muted text-xs leading-relaxed">
@@ -691,7 +831,16 @@ export function Editor({
                       onChange={(value) => update({ canvas: connect(graph, Number(value), node) })}
                     />
                   </label>
-                  <StepFields step={step} bots={bots} accounts={accounts} change={stepChange} />
+                  <StepFields
+                    extra={inputs.map(Number).filter((i) => i > 1 && i !== graph.parents[node - 2])}
+                    childrenFlows={(data?.flows || []).filter(
+                      (f) => f.id !== flow.id && f.source === 'manual' && !f.steps.some((s) => s.kind === 'subflow'),
+                    )}
+                    step={step}
+                    botOptions={botOptions}
+                    accounts={accounts}
+                    change={stepChange}
+                  />
                   {step.bot && bots[step.bot] && (
                     <>
                       <button className={button} onClick={() => watch(!desktop)}>
@@ -749,6 +898,7 @@ export function Editor({
 export default function EventFlows() {
   const { t, i18n } = useTranslation()
   const { confirm, confirmDialog } = useConfirm()
+  const { data: roster = [] } = useQuery(membersRosterQuery)
   const [data, show] = useState<EventFlowResponse>()
   const [draft, edit] = useState<Flow>()
   const [history, view] = useState(false)
@@ -775,12 +925,14 @@ export default function EventFlows() {
     else if (bot && data.bots[bot]) edit(newFlow(bot))
     clear(new URLSearchParams())
   }, [data, target, draft])
+  const profiles = botProfiles(data?.bots || {}, roster)
   const flows = data?.flows || []
   if (draft && data)
     return (
       <Editor
         initial={draft}
         bots={data.bots}
+        roster={roster}
         data={data}
         refresh={refresh}
         onBack={() => edit(undefined)}
@@ -864,7 +1016,11 @@ export default function EventFlows() {
                   ) : (
                     <>
                       {f.source === 'github' || f.source === 'poll' ? t(eventKey(f.event)) : t(eventKey(f.source))} →{' '}
-                      {f.steps.map((s) => (s.bot ? data.bots[s.bot] || s.bot : t('flows.kind_' + s.kind))).join(' → ')}
+                      {f.steps
+                        .map((s) =>
+                          s.bot ? profiles.get(s.bot)?.name || t('flows.botName') : t('flows.kind_' + s.kind),
+                        )
+                        .join(' → ')}
                     </>
                   )}
                 </span>

@@ -85,6 +85,16 @@ def validate(flow: dict, bots: set[str]) -> None:
         "equals",
         "steps",
     }
+    if isinstance(flow, dict) and flow.get("source") == "schedule":
+        fields.add("minutes")
+        if type(flow.get("minutes")) is not int or not 1 <= flow["minutes"] <= 43200:
+            raise Invalid
+    if isinstance(flow, dict) and flow.get("source") == "githubApp":
+        fields.add("installation")
+        if not bounded(flow.get("installation"), 18, True) or not re.fullmatch(
+            "[1-9][0-9]{0,17}", flow["installation"]
+        ):
+            raise Invalid
     if isinstance(flow, dict) and flow.get("source") == "composio":
         fields.add("triggerAccount")
         if not bounded(flow.get("triggerAccount"), 24, True) or not bounded(
@@ -112,9 +122,17 @@ def validate(flow: dict, bots: set[str]) -> None:
             raise Invalid
         plan(flow)
         return
-    if flow["source"] not in {"github", "webhook", "manual", "poll", "composio"}:
+    if flow["source"] not in {
+        "githubApp",
+        "github",
+        "webhook",
+        "manual",
+        "schedule",
+        "poll",
+        "composio",
+    }:
         raise Invalid
-    if flow["source"] in {"github", "poll"}:
+    if flow["source"] in {"githubApp", "github", "poll"}:
         if (
             flow["event"] not in EVENTS
             or not flow["repos"]
@@ -137,6 +155,9 @@ def validate(flow: dict, bots: set[str]) -> None:
         kind = step.get("kind", "bot")
         fields_by_type = {
             "bot": ["bot", "prompt"],
+            "each": ["bot", "prompt", "path"],
+            "join": ["inputs"],
+            "subflow": ["flow", "revision"],
             "wait": ["seconds"],
             "approval": ["prompt"],
             "condition": ["path", "value"],
@@ -145,7 +166,22 @@ def validate(flow: dict, bots: set[str]) -> None:
         if (
             not isinstance(kind, str)
             or kind not in fields_by_type
-            or set(step) - {"kind", "branch"} != set(fields_by_type[kind])
+            or set(step) - {"kind", "branch", "retries"} != set(fields_by_type[kind])
+        ):
+            raise Invalid
+        if "retries" in step and (
+            kind not in ("bot", "each")
+            or type(step["retries"]) is not int
+            or not 0 <= step["retries"] <= 3
+        ):
+            raise Invalid
+        if kind == "each" and (
+            not bounded(step["path"], 180, True)
+            or step["path"].split(".")[0] not in ("event", "previous")
+        ):
+            raise Invalid
+        if kind == "subflow" and not all(
+            bounded(step[k], 40, True) for k in ("flow", "revision")
         ):
             raise Invalid
         conditional = parent >= 2 and steps[parent - 2].get("kind") == "condition"
@@ -269,7 +305,7 @@ def validate_items(items: object) -> None:
 def plan(flow: dict) -> list[tuple[int, int]]:
     count = len(flow["steps"])
     if "canvas" not in flow:
-        return [(i + 2, i + 1) for i in range(count)]
+        return ordered(flow["steps"], list(range(1, count + 1)))
     canvas = flow["canvas"]
     if not isinstance(canvas, dict) or set(canvas) - {"items", "locked", "layers"} != {
         "positions",
@@ -308,10 +344,36 @@ def plan(flow: dict) -> list[tuple[int, int]]:
         or not all(type(n) is int and 1 <= n < count + 2 for n in parents)
     ):
         raise Invalid
+    return ordered(flow["steps"], parents)
+
+
+def ordered(steps: list, parents: list) -> list[tuple[int, int]]:
     pending = dict(enumerate(parents, 2))
+    extras = {}
+    for node, parent in pending.items():
+        step = steps[node - 2]
+        if isinstance(step, dict) and step.get("kind") == "join":
+            inputs = step.get("inputs")
+            if (
+                not isinstance(inputs, list)
+                or not 1 <= len(inputs) < len(steps)
+                or not all(
+                    type(i) is int and 2 <= i < len(steps) + 2 and i != parent
+                    for i in inputs
+                )
+                or len(set(inputs)) != len(inputs)
+                or parent < 2
+            ):
+                raise Invalid
+            extras[node] = inputs
     order = []
     while pending:
-        ready = [i for i, parent in pending.items() if parent not in pending]
+        ready = [
+            i
+            for i, parent in pending.items()
+            if parent not in pending
+            and not any(dep in pending for dep in extras.get(i, []))
+        ]
         if not ready:
             raise Invalid
         for i in ready:
@@ -326,7 +388,7 @@ def obj(value: object) -> dict:
 def classify(flow: dict, body: dict, kind: str) -> tuple[str, str]:
     if not isinstance(body, dict):
         raise Invalid
-    if flow["source"] in {"github", "poll"}:
+    if flow["source"] in {"githubApp", "github", "poll"}:
         if kind == "ping":
             return "ping", "GitHub"
         repo = obj(body.get("repository")).get("full_name")
@@ -419,6 +481,9 @@ class Flows:
             db.execute(
                 """CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY, flow TEXT, revision TEXT, created REAL, delivery TEXT, digest TEXT, ref TEXT, status TEXT, payload TEXT, result TEXT DEFAULT '', step INTEGER DEFAULT 0, UNIQUE(flow,delivery))"""
             )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS flow_versions(id TEXT,spec TEXT,salt TEXT,mac TEXT,created REAL)"
+            )
             columns = {r["name"] for r in db.execute("PRAGMA table_info(runs)")}
             if "progress" not in columns:
                 db.execute("ALTER TABLE runs ADD COLUMN progress TEXT")
@@ -459,6 +524,20 @@ class Flows:
         validate(item, bots)
         key = item.get("id")
         with self.transaction() as db:
+            for step in item["steps"]:
+                if step.get("kind") == "subflow":
+                    child = self.read(
+                        db.execute(
+                            "SELECT * FROM flows WHERE id=?", (step["flow"],)
+                        ).fetchone()
+                    )
+                    if (
+                        child["id"] == key
+                        or child["source"] != "manual"
+                        or child["revision"] != step["revision"]
+                        or any(x.get("kind") == "subflow" for x in child["steps"])
+                    ):
+                        raise Invalid
             salt = secrets.token_hex(16)
             if key is not None:
                 if not bounded(key, 40, True):
@@ -467,6 +546,15 @@ class Flows:
                 old = self.read(row)
                 if old["revision"] != item.get("revision"):
                     raise Invalid
+                if item != old:
+                    db.execute(
+                        "INSERT INTO flow_versions SELECT id,spec,salt,mac,? FROM flows WHERE id=?",
+                        (time.time(), key),
+                    )
+                    db.execute(
+                        "DELETE FROM flow_versions WHERE id=? AND rowid NOT IN (SELECT rowid FROM flow_versions WHERE id=? ORDER BY rowid DESC LIMIT 20)",
+                        (key, key),
+                    )
                 if not rotate and old["source"] == item["source"]:
                     salt = row["salt"]
                     if (old | {"canvas": None}) == (item | {"canvas": None}) and plan(
@@ -491,6 +579,77 @@ class Flows:
                 (key, spec, salt, self.sign(salt + spec), time.time(), ""),
             )
             return flow
+
+    def versions(self, key: str) -> list[dict]:
+        with self.transaction() as db:
+            return [
+                {"flow": self.read(row), "created": row["created"]}
+                for row in db.execute(
+                    "SELECT * FROM flow_versions WHERE id=? ORDER BY rowid DESC", (key,)
+                )
+            ]
+
+    def tick(self) -> None:
+        now = time.time()
+        with self.transaction() as db:
+            items = [
+                (self.read(row), row["since"])
+                for row in db.execute("SELECT * FROM flows")
+            ]
+        for item, since in items:
+            if item["source"] != "schedule" or not item["active"]:
+                continue
+            seconds = item["minutes"] * 60
+            if now - since < seconds:
+                continue
+            at = since + int((now - since) // seconds) * seconds
+            self.enqueue(
+                item["id"],
+                {"scheduled_at": at},
+                "",
+                "tick:" + item["revision"] + ":" + str(at),
+                item["revision"],
+            )
+            with self.transaction() as db:
+                db.execute(
+                    "UPDATE flows SET since=? WHERE id=? AND since=?",
+                    (at, item["id"], since),
+                )
+
+    def child(
+        self, step: dict, delivery: str, data: dict, started: bool
+    ) -> tuple[str, str]:
+        flow, _ = self.lookup(step["flow"])
+        if flow["revision"] != step["revision"] or flow["source"] != "manual":
+            raise Invalid
+        if not started:
+            self.enqueue(
+                step["flow"], data, "", delivery, step["revision"], manual=True
+            )
+        with self.transaction() as db:
+            row = db.execute(
+                "SELECT status,result FROM runs WHERE flow=? AND delivery=?",
+                (step["flow"], delivery),
+            ).fetchone()
+        if not row:
+            raise Invalid
+        return row["status"], row["result"]
+
+    def inspect_run(self, run: int) -> dict:
+        if type(run) is not int:
+            raise Invalid
+        with self.transaction() as db:
+            row = db.execute("SELECT * FROM runs WHERE id=?", (run,)).fetchone()
+            if not row:
+                raise Invalid
+            return {
+                k: {
+                    name: v
+                    for name, v in n.items()
+                    if name in ("input", "output", "session", "attempt", "child")
+                }
+                for k, n in self.nodes(row).items()
+            }
 
     def snapshot(self) -> dict:
         with self.transaction() as db:
@@ -620,7 +779,9 @@ class Flows:
         except Invalid:
             return result | {"status": "invalid", "nodes": {}}
         result["nodes"] = {
-            n: {k: v for k, v in data.items() if k != "output"}
+            n: {
+                k: v for k, v in data.items() if k not in ("output", "input", "results")
+            }
             for n, data in nodes.items()
         }
         return result
@@ -688,7 +849,13 @@ class Flows:
                     "status"
                 ) not in ("failed", "running"):
                     raise Invalid
-                del nodes[str(node)]
+                if "results" in current:
+                    nodes[str(node)] = {
+                        "status": "retry",
+                        "results": current["results"],
+                    }
+                else:
+                    del nodes[str(node)]
             elif current.get("status") != "approval":
                 raise Invalid
             elif op == "reject":

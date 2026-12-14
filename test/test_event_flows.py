@@ -742,3 +742,335 @@ def test_canvas_interactions_are_visual_only(tmp_path):
     ):
         with pytest.raises(Invalid):
             db.save(saved | {"canvas": canvas | invalid}, {"mate"})
+
+
+@pytest.mark.asyncio
+async def test_discuss_then_plan_board(tmp_path, monkeypatch):
+    from kiro_crew.dashboard.handlers import event_flows as api
+
+    db = Flows(tmp_path, b"key")
+    board = sketch()
+    prompts = []
+
+    async def turn(*args):
+        prompts.append(args[-1])
+        if len(prompts) == 1:
+            return "Confirmar aprovação?"
+        return json.dumps(
+            {"steps": [{"kind": "approval", "prompt": "Confirmar?"}], "parents": [1]}
+        )
+
+    monkeypatch.setattr(api, "available_bots", lambda: {"mate": "Mate"})
+    monkeypatch.setattr(api, "agent_turn", turn)
+    body = dict(bot="mate", request="Analise", flow=board, op="discuss")
+    answer = await api.propose({}, db, body)
+    assert "Revisar?" in prompts[0] and "Validar" in prompts[0]
+    result = await api.propose(
+        {},
+        db,
+        body
+        | dict(
+            op="propose", history=[{"question": "Analise", "answer": answer["answer"]}]
+        ),
+    )
+    assert "Confirmar aprovação?" in prompts[1]
+    assert result["flow"]["canvas"]["items"] == board["canvas"]["items"]
+    assert not result["flow"]["active"] and not db.snapshot()["flows"]
+
+
+@pytest.mark.asyncio
+async def test_relay_signed_delivery_deduplicated(tmp_path):
+    from aiohttp.test_utils import TestClient, TestServer
+    from kiro_crew.flow_relay import relay, dispatch
+
+    db = Flows(tmp_path, b"key")
+    db.save(flow(source="githubApp", installation="42"), {"mate"})
+    db.save(flow(source="githubApp", installation="13"), {"mate"})
+    data = json.dumps(payload() | {"installation": {"id": 42}}).encode()
+    headers = {
+        "X-GitHub-Delivery": "test",
+        "X-GitHub-Event": "pull_request",
+        "Content-Type": "application/json",
+    }
+    auth = {"Authorization": "Bearer " + "x" * 40}
+    async with TestClient(
+        TestServer(relay(tmp_path / "queue.db", "x" * 40, "example"))
+    ) as client:
+        assert (await client.post("/github", data=data, headers=headers)).status == 401
+        headers["X-Hub-Signature-256"] = (
+            "sha256=" + hmac.digest(b"example", data, "sha256").hex()
+        )
+        assert (await client.post("/github", data=data, headers=headers)).status == 202
+        assert (await client.get("/queue")).status == 401
+        envelope = await (await client.get("/queue", headers=auth)).json()
+        with pytest.raises(Invalid):
+            dispatch(db, envelope, "wrong")
+        dispatch(db, envelope, "example")
+        dispatch(db, envelope, "example")
+        assert len(db.snapshot()["runs"]) == 1
+        assert db.claim()["flow"]["installation"] == "42"
+        assert (
+            await client.delete("/queue/" + str(envelope["id"]), headers=auth)
+        ).status == 204
+        assert (await client.get("/queue", headers=auth)).status == 204
+
+
+@pytest.mark.asyncio
+async def test_iteration_retry_join(tmp_path, monkeypatch):
+    from kiro_crew.dashboard.handlers import event_flows as api
+    import time
+
+    db = Flows(tmp_path, b"key")
+    calls = []
+
+    async def turn(*args):
+        data = json.loads(args[-1].splitlines()[-1])
+        value = data.get("item", "other")
+        calls.append(value)
+        if value == "b" and calls.count("b") == 1:
+            raise Invalid
+        return value
+
+    monkeypatch.setattr(api, "agent_turn", turn)
+    steps = [
+        dict(kind="each", path="event.items", bot="mate", prompt="Review", retries=1),
+        dict(bot="mate", prompt="other"),
+        dict(kind="join", inputs=[2]),
+    ]
+    spec = flow(
+        source="manual",
+        steps=steps,
+        canvas={
+            "parents": [1, 1, 3],
+            "positions": [{"x": i, "y": 0} for i in range(5)],
+        },
+    )
+    item = db.save(spec, {"mate"})
+    db.enqueue(item["id"], {"items": ["a", "b"]}, "", "test", manual=True)
+    await api.execute({}, db, db.claim())
+    assert db.claim() is None
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now + 120)
+    await api.execute({}, db, db.claim())
+    run = db.snapshot()["runs"][0]
+    assert (
+        run["status"] == "completed"
+        and calls.count("a") == 1
+        and calls.count("b") == 2
+        and calls.count("other") == 1
+    )
+    assert json.loads(run["result"]) == ["other", ["a", "b"]]
+    with pytest.raises(Invalid):
+        db.save(spec | {"steps": [*steps[:2], dict(kind="join", inputs=[4])]}, {"mate"})
+
+
+@pytest.mark.asyncio
+async def test_schedule_versions_and_subflow(tmp_path, monkeypatch):
+    import time
+    from kiro_crew.dashboard.handlers import event_flows as api
+
+    db = Flows(tmp_path, b"key")
+    child = db.save(
+        flow(
+            source="manual",
+            steps=[dict(kind="condition", path="event.action", value="opened")],
+        ),
+        set(),
+    )
+    item = db.save(
+        flow(
+            source="schedule",
+            minutes=5,
+            steps=[dict(kind="subflow", flow=child["id"], revision=child["revision"])],
+        ),
+        set(),
+    )
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now + 302)
+    db.tick()
+    db.tick()
+    assert len(db.snapshot()["runs"]) == 1
+    await api.execute({}, db, db.claim())
+    await api.execute({}, db, db.claim())
+    monkeypatch.setattr(time, "time", lambda: now + 330)
+    await api.execute({}, db, db.claim())
+    assert all(run["status"] == "completed" for run in db.snapshot()["runs"])
+    db.save(item | {"minutes": 10}, set())
+    assert db.versions(item["id"])[0]["flow"]["minutes"] == 5
+
+
+@pytest.mark.asyncio
+async def test_visual_trigger_requires_saved_grant(tmp_path, monkeypatch):
+    from kiro_crew import composio_apps as apps
+    from kiro_crew.dashboard.handlers import event_flows as api
+
+    db = Flows(tmp_path, b"key")
+    entry = {"account": "ca_demo", "alias": "main", "grants": {"bot:mate": "read"}}
+    config = {"apps": {"github": {"accounts": [entry]}}, "user": "user"}
+    monkeypatch.setattr(apps, "_load", lambda: config)
+    monkeypatch.setattr(api, "available_bots", lambda: {"mate": "Mate"})
+    monkeypatch.setattr(
+        api.flow_relay,
+        "setting",
+        lambda key: "https://example.org" if key == "FLOW_PUBLIC_URL" else "fixture",
+    )
+    calls = []
+
+    async def remote(method, path, body=None):
+        if method == "POST":
+            calls.append((path, body))
+            return {"trigger_id": "ti_test"}
+        if "connected_accounts" in path:
+            return {
+                "id": "ca_demo",
+                "toolkit": {"slug": "github"},
+                "user_id": "user",
+                "status": "ACTIVE",
+            }
+        return {
+            "items": [
+                {
+                    "slug": "GITHUB_STAR",
+                    "toolkit": {"slug": "github"},
+                    "config": {"repo": {"type": "string", "required": True}},
+                }
+            ]
+        }
+
+    monkeypatch.setattr(apps, "remote", remote)
+    item = db.save(
+        flow(
+            source="composio",
+            active=False,
+            triggerAccount=apps._key(entry),
+            event="GITHUB_STAR",
+        ),
+        {"mate"},
+    )
+    args = {
+        "op": "configureTrigger",
+        "id": item["id"],
+        "revision": item["revision"],
+        "config": {"repo": "example"},
+    }
+    result = await api.visual_composio(db, args)
+    assert result["status"] == "configured"
+    assert calls[0][1]["connected_account_id"] == "ca_demo"
+    assert calls[0][1]["egress_url"].endswith(item["id"])
+    entry["grants"].clear()
+    with pytest.raises(Invalid):
+        await api.visual_composio(db, args)
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_relay_accepts_chunked_response():
+    from kiro_crew.flow_relay import read_envelope
+
+    class Stream:
+        async def iter_chunked(self, size):
+            yield b'{"id":'
+            yield b"42}"
+
+    assert await read_envelope(Stream()) == {"id": 42}
+
+
+@pytest.mark.asyncio
+async def test_subflow_inspection_redacts_and_rejects_stale_revision(tmp_path):
+    from kiro_crew.dashboard.handlers import event_flows as api
+
+    db = Flows(tmp_path, b"key")
+    child = db.save(flow(source="manual", steps=[dict(kind="wait", seconds=1)]), set())
+    parent = db.save(
+        flow(
+            source="manual",
+            steps=[dict(kind="subflow", flow=child["id"], revision=child["revision"])],
+        ),
+        set(),
+    )
+    db.save(child | {"name": "changed"}, set())
+    db.enqueue(parent["id"], {}, "", "test", manual=True)
+    await api.execute({}, db, db.claim())
+    assert db.snapshot()["runs"][0]["status"] == "failed"
+    assert db.claim() is None
+
+
+@pytest.mark.asyncio
+async def test_installation_repository_picker(monkeypatch):
+    from kiro_crew import flow_relay
+
+    calls = []
+
+    class Response:
+        def __init__(self, status, data):
+            self.status = status
+            self.data = data
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def json(self):
+            return self.data
+
+    class Client(Response):
+        def post(self, url, **options):
+            calls.append(url)
+            assert options["json"] == {"permissions": {"metadata": "read"}}
+            assert not options["allow_redirects"]
+            return Response(201, {"token": "installation"})
+
+        def get(self, url, **options):
+            calls.append(url)
+            assert options["params"]["page"] == 2
+            assert options["headers"]["Authorization"] == "Bearer installation"
+            return Response(
+                200, {"total_count": 101, "repositories": [{"full_name": "org/app"}]}
+            )
+
+    monkeypatch.setattr(flow_relay, "app_token", lambda: "fixture")
+    monkeypatch.setattr(
+        flow_relay.aiohttp, "ClientSession", lambda **kwargs: Client(200, {})
+    )
+    assert await flow_relay.repositories("42", 2) == {
+        "repositories": ["org/app"],
+        "more": False,
+    }
+    assert calls[0].endswith("/installations/42/access_tokens")
+    with pytest.raises(Invalid):
+        await flow_relay.repositories("invalid", 1)
+
+
+@pytest.mark.asyncio
+async def test_action_schema_never_executes(monkeypatch, tmp_path):
+    from kiro_crew.dashboard.handlers import event_flows as api
+    from kiro_crew import composio_apps as apps
+
+    db = Flows(tmp_path, b"key")
+    monkeypatch.setattr(api, "available_bots", lambda: {"mate": "Mate"})
+    monkeypatch.setattr(
+        apps,
+        "flow_catalog",
+        lambda bots: [
+            dict(bot="mate", app="github", alias="Work", id="abc", tools=["READ"])
+        ],
+    )
+
+    async def invoke(who, body, *, expected_account):
+        assert body == {"account": "Work", "tool": "READ"}
+        assert who == "bot:mate" and expected_account == "abc"
+        return {"input": {"properties": {"number": {"type": "integer"}}}}
+
+    monkeypatch.setattr(apps, "invoke", invoke)
+    body = dict(
+        op="actionSchema",
+        step=dict(bot="mate", account="abc", tool="READ", app="github"),
+    )
+    assert (await api.visual_composio(db, body))["schema"]["properties"]["number"][
+        "type"
+    ] == "integer"
+    body["step"]["tool"] = "WRITE"
+    with pytest.raises(Invalid):
+        await api.visual_composio(db, body)

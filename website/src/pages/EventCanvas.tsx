@@ -28,6 +28,7 @@ import type { EventCanvas } from '../api/client/config'
 import { connect, layout } from './eventGraph'
 
 type Block = {
+  inputs?: number[]
   locked?: boolean
   status?: string
   branch?: string
@@ -388,6 +389,15 @@ function Board({
       color: selected === i + 1 || selected === parent ? 'var(--accent)' : 'var(--muted)',
     },
   }))
+  const joins = blocks.flatMap((block, i) =>
+    (block.inputs || []).map((n) => ({
+      id: 'join-' + n + '-' + i,
+      source: String(n),
+      target: String(i),
+      style: { stroke: 'var(--accent)', strokeDasharray: '6 4', strokeWidth: 2 },
+      markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--accent)' },
+    })),
+  )
   const action = (key: string, icon: ReactNode, fn: () => void, disabled = false) => (
     <button
       className={control}
@@ -453,7 +463,7 @@ function Board({
           }),
           ...nodes,
         ]}
-        edges={edges}
+        edges={[...edges, ...joins]}
         nodeTypes={nodeTypes}
         fitView={initialFit}
         fitViewOptions={fitOptions}
