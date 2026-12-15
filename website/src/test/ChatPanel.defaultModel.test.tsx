@@ -295,6 +295,7 @@ it('distinguishes the live session model from the next chat default', async () =
 it('enables automatic limit continuation by default and saves an opt-out', async () => {
   wrap(<ChatPanel />)
   const toggle = await screen.findByRole('switch', { name: 'Resume after a usage limit' })
+  expect(toggle.closest('[data-setting-key]')).toHaveAttribute('data-setting-key', 'dashboard.auto_continue_on_limit')
   await waitFor(() => expect(toggle).toBeEnabled())
   expect(toggle).toHaveAttribute('aria-checked', 'true')
   fireEvent.click(toggle)

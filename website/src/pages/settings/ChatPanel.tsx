@@ -611,6 +611,7 @@ export function ChatPanel({ basePath }: { basePath?: string } = {}) {
           )}
           <FollowDefaultModelAction />
           <SettingsToggle
+            configKey="dashboard.auto_continue_on_limit"
             label={i18nT('pages.settings.chatPanel.auto_continue_on_limit')}
             description={i18nT('pages.settings.chatPanel.auto_continue_on_limit_hint')}
             checked={dashCfg.auto_continue_on_limit ?? true}
