@@ -9,7 +9,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 
-const { patchConfigMock, kirocrewConfigMock, modelsMock } = vi.hoisted(() => ({
+const { updateDashboardMock, patchConfigMock, kirocrewConfigMock, modelsMock } = vi.hoisted(() => ({
+  updateDashboardMock: vi.fn(() => Promise.resolve({})),
   patchConfigMock: vi.fn(() => Promise.resolve({})),
   kirocrewConfigMock: vi.fn(() =>
     Promise.resolve({ agent: { model: 'auto', reasoning_effort: '' } })
@@ -29,7 +30,7 @@ vi.mock('../api/client', () => ({
     kirocrewConfig: kirocrewConfigMock,
     models: modelsMock,
     patchConfig: patchConfigMock,
-    updateDashboardConfig: () => Promise.resolve({}),
+    updateDashboardConfig: updateDashboardMock,
     tipsStatus: () => Promise.resolve({ enabled_config: true, opted_out: false }),
     tipsFeedback: () => Promise.resolve({ ok: true }),
     // The panel reads the feature-video cache on mount. Downloads OFF here, so
@@ -53,9 +54,9 @@ import { Provider } from 'react-redux'
 // not the app singleton: a shared store would carry `activeSlot` across suites.
 import { createTestStore } from './helpers'
 
-function wrap(ui: React.ReactElement, sub = 'models') {
+function wrap(ui: React.ReactElement, sub = 'models', store = createTestStore()) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(<MemoryRouter initialEntries={[`/settings?tab=chat&sub=${sub}`]}><Provider store={createTestStore()}><QueryClientProvider client={qc}><UIModeProvider>{ui}</UIModeProvider></QueryClientProvider></Provider></MemoryRouter>)
+  return render(<MemoryRouter initialEntries={[`/settings?tab=chat&sub=${sub}`]}><Provider store={store}><QueryClientProvider client={qc}><UIModeProvider>{ui}</UIModeProvider></QueryClientProvider></Provider></MemoryRouter>)
 }
 
 const seed = (agent: Record<string, unknown>) =>
@@ -245,4 +246,57 @@ describe('ChatPanel — default reasoning effort', () => {
     fireEvent.click(screen.getByRole('option', { name: 'High' }))
     expect(await screen.findByText(/Failed to save default reasoning effort/)).toBeInTheDocument()
   })
+})
+
+describe('ChatPanel harness defaults', () => {
+  it('shows the next model independently of the saved choice', async () => {
+    seed({ acp_backend: 'claude', model: 'claude-opus-4.8', reasoning_effort: 'high' })
+    wrap(<ChatPanel />)
+    expect(await screen.findByTestId('effective-chat-model')).toHaveTextContent('claude-opus-4.8')
+  })
+
+  it('keeps an unavailable choice and reports the harness fallback', async () => {
+    seed({ acp_backend: 'claude', model: 'retired-model', reasoning_effort: 'high' })
+    wrap(<ChatPanel />)
+    await waitFor(() => expect(screen.getByTestId('effective-chat-model')).toHaveTextContent(/unavailable/i))
+    expect(screen.getByTestId('effective-chat-model')).toHaveTextContent(/default/i)
+    expect(await screen.findByRole('combobox', { name: 'Default Model' })).toHaveTextContent('retired-model')
+  })
+})
+
+it('offers a Codex model once and keeps its effort separate', async () => {
+  seed({ acp_backend: 'codex', model: 'gpt-test', reasoning_effort: 'high' })
+  modelsMock.mockResolvedValueOnce([
+    { model_name: 'auto', description: 'Default' },
+    { model_name: 'gpt-test[low]', description: 'Low' },
+    { model_name: 'gpt-test[high]', description: 'High' },
+  ])
+  wrap(<ChatPanel />)
+  expect(await screen.findByTestId('effective-chat-model')).toHaveTextContent('gpt-test')
+  const options = await openSelect('Default Model')
+  expect(options.filter(row => row.textContent?.includes('gpt-test'))).toHaveLength(1)
+})
+
+it('distinguishes the live session model from the next chat default', async () => {
+  seed({ acp_backend: 'claude', model: 'claude-opus-4.8', reasoning_effort: 'high' })
+  const { dashboard, chat } = createTestStore().getState()
+  const store = createTestStore({
+    chat: { ...chat, activeSlot: 'current' },
+    dashboard: { ...dashboard, slots: [
+      { key: 'other', messages: 1, running: false, served_model: 'other-model' },
+      { key: 'current', messages: 2, running: false, model: 'auto', served_model: 'gpt-test' },
+    ] },
+  })
+  wrap(<ChatPanel />, 'models', store)
+  expect(await screen.findByTestId('served-chat-model')).toHaveTextContent('gpt-test')
+  expect(await screen.findByTestId('effective-chat-model')).toHaveTextContent('claude-opus-4.8')
+})
+
+it('enables automatic limit continuation by default and saves an opt-out', async () => {
+  wrap(<ChatPanel />)
+  const toggle = await screen.findByRole('switch', { name: 'Resume after a usage limit' })
+  await waitFor(() => expect(toggle).toBeEnabled())
+  expect(toggle).toHaveAttribute('aria-checked', 'true')
+  fireEvent.click(toggle)
+  await waitFor(() => expect(updateDashboardMock).toHaveBeenCalledWith({ auto_continue_on_limit: false }))
 })

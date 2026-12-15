@@ -1182,8 +1182,16 @@ class KiroCrewConfig:
         # precedence tier to the namespace that will run it and let an out-of-scope
         # tier defer to the next candidate. The surviving pin is scoped BEFORE
         # translation because translating a foreign id can make it look native.
+        from kiro_crew.config.harness_defaults import available_default
+
         for candidate, pin_source in candidates:
             m = model_scope.scoped_pin(candidate, namespace, source=pin_source)
+            if (
+                pin_source == "agent.model"
+                and namespace == capabilities_for(self.agent.acp_backend).model_id_namespace
+                and not available_default(m, self.agent.acp_backend)
+            ):
+                continue
             if m:
                 break
         else:
@@ -1270,6 +1278,10 @@ class KiroCrewConfig:
         template = dispatch_kiro_agent(crew.kiro_agent) if crew is not None else (agent or "")
         if template in BACKGROUND_WORKER_AGENTS:
             return self.agent.resolve_effort("background")
+        from kiro_crew.config.harness_defaults import available_default
+
+        if not available_default(self.agent.model, self.agent.acp_backend):
+            return ""
         return self.agent.reasoning_effort
 
     @staticmethod

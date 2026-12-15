@@ -15,9 +15,10 @@ import { setConfigPathValue, type useOptimisticConfigPaths } from './useOptimist
 import { sameAsBackgroundEffortLabels, sameAsBackgroundModelLabels } from './backgroundFollowerLabels'
 import { useAvailableModelsQuery } from '../../hooks/useAvailableModels'
 import { EFFORT_LEVELS, effortLabel, modelSupportsEffort } from '../../lib/effort'
+import { acpBackendName, configuredAcpBackend } from '../../api/acpBackend'
 import { normalizeModelKey } from '../../lib/model'
 import { fmtNumber } from '../../i18n/format'
-import { hiddenIdsFor, hiddenModelMatcher, normalizeHiddenModels } from '../../hooks/useInteractiveModels'
+import { hiddenIdsFor, hiddenModelMatcher, modelWithoutEffort, normalizeHiddenModels } from '../../hooks/useInteractiveModels'
 import { i18nT } from '../../i18n/t'
 import type { KiroCrewAgent } from '../../components/AgentSelector'
 import { OPTIMIZER_AGENT, type KirocrewConfigShape } from './chatPanelOptions'
@@ -248,7 +249,8 @@ export function useChatPanelModelDefaults({
   // render as the 'auto' option rather than as a missing selection.
   const defaultModel = mcCfg?.agent?.model || 'auto'
   const shownDefaultModel = overlay.shown('agent.model', defaultModel)
-  const modelOptions = availableModels.map(m => m.name)
+  const offeredModels = [...new Set(availableModels.map(m => modelWithoutEffort(m.name)))]
+  const modelOptions = [...offeredModels]
   // A model the live backend no longer advertises must still be selectable,
   // otherwise the select would silently jump to another entry and a stray
   // change event would overwrite the user's stored choice. Both the SHOWN and
@@ -361,7 +363,16 @@ export function useChatPanelModelDefaults({
   // disabled with an explanatory hint. Gated on the SHOWN model so the row's
   // enabled state tracks the trigger the user is looking at, not a value the
   // refetch has yet to replace.
-  const effortSupported = modelSupportsEffort(shownDefaultModel)
+  const harnessName = mcCfg ? acpBackendName({ id: configuredAcpBackend(mcCfg) }) : ''
+  const catalogReady = availableModelsQ.isSuccess && !availableModelsQ.isDegraded &&
+    availableModels.some(model => model.name !== 'auto')
+  const unavailable = catalogReady && globalKey !== 'auto' &&
+    !offeredModels.some(model => normalizeModelKey(model) === globalKey)
+  const effectiveModel = (agentPinOverrides || globalKey === 'auto') && resolvedKey && resolvedKey !== 'auto'
+    ? resolvedModel
+    : unavailable || globalKey === 'auto' ? '' : defaultModel
+  const showEffective = !!harnessName && catalogReady && !pinReadsInFlight && !defaultModelMut.isPending
+  const effortSupported = modelSupportsEffort(shownDefaultModel) && (!unavailable || shownDefaultModel !== defaultModel)
   const defaultEffortOpts = optimisticConfigOpts('agent.reasoning_effort', () =>
     i18nT('pages.settings.chatPanel.failed_to_save_default_reasoning_effort')
   )
@@ -536,6 +547,7 @@ export function useChatPanelModelDefaults({
   return {
     availableModelsQ, availableModels, selectedModelIds, modelPickerSummary, toggleVisibleModel,
     selectAllModels, deselectAllModels, shownDefaultModel, modelOptions, defaultModelMut, agentsQ,
+    showEffective, effectiveModel, unavailable, harnessName,
     pinAgentName, pinAgent, resolvedQ, pinReadsInFlight, pinReadsFailed, resolvedModel,
     memberPinOverrides, showPinNotice, clearAgentPinMut, clearAgentPinError, shownDefaultEffort,
     effortSupported, defaultEffortMut, shownBackgroundModel, shownSubagentModel, roleModelLabels,

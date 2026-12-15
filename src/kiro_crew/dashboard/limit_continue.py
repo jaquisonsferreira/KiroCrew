@@ -16,8 +16,7 @@ keeps answering it for a few minutes (or until a turn after the continued one st
 from a small record apart from the wait, so a Cancel that reaches the gateway after the
 wait ended still learns the continue went ahead. A message typed meanwhile, a
 closed chat, a turn already running, a conductor mode "Pause all" holding the
-chat, a relay archive or a gateway shutting down makes it do nothing. Nothing is
-armed unless a person presses the button.
+chat, a relay archive or a gateway shutting down makes it do nothing. Owner chats can also arm on a terminal usage limit.
 
 The wait is a timer in the running gateway. A restart drops it and the row keeps
 ``reset_at``, so the card offers the button again. The wait holds the chat only
@@ -89,6 +88,7 @@ class _Armed:
     handle: asyncio.TimerHandle | None = None
     #: The timer ran out and the continue is under way; a second wake does nothing.
     firing: bool = False
+    automatic: bool = False
     #: Cancel was pressed (or a later wait replaced this one): the continue must not queue.
     cancelled: bool = False
     #: The continue passed its last check and queued the turn: Cancel cannot stop it now.
@@ -245,6 +245,7 @@ def _may_continue(state: DashboardState, armed: _Armed, slot: Any) -> bool:
 
     return (
         not armed.cancelled
+        and (not armed.automatic or _automatic_enabled())
         and state._slots.get(armed.key) is slot
         and armed.holds(slot)
         and not is_relay_archive(slot)
@@ -316,6 +317,52 @@ def _wake(state: DashboardState, armed: _Armed) -> None:
     task = armed.loop.create_task(_fire(state, armed))
     _FIRING.add(task)
     task.add_done_callback(_FIRING.discard)
+
+
+def _automatic_enabled() -> bool:
+    from kiro_crew.config import load_memo
+    from kiro_crew.config.loader import KiroCrewConfig
+
+    try:
+        return (
+            load_memo.memoized(
+                "dashboard.auto_continue_on_limit",
+                KiroCrewConfig.load,
+                lambda cfg: cfg.dashboard.auto_continue_on_limit,
+            )
+            is True
+        )
+    except (OSError, ValueError, RuntimeError, AttributeError):
+        logger.warning("Cannot read automatic usage limit preference", exc_info=True)
+        return False
+
+
+def cancel_automatic() -> bool:
+    removed = False
+    for key, armed in list(_ARMED.items()):
+        if armed.automatic and cancel(key):
+            removed = True
+    return removed
+
+
+def arm_automatically(state: DashboardState, slot: Any) -> None:
+    from kiro_crew.dashboard.crew_api_app_turn import app_row_replay_refused
+
+    if (
+        getattr(slot, "_turn_owner_sent", False) is not True
+        or getattr(slot, "_app", "")
+        or slot._queue
+        or state._slots.get(slot.key) is not slot
+    ):
+        return
+    reset_at = limit_reset_of(slot.messages)
+    if reset_at is None or reset_at <= time.time() or not _automatic_enabled():
+        return
+    latest = next((row for row in reversed(slot.messages) if row.get("role") == "user"), None)
+    if app_row_replay_refused(slot, latest) or armed_resume_iso(slot) is not None:
+        return
+    arm(state, slot, reset_at).automatic = True
+    state.push_slots_update()
 
 
 def arm(state: DashboardState, slot: Any, reset_at: float) -> _Armed:

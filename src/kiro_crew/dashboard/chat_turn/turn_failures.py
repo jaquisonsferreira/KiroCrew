@@ -497,6 +497,10 @@ async def _on_acp_error_card(turn: _ChatTurn, exc) -> None:
             "msg msg-err",
             meta=_unentitled_meta,
         )
+        if getattr(exc, "usage_limit", False) is True and not _stop_pressed(turn):
+            from kiro_crew.dashboard.limit_continue import arm_automatically
+
+            arm_automatically(state, slot)
         # The turn ended on a terminal provider/runtime error the user
         # must act on (a 5xx/throttle timeout, an unentitled model, a
         # malformed-request rejection). Ring the bell so an operator in

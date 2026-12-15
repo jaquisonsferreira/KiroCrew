@@ -118,6 +118,10 @@ class AgentConfig:
         default=DEFAULT_MODEL,
         metadata=_meta("Model", "LLM model identifier. 'auto' resolves from agent config."),
     )
+    harness_defaults: dict[str, dict[str, str]] = field(
+        default_factory=dict,
+        metadata=_meta("Harness defaults", "Saved chat model and reasoning effort by harness."),
+    )
     role_models: dict[str, str] = field(
         default_factory=dict,
         metadata=_meta(

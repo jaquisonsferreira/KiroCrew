@@ -407,6 +407,7 @@ export function AgentBackendTab() {
     // re-asks. That is why the picker looked like it needed a gateway restart:
     // the restart was just the next session spawn.
     void rereadModelsAfterSwitch(qc)
+    void qc.invalidateQueries({ queryKey: ['resolved-model'] })
     // The usage reading names whichever login the OLD harness ran on (kiro-cli's
     // or the Kiro sign-in's), and the Kiro sign-in card shows that name: drop it.
     qc.resetQueries({ queryKey: ['kiro-usage'] })
