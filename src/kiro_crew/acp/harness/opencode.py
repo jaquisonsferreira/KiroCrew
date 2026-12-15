@@ -561,7 +561,9 @@ def _opencode_seeded_deny_rules(config_content: str, setting_key: str) -> tuple[
     )
 
 
-def _opencode_routing_config(backend: str, deny_rules: Collection[str] = ()) -> str:
+def _opencode_routing_config(
+    backend: str, deny_rules: Collection[str] = (), *, model: str = ""
+) -> str:
     """The inline harness config that makes this session ask, as one env value.
 
     *deny_rules* are the tool ids the session's projection asks the harness itself to
@@ -612,6 +614,10 @@ def _opencode_routing_config(backend: str, deny_rules: Collection[str] = ()) -> 
         }
     else:
         merged[setting_key] = value
+    if backend == ACP_BACKEND_OPENCODE and model.startswith("openrouter/"):
+        from kiro_crew.openrouter import register_model
+
+        register_model(merged, model)
     return json.dumps(merged)
 
 
@@ -1073,8 +1079,11 @@ class OpencodeLaunch(ProcessAdapter):
         # member promises. OFF-LOOP: the read-back spawns a short-lived child, and a
         # synchronous spawn on the gateway loop is the stall this path guards
         # against everywhere else.
-        self._config_content = _opencode_routing_config(
-            self.backend, getattr(session, "_session_harness_deny_rules", ())
+        self._config_content = await asyncio.to_thread(
+            _opencode_routing_config,
+            self.backend,
+            getattr(session, "_session_harness_deny_rules", ()),
+            model=getattr(session, "_model", "") or "",
         )
         # Hold the checkout's own project config (its ``opencode.json(c)`` /
         # ``.opencode`` plugins and MCP servers) when the folder HAS such config the
@@ -1224,6 +1233,9 @@ class OpencodeLaunch(ProcessAdapter):
         verified one. The project-config hold rides here too, the same value the
         read-back verified against, so the spawn loads exactly the layers that child did.
         """
+        from kiro_crew.openrouter import apply_account
+
+        apply_account(env)
         if self._config_content:
             env[_ENV_OPENCODE_CONFIG_CONTENT] = self._config_content
         if self._disable_project_config:

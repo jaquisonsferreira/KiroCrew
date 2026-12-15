@@ -4,6 +4,7 @@ from collections.abc import Mapping
 
 from kiro_crew.acp_backends import (
     ACP_BACKEND_CLAUDE,
+    ACP_BACKEND_OPENCODE,
     ACP_BACKENDS_MODEL_EFFORT_PAIR_IDS,
     DEFAULT_ACP_BACKEND,
     backend_from_stored,
@@ -113,6 +114,11 @@ def available_default(model: str, backend: str) -> bool:
     advertised = model_registry.advertised_models(namespace)
     if not advertised:
         return True
+    if backend == ACP_BACKEND_OPENCODE and model.startswith("openrouter/"):
+        from kiro_crew.openrouter import catalog_model
+
+        if catalog_model(model) is not None:
+            return True
     return any(
         resolve_pin_spelling_on(candidate, advertised, backend=backend)
         for candidate in (model, model_registry.to_provider_id(model, namespace))

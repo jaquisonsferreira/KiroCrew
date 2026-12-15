@@ -1,3 +1,4 @@
+import { OpenRouterMeter } from '../../pages/developer/OpenRouterCard'
 import { useQuery } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -174,6 +175,7 @@ export function ProviderLimits({ collapsed, kiro, onKiro }: {
   return <div className="flex min-w-0 flex-col gap-0.5 empty:hidden" data-testid="provider-limits">
     <AccountMeter backend="codex" collapsed={collapsed} now={now} />
     <AccountMeter backend="claude" collapsed={collapsed} now={now} />
+    <OpenRouterMeter collapsed={collapsed} />
     {balance !== null && <Btn type="button" className={triggerStyle(collapsed)} onClick={onKiro}
       aria-label={`${acpBackendName({ id: 'kas' })} · ${left(balance)}`}>
       <Meter backend="kas" value={balance} collapsed={collapsed} />

@@ -50,6 +50,14 @@ qualified and ARN branches from the same `QUALIFIED_MODEL_PATTERN` and
 refuses and a sibling accepts, and a saved `agent.role_models.subagent_light`
 pin passes the re-check a light spawn runs on it.
 
+No painel do OpenRouter, a consulta a `GET /api/openrouter?view=models` lê o
+catálogo público de modelos de texto com ferramentas. A lista validada fica em
+`openrouter-models.json` e permite conservar o padrão escolhido mesmo quando
+o OpenCode ainda anuncia uma lista antiga. Com uma conta ativa, a inicialização
+do OpenCode acrescenta a definição do modelo selecionado a
+`provider.openrouter.models` antes da verificação da configuração. A seleção
+final continua dependendo do identificador anunciado na nova sessão ACP.
+
 `POST /api/spawn` also checks a qualified id against the backend the request
 names (each `spawn_run` batch entry is its own request). A backend that does not
 resolve its model from an advertised list refuses it, unless it takes its model

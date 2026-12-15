@@ -6,6 +6,13 @@
 
 import type { ClientTransport } from './transport'
 
+export type OpenRouterCatalog = {
+  stale: boolean
+  models: { model_name: string; display_name: string; context: number; output: number; reasoning: boolean }[]
+}
+export type OpenRouterAccounts = { accounts: string[]; active: string }
+export type OpenRouterChange = { action: 'add'; name: string; key: string } | { action: 'select' | 'remove'; name: string }
+
 export type SketchKind = 'note' | 'text' | 'sticker' | 'rectangle' | 'circle' | 'ellipse' | 'diamond' | 'triangle' | 'inverted' | 'star' | 'pen' | 'marker' | 'arrow' | 'line'
 export type SketchColor = 'lemon' | 'peach' | 'rose' | 'violet' | 'sky' | 'mint' | 'ink'
 export type SketchItem = {
@@ -473,6 +480,12 @@ export function createConfigEndpoints({ post, put, j, jfetch: fetch }: ClientTra
       fetch(`/api/bot-permissions?${new URLSearchParams({ name })}`).then(j) as Promise<BotAccess>,
     saveBotPermissions: (bot: string, policy: BotPolicy, revision: string) =>
       post('/api/bot-permissions', { bot, policy, revision }).then(j) as Promise<Omit<BotAccess, 'approval'>>,
+    openRouterModels: () => fetch('/api/openrouter?view=models').then(j) as Promise<OpenRouterCatalog>,
+    openRouterAccounts: () => fetch('/api/openrouter').then(j) as Promise<OpenRouterAccounts>,
+    openRouterBalance: () => fetch('/api/openrouter?view=balance').then(j) as Promise<{ limit: number | null; remaining: number | null; usage: number }>,
+    changeOpenRouter: (change: OpenRouterChange) => fetch('/api/openrouter', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change),
+    }).then(j) as Promise<OpenRouterAccounts>,
     composioCatalog: () => fetch('/api/composio?view=catalog').then(j) as Promise<{ apps: ComposioListing[] }>,
     composioTools: (app: string, search: string, cursor: string) =>
       fetch(`/api/composio?${new URLSearchParams({view: 'tools', app, search, cursor})}`).then(j) as Promise<{ tools: ComposioTool[]; cursor: string }>,

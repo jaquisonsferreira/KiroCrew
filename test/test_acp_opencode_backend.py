@@ -57,6 +57,10 @@ def _no_ambient_opencode_env(monkeypatch):
 class TestResolutionLadder:
     """Three rungs, and the harness's own spelling for the override variable."""
 
+    @pytest.fixture(autouse=True)
+    def _isolated_home(self, monkeypatch, tmp_path):
+        monkeypatch.setenv("HOME", str(tmp_path))
+
     def test_an_executable_override_wins(self, monkeypatch, tmp_path):
         """The override outranks the two rungs below it.
 

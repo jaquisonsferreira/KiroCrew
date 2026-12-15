@@ -7,8 +7,7 @@ model; only memory embeddings can opt into an Ollama server
 [Pi](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent), and
 [goose](https://block.github.io/goose/). Each keeps its own provider
 configuration and credentials. Kiro Crew starts the harness, and the chat model
-picker lists the models that harness advertises. Kiro Crew holds no LM Studio,
-OpenRouter, or Ollama key and needs no setting of its own for any of them;
+picker lists the models that harness advertises. O OpenCode também pode usar uma chave do OpenRouter guardada no cofre do Kiro Crew.
 `agent.provider` stays `"acp"` throughout, and `agent.acp_backend` is the only
 choice that changes.
 
@@ -199,6 +198,34 @@ its server settings
 
 Create a key on the [OpenRouter keys page](https://openrouter.ai/settings/keys)
 first.
+
+### OpenRouter no painel do Kiro Crew
+
+Em **Configurações → Agent Harness → OpenCode**, adicione um nome e uma chave.
+O painel verifica a chave no OpenRouter antes de salvá-la no cofre. A última
+conta adicionada fica ativa. A troca afeta os novos processos do OpenCode.
+Processos já iniciados
+mantêm a chave anterior. Remover a conta ativa deixa a escolha vazia e
+permite que o OpenCode use as próprias credenciais. A remoção local não
+revoga uma chave no provedor.
+
+Use **Explorar modelos** para pesquisar o catálogo público do OpenRouter antes de
+adicionar uma chave. A busca aceita o nome ou o identificador do modelo. A
+lista inclui modelos de texto com ferramentas e identificadores compatíveis
+com o Kiro Crew. A disponibilidade na sua conta depende do provedor.
+
+Com o OpenCode e a conta ativos, selecione o padrão para novas sessões. O Kiro
+Crew registra o modelo escolhido na configuração do processo, sem editar
+`opencode.json`. **Atualizar modelos** consulta o catálogo novamente. Se a
+consulta falhar, o painel identifica a última lista salva. A barra lateral
+mostra o limite restante da chave em dólares. Para chaves sem limite definido,
+mostra o gasto informado pelo provedor.
+
+No macOS, é possível manter o OpenCode 2 no terminal e instalar a versão
+compatível apenas para o Kiro Crew com
+`npm install --prefix "$HOME/.local/share/kirocrew/opencode" opencode-ai@1.19.6`.
+A variável explícita `OPENCODE_BIN` tem prioridade sobre essa instalação.
+Reinicie o gateway se ele já tiver localizado outro binário.
 
 ### Through OpenCode
 
