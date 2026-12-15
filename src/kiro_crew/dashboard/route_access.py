@@ -73,7 +73,9 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     ("POST", "/api/composio/tool"): RouteAccess("composio.tool", UNSTABLE),
     ("GET", "/api/openrouter"): RouteAccess("openrouter.read", UNSTABLE),
     ("POST", "/api/openrouter"): RouteAccess("openrouter.update", UNSTABLE),
-    ("GET", "/api/acp-backends/{backend}/accounts/limits"): RouteAccess("accounts.limits", UNSTABLE),
+    ("GET", "/api/acp-backends/{backend}/accounts/limits"): RouteAccess(
+        "accounts.limits", UNSTABLE
+    ),
     ("GET", "/api/acp-backends/{backend}/accounts"): RouteAccess("accounts.list", UNSTABLE),
     ("POST", "/api/acp-backends/{backend}/accounts"): RouteAccess("accounts.update", UNSTABLE),
     # Owner dashboard only (handlers/soft_confirm_rows.py). The write turns one
