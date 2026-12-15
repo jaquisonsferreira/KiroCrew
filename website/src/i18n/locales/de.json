@@ -1,5 +1,9 @@
 {
   "providerQueue": {
+    "auth": "Prüfe API-Schlüssel und Region für diese Basis-URL.",
+    "rate": "Zu viele Anfragen. Versuche es später erneut.",
+    "network": "Sichere Verbindung fehlgeschlagen. Prüfe Basis-URL und Verbindung.",
+    "suggestions": "Vorschläge aus der MiMo-Dokumentation. Zugriff ungeprüft.",
     "enable": "Aktivieren",
     "title": "Kontopriorität",
     "first": "Als Hauptkonto festlegen",

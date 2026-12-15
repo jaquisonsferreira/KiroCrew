@@ -25,7 +25,22 @@ async def api_openrouter(request: web.Request) -> web.Response:
                 raise ValueError
             if request.query.get("view") == "providers":
                 if body.get("action") == "discover":
-                    result = await opencode_accounts.discover(body)
+                    try:
+                        result = await opencode_accounts.discover(body)
+                    except openrouter.Unavailable as exc:
+                        code = (
+                            exc.code
+                            if isinstance(exc, opencode_accounts.ProviderError)
+                            else "provider_catalog_unavailable"
+                        )
+                        status = (
+                            exc.status if isinstance(exc, opencode_accounts.ProviderError) else None
+                        )
+                        return web.json_response(
+                            {"code": code, "error": code, "upstreamStatus": status},
+                            status=502,
+                            headers={"Cache-Control": "no-store"},
+                        )
                 else:
                     result = await asyncio.to_thread(opencode_accounts.change, body)
             else:

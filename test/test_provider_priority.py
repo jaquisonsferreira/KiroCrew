@@ -236,3 +236,42 @@ async def test_owner_manages_providers_without_returning_keys(tmp_path, monkeypa
         assert balance == {"name": "demo", "provider": "mimo"}
         for url in ("http://example.org", "https://a:b@example.org", "https://example.org?key=x"):
             assert (await client.post(path, json=dict(body, url=url, name="other"))).status == 400
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "status,code",
+    [
+        (401, "provider_auth_failed"),
+        (403, "provider_auth_failed"),
+        (404, "provider_catalog_unavailable"),
+        (429, "provider_rate_limited"),
+    ],
+)
+async def test_discovery_reports_provider_status_without_echoing_request(
+    tmp_path, monkeypatch, status, code
+):
+    from unittest.mock import AsyncMock
+
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+
+    from kiro_crew.dashboard.handlers import openrouter as handler
+
+    monkeypatch.setattr(handler.opencode_accounts, "config_dir", lambda: tmp_path)
+    monkeypatch.setattr(handler, "_deny_non_owner", AsyncMock(return_value=None))
+    monkeypatch.setattr(handler, "is_host_owner_dashboard_request", lambda request: True)
+
+    async def models(request):
+        return web.json_response({"error": request.headers["Authorization"]}, status=status)
+
+    app = web.Application()
+    app.router.add_get("/v1/models", models)
+    app.router.add_post("/api/openrouter", handler.api_openrouter)
+    async with TestClient(TestServer(app)) as client:
+        body = dict(
+            action="discover", provider="mimo", key="synthetic", url=str(client.make_url("/v1"))
+        )
+        response = await client.post("/api/openrouter?view=providers", json=body)
+        assert response.status == 502
+        assert await response.json() == {"code": code, "error": code, "upstreamStatus": status}

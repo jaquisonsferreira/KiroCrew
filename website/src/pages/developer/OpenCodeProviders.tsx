@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
+import { apiErrorCode } from '../../api/apiError'
 import { api } from '../../api/client'
 import type { ProviderAccount, ProviderChange, ProviderDraft } from '../../api/client/config'
 import { useConfirm } from '../../components/ConfirmDialog'
@@ -30,25 +31,27 @@ function ProviderEditor({ row, presets, names, busy, save, close }: {
   }))
   const [models, setModels] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
-  const [offline, setOffline] = useState(false)
+  const [issue, setIssue] = useState('')
+  const suggest = issue && draft.provider === 'mimo' && [presets.mimo, ...regions].includes(draft.url.trim().replace(/\/+$/, ''))
+  const choices = suggest ? ['mimo-v2.6-pro', 'mimo-v2.6-flash'] : models
   const legacy = useQuery({ queryKey: ['openrouter', 'accounts'], queryFn: () => api.openRouterAccounts(), enabled: draft.provider === 'openrouter', retry: false })
   function update(values: Partial<ProviderDraft>) {
     if ('url' in values || 'legacy' in values || 'key' in values) {
       setModels([])
-      setOffline(false)
+      setIssue('')
     }
     setDraft({ ...draft, ...values })
   }
   async function discover() {
     setLoading(true)
-    setOffline(false)
+    setIssue('')
     setModels([])
     try {
       const result = await api.discoverOpenCodeModels(draft)
       setModels(result.models)
-      setOffline(result.models.length === 0)
-    } catch {
-      setOffline(true)
+      if (!result.models.length) setIssue('provider_catalog_unavailable')
+    } catch (error) {
+      setIssue(apiErrorCode(error) || 'provider_catalog_unavailable')
     } finally {
       setLoading(false)
     }
@@ -80,10 +83,18 @@ function ProviderEditor({ row, presets, names, busy, save, close }: {
         <label className="min-w-0 flex-1">{t('providerQueue.model')}<input aria-label={t('providerQueue.model')} className={field} required value={draft.model} onChange={event => update({ model: event.target.value })} /></label>
         <Btn type="button" disabled={!draft.url || loading} onClick={() => void discover()}>{t('providerQueue.discover')}</Btn>
       </div>
-      {models.length > 0 && <div className="col-span-2 max-h-32 overflow-y-auto rounded-lg border border-border">
-        {models.filter(model => model.toLowerCase().includes(draft.model.toLowerCase())).map(model => <Btn key={model} type="button" className="w-full justify-start break-all text-left" onClick={() => update({ model })}>{model}</Btn>)}
+      {issue && <div className="col-span-2 space-y-1">
+        <ErrorNotice variant="inline" noHandoffReason="Account details must stay in this form." message={
+          issue === 'provider_auth_failed' ? t('providerQueue.auth')
+            : issue === 'provider_rate_limited' ? t('providerQueue.rate')
+              : issue === 'provider_tls_failed' || issue === 'provider_connection_failed' ? t('providerQueue.network')
+                : t('providerQueue.manual')
+        } />
+        {suggest && <p className="text-muted">{t('providerQueue.suggestions')}</p>}
       </div>}
-      {offline && <p role="status" className="col-span-2 text-muted">{t('providerQueue.manual')}</p>}
+      {choices.length > 0 && <div className="col-span-2 max-h-32 overflow-y-auto rounded-lg border border-border">
+        {choices.filter(model => suggest || model.toLowerCase().includes(draft.model.toLowerCase())).map(model => <Btn key={model} type="button" className="w-full justify-start break-all text-left" onClick={() => update({ model })}>{model}</Btn>)}
+      </div>}
       <div className="col-span-2 flex justify-end gap-2"><Btn type="button" onClick={close}>{t('providerQueue.cancel')}</Btn><Btn type="submit" primary>{t('providerQueue.save')}</Btn></div>
     </fieldset>
   </form>

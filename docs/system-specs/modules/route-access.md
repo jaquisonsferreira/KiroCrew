@@ -252,7 +252,10 @@ app.router.add_post("/api/widgets/{widget_id}/reset", handlers.api_widget_reset)
 
 A mesma política de proprietário local protege `?view=providers`. O GET lista
 contas sem chaves e URLs predefinidas. O POST administra a ordem, os dados e
-a ativação ou consulta `/models` com `discover`. O GET `?view=provider-balance`
+a ativação ou consulta `/models` com `discover`. Se a consulta falhar, o painel
+recebe HTTP 502 com um código do provedor e `upstreamStatus` quando disponível.
+O corpo remoto e as credenciais ficam fora da resposta. Uma recusa de acesso
+do provedor não encerra a sessão local do painel. O GET `?view=provider-balance`
 aceita `slot` e consulta somente a conta selecionada ou a principal. As
 respostas usam `Cache-Control: no-store`.
 

@@ -200,6 +200,9 @@ its server settings
 2. Escolha Xiaomi MiMo, confira a URL base do seu plano, dê um nome à conta e
    informe a chave. Para o Token Plan, use o endereço da região contratada
    indicado no [guia da Xiaomi](https://mimo.mi.com/docs/en-US/integration/opencode).
+   Para Singapura, selecione `token-plan-sgp` antes de digitar a chave.
+   A mudança de endereço limpa a chave. Um catálogo indisponível permite
+   escolher uma sugestão da documentação, sem confirmar acesso ao modelo.
 3. Use **Buscar modelos** e selecione um resultado ou informe o ID manualmente.
    Essa consulta verifica o catálogo. A autorização para gerar respostas depende
    do modelo e do plano. Salvar uma conta não envia um prompt.

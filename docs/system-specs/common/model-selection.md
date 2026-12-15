@@ -72,6 +72,11 @@ O formulário do OpenRouter mantém o nome e a chave em caso de falha e
 limpa os campos somente depois da confirmação do cadastro. As ações de
 conta e a seleção de modelos nos dois catálogos usam o componente `Btn`.
 
+Se a consulta falhar ou retornar uma lista vazia em um endereço oficial da
+MiMo, o painel separa as sugestões da [documentação do OpenCode](https://mimo.mi.com/docs/en-US/integration/opencode)
+dos resultados confirmados. Só o usuário escolhe o ID. O painel não tenta
+a mesma chave em outra região.
+
 `POST /api/spawn` also checks a qualified id against the backend the request
 names (each `spawn_run` batch entry is its own request). A backend that does not
 resolve its model from an advertised list refuses it, unless it takes its model

@@ -1,5 +1,9 @@
 {
   "providerQueue": {
+    "auth": "Verifica la chiave API e la regione di questo URL di base.",
+    "rate": "Troppe richieste. Riprova più tardi.",
+    "network": "Connessione sicura non riuscita. Verifica URL di base e connessione.",
+    "suggestions": "Suggerimenti dalla documentazione MiMo. Accesso non verificato.",
     "enable": "Attiva",
     "title": "Priorità degli account",
     "first": "Imposta come principale",

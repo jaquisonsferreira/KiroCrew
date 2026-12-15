@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 import aiohttp
 
 from kiro_crew import openrouter
+from kiro_crew._ssl_compat import system_trust_context
 from kiro_crew.config.paths import config_dir
 from kiro_crew.secrets import SecretVault
 from kiro_crew.validation import QUALIFIED_MODEL_PATTERN
@@ -251,21 +252,40 @@ async def discover(body: dict[str, object]) -> dict[str, object]:
     return {"models": models}
 
 
+class ProviderError(openrouter.Unavailable):
+    def __init__(self, code: str, status: int | None = None):
+        self.code = code
+        self.status = status
+        super().__init__(code)
+
+
 async def _get(url: str, key: str) -> object:
     headers = {"Authorization": "Bearer " + key} if key else {}
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12)) as client:
-            async with client.get(url, headers=headers, allow_redirects=False) as response:
+            context = await asyncio.to_thread(system_trust_context)
+            async with client.get(
+                url, headers=headers, ssl=context, allow_redirects=False
+            ) as response:
                 if response.status != 200:
-                    raise openrouter.Unavailable
+                    code = {
+                        401: "provider_auth_failed",
+                        403: "provider_auth_failed",
+                        429: "provider_rate_limited",
+                    }.get(response.status, "provider_catalog_unavailable")
+                    raise ProviderError(code, response.status)
                 raw = bytearray()
                 async for chunk in response.content.iter_chunked(65536):
                     raw.extend(chunk)
                     if len(raw) > 8 * 1024 * 1024:
                         raise openrouter.Unavailable
                 return json.loads(raw)
-    except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
-        raise openrouter.Unavailable from exc
+    except aiohttp.ClientSSLError as exc:
+        raise ProviderError("provider_tls_failed") from exc
+    except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+        raise ProviderError("provider_connection_failed") from exc
+    except (ValueError, RecursionError) as exc:
+        raise ProviderError("provider_catalog_unavailable") from exc
 
 
 def deepseek_amount(data: object) -> dict[str, object]:

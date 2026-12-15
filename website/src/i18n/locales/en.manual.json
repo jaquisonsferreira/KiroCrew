@@ -1,5 +1,9 @@
 {
   "providerQueue": {
+    "auth": "Check the API key and region for this base URL.",
+    "rate": "Too many requests. Try again later.",
+    "network": "Could not connect securely. Check the base URL and connection.",
+    "suggestions": "MiMo suggestions from the documentation. Access has not been verified.",
     "enable": "Enable",
     "title": "Account priority",
     "first": "Make primary",
