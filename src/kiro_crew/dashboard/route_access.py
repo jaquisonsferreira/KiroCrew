@@ -71,6 +71,8 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     ("POST", "/api/flow-events"): RouteAccess("event_flows.receive", UNSTABLE),
     ("POST", "/api/bot-computer/tool"): RouteAccess("bot_computer.tool", UNSTABLE),
     ("POST", "/api/composio/tool"): RouteAccess("composio.tool", UNSTABLE),
+    ("GET", "/api/openrouter"): RouteAccess("openrouter.read", UNSTABLE),
+    ("POST", "/api/openrouter"): RouteAccess("openrouter.update", UNSTABLE),
     ("GET", "/api/acp-backends/{backend}/accounts/limits"): RouteAccess("accounts.limits", UNSTABLE),
     ("GET", "/api/acp-backends/{backend}/accounts"): RouteAccess("accounts.list", UNSTABLE),
     ("POST", "/api/acp-backends/{backend}/accounts"): RouteAccess("accounts.update", UNSTABLE),

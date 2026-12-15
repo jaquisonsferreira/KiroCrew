@@ -171,6 +171,15 @@ async def test_owner_only_and_no_key_disclosure(tmp_path, monkeypatch):
         assert handler.openrouter.accounts() == {"active": "team", "accounts": ["team"]}
 
 
+@pytest.mark.parametrize(
+    "method,action", [("GET", "openrouter.read"), ("POST", "openrouter.update")]
+)
+def test_openrouter_route_labels(method: str, action: str) -> None:
+    from kiro_crew.dashboard.route_access import ROUTES, UNSTABLE, RouteAccess
+
+    assert ROUTES[(method, "/api/openrouter")] == RouteAccess(action, UNSTABLE)
+
+
 def test_only_opencode_receives_active_key(tmp_path, monkeypatch):
     from kiro_crew import openrouter
     from kiro_crew.acp.harness.opencode import OpencodeLaunch

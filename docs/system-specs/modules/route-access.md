@@ -247,3 +247,9 @@ app.router.add_post("/api/widgets/{widget_id}/reset", handlers.api_widget_reset)
 ### Fluxos por evento
 
 `event_flows.manage` identifica o POST em `/api/event-flows` e o WebSocket GET em `/api/event-flows/live`, exclusivos do proprietário do host. `event_flows.receive` identifica o POST externo em `/api/flow-events`, autenticado por assinatura HMAC do corpo bruto e independente de cookies. Só esse método na rota exata dispensa a autenticação e a verificação de origem do painel. A rota de recebimento não concede acesso à configuração dos fluxos.
+
+## OpenRouter
+
+O painel usa `GET /api/openrouter` (`openrouter.read`) para consultar contas,
+saldo e catálogo e `POST /api/openrouter` (`openrouter.update`) para adicionar,
+ativar ou remover contas. Ambas as rotas são `UNSTABLE` e exigem o proprietário.
