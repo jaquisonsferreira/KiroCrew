@@ -168,7 +168,20 @@ Onto that base:
    only the store declares) is reconciled first by the step 2 rule: `timeout`,
    `disabled` and (from a declaring entry) `disabledTools` follow the store, and
    one the store has since dropped is removed, so a tool switched back on in the
-   MCP tab is on for the agent again. A name a scope global claimed keeps that
+   MCP tab is on for the agent again. A store entry declaring a server under a
+   name without a `/` that no app and no scope global declares (a stub that only
+   turns tools off declares nothing) has its `command`, `args`, `env`, `url` and
+   `headers` projected the same way: deleting the last argument or variable in the
+   MCP tab's editor, or switching to another program, to a URL or back to a
+   command, reaches the agent too. A name
+   with a `/` whose launch was edited is mounted afresh instead (*A raw store
+   key adopts its own rendering* below).
+   Edition-supplied names are skipped, and so is every name in a pass where a
+   scope global file was ignored or held other keys but no `mcpServers` object,
+   since that file says nothing about what it declares (an absent file or a
+   readable `{}` declares none). A failed lookup of the edition's provider
+   globals (step 3) reads as none, so it does not stop the projection.
+   A name a scope global claimed keeps that
    global's value for a key the store leaves out. On an edition-supplied name
    the store's `env` is merged over the `env` the edition ships instead of
    replacing it, so the store's keys win and the edition's other keys stay.
@@ -210,7 +223,10 @@ removed while one of those files is there but was not read as an object holding
 an object `mcpServers` in that pass (unreadable, malformed, a dangling link, other
 keys under a misspelt one), since it then states nothing about what it declares;
 an absent file and a readable `{}` (the store Kiro Crew seeds) declare none
-(`user_json.read_user_json_object`). The stamp only ever lets the
+(`user_json.read_user_json_object`). A stamped entry under the alias of a slashed
+store name is removed the same way once that store entry no longer launches what
+the entry launches (*A raw store key adopts its own rendering* below). The stamp
+only ever lets the
 rebuild remove an entry: one the user wrote (a hand edit, `kiro-cli mcp add
 --agent kirocrew`) carries none and stays, and so does a copy an older build made,
 a slashed name's mount included (a raw key folding onto equal entries leaves the
@@ -243,7 +259,30 @@ moves that rendering back under the raw key, so the server mounts once, switched
 off, rather than running beside a muted `playwright-mcp-2`. It adopts only when the
 store holds one raw key for the alias, the rendering launches the store entry's own
 program, and no app and no scope global declares a server (a `command` or `url`)
-under the alias. The stub a tool toggle leaves there (`{"disabledTools": [...]}`,
+under the alias. An edit to the store entry's launch (its command, an argument, an
+environment variable, its URL, a header or its transport) leaves a rendering that
+no longer launches the store entry's program, so it is not adopted. When that
+rendering is Kiro Crew's own copy (stamped `x-kirocrew-copied`) and the only mount
+in the alias family (no `playwright-mcp-<n>` sibling, and no other raw key in the
+pass that renders as the alias), and no scope file holds the alias key itself, not
+even a stub, and the two differ in more than `env.PATH`
+(`mcp_aliases.stale_copy`), it is a copy no file
+launches any more: the store loop removes it, and the copy cleanup after step 4
+drops every ref to it, as for any removed copy. The store entry is then added
+fresh and mounts once under the alias, as edited, exactly as after a remove and
+add again: nothing written on the old mount (an `autoApprove`, an `oauth` block)
+and no grant given to it reaches the edited launch, which gets the `tools` and
+`allowedTools` refs a new server gets. This waits for a pass that read every scope
+global, since a file that was not read may declare the alias itself, and it skips
+an edition-supplied name. An entry without the stamp (a server the agent spec
+alone declares under the alias, or a copy an older build made) is never removed,
+and neither is a copy with a sibling in the family, whose owner is not
+recoverable, or one a scope stub adjusts: the edited server mounts beside those
+as `playwright-mcp-2`, until the server is removed and added again. A mount that
+differs from the store entry only in `env.PATH` is left alone as well: the mount
+holds the expanded `PATH`, whose gateway part moves with the host
+(`env.gateway_spec_path`), so that difference alone does not show an edit.
+The stub a tool toggle leaves there (`{"disabledTools": [...]}`,
 or `{}` once the tool is back on) declares nothing, so it does not block adoption.
 The `timeout` and `disabled` it reconciled onto the rendering stay, and a switch
 written onto the stub mutes that one mount. The adopted entry is then reconciled as
@@ -799,7 +838,10 @@ Probes run from `POST /api/mcp/probe`. A server is probed as HTTP when
 `mcp_cleanup.mcp_transport_is_remote` reads it as remote (a `url` with a `type`
 of `http` or `sse`, or a `url` with a blank or absent `command`), the same rule
 the sharing rows, the gateway rewriter and the KAS projection use; otherwise it
-is stdio.
+is stdio. Both probes run on the row `list_servers` built from the probe cache,
+so each clears `error` when it starts and only a failing path writes one: a
+probe that succeeds answers, and caches, `ok` with no error, even after a failed
+one (`test/test_mcp_probe_stale_error.py`).
 
 - **stdio** servers are spawned and driven through an MCP `initialize` handshake
   followed by `tools/list`. One of Kiro Crew's own servers that lists its tools
@@ -1490,7 +1532,10 @@ key, else the single raw key whose alias it is (`npm:@playwright/mcp` for the ro
 `playwright-mcp`). A name that is the alias of several raw keys is refused with `409`
 and `"code": "mcp_server_name_ambiguous"` before any write, by `POST /api/mcp/apply`
 (uninstalls included), by `POST /api/mcp/toggle` and by `POST /api/mcp/toggle-tool`.
-The last writes `disabledTools` onto that key in the Kiro global, so a session also
+`POST /api/mcp/probe/{name}` takes the row's name or a raw key some scope file
+holds (`rf-t4/slash` probes the row `rf-t4-slash`), and refuses a raw key whose row
+folds several raw keys and none under the row's name with the same `409`.
+`POST /api/mcp/toggle-tool` writes `disabledTools` onto that key in the Kiro global, so a session also
 reads a raw slash key's list under the alias it mounts as
 (`session_mcp_disabled_tools`), unless the same file holds the alias or a second raw key
 with it, or the Kiro Crew store or a provider global holds the alias as its own key.
@@ -1641,7 +1686,7 @@ where the record is stored (`mcp_dropped_servers._shown_command`), because both
 `GET /api/mcp` and doctor output, which gets pasted into bug reports, show it as
 stored. It changes no precedence.
 
-The same record reaches the session and `kirocrew doctor`. A session on the default agent or `kirocrew-worker` (which mirrors its `mcpServers`) reads it with its spec snapshot (`acp.mcp_prune.spec_dropped_servers`) and records each dropped server as failed on its MCP report, with a reason that names the command and the fix, exactly as the array prune records the servers it leaves out. An `AcpClient` session reads it at spawn and records it on every attempt's report. A session on the shared `AcpRuntime` (kiro, KAS and codex chats, `ACP_BACKENDS_ACP_RUNTIME`, and a chat that shares the runtime) reads it in the off-loop hop that builds its array (`_pooled_session_servers_and_ref_spec`, or a mirrored host's `_mirrored_session_mcp`) and records it with the prune's servers when its report opens, on `session/new`, a late-adopted start and a resume alike. A new chat session then shows one warn notice naming every server Crew left out (these, the array prune's, and pi's registration refusals), each with its own reason (`dashboard/chat_turn/mcp_session._notice_crew_left_out_mcp`), and doctor prints one `mcp servers` row per recorded drop and counts it as an issue.
+The same record reaches the session and `kirocrew doctor`. A session on the default agent or `kirocrew-worker` (which mirrors its `mcpServers`) reads it with its spec snapshot (`acp.mcp_prune.spec_dropped_servers`) and records each dropped server as failed on its MCP report, with a reason that names the command and the fix, exactly as the array prune records the servers it leaves out. An `AcpClient` session reads it at spawn and records it on every attempt's report. A session on the shared `AcpRuntime` (kiro, KAS and codex chats, `ACP_BACKENDS_ACP_RUNTIME`, and a chat that shares the runtime) reads it in the off-loop hop that builds its array (`_pooled_session_servers_and_ref_spec`, or a mirrored host's `_mirrored_session_mcp`) and records it with the prune's servers when its report opens, on `session/new`, a late-adopted start and a resume alike. A new chat session then shows one warn notice naming every server Crew left out (these, the array prune's, and pi's registration refusals), each with its own reason (`dashboard/chat_turn/mcp_session._notice_crew_left_out_mcp`), and doctor prints one `mcp servers` row per recorded drop and counts it as an issue, as the settings assistant's `agent_spec_dead_paths` probe lists it. All three readers leave out a server some scope now switches off (`mcp_cleanup.mcp_scope_muted_aliases`), as the MCP tab leaves out its note: a toggle runs no rebuild, so the record can predate the switch, and a `kirocrew-worker` session starts without rebuilding the default agent.
 
 No scope metadata is persisted. Apply does one-shot edits and forgets; state is
 re-read from disk on the next page load, so external edits (`kiro-cli mcp
@@ -1878,7 +1923,9 @@ start, marking that provider at its enqueue re-check.
 The MCP Servers writes that never reset a session mark the same way, through the
 same helper (`mcp_hot_reload.mark_sessions_for_mcp_change`): Apply, the server and
 per-tool switches, switch-all, remove, `PUT`/`DELETE /api/mcp/servers/{name}`, a
-custom add or edit, and an owner server's first Crew sign-in. Each calls it once its
+custom add or edit, a capability-manager install or uninstall
+(`/api/capability/mcp/install` and `/uninstall`, and discovery's
+`provider=capability` install), and an owner server's first Crew sign-in. Each calls it once its
 write has landed and before it answers, best effort (`_mark_live_sessions`): every
 open and pre-warmed session that applies a change at its next turn is marked, the
 pool fence is bumped, and the gateway logs `MCP config changed: N live session(s)
@@ -3955,9 +4002,14 @@ stale. An apply interrupted between two writes (a reload, a dropped connection)
 or left waiting on an approval poll stays `applying` and publishes `resume`
 (`{step, responses}`: the step the gateway expects next -- the poll step itself
 while waiting -- and the identity fields earlier steps returned); the card then
-offers Continue, which sends the remaining steps only. An Undo that stopped
-between its steps publishes `undo_resume` the same way, and pressing Undo again
-continues it; every Undo step after the first re-checks what it still removes
+offers Continue, which sends the remaining steps only. A multi-step apply
+still `applying` one `CARD_TTL_SECONDS` after the card expired settles to
+`partial` (code `stopped`) without Undo, since no post-write snapshot was
+recorded for Undo to check against, so it stops counting as a live card. If
+only read steps (a preview) had finished, nothing was written and it ends
+`failed` instead. An
+Undo that stopped between its steps publishes `undo_resume` the same way, and pressing Undo
+again continues it; every Undo step after the first re-checks what it still removes
 (the Bot's revision; a capability Undo's second step is held by its own
 preview token and revision) before it runs. While the gateway runs one of the
 card's steps, the public card also carries `step_running: true` (a flag, never
@@ -5226,7 +5278,7 @@ Task Runner page's `app_enabled`). The generator refuses a redirecting page with
 no mapping, a mapping whose location is not where the redirect lands, and a
 mapping for a page that no longer redirects.
 
-Labels are the 12 shipped catalogs (no `en-XA`; English is `en.json` under
+Labels are every shipped catalog (no `en-XA`; English is `en.json` under
 `en.manual.json`), referenced keys only, deduplicated per locale; a product name
 such as a channel brand is stored as a `literal:` key. A placeholder other than
 `{{productName}}` in an alias or caution value (the top-bar search button's
@@ -7989,6 +8041,15 @@ whichever caller's stub left last.
   is higher advertises `min(cap, ADVERTISED_MAX_LENGTH_CAP)` and enforces the real
   cap itself (`save_goal_report`'s `html`); `test_mcp_tool_schema_max_length.py`
   walks every stdio server's list, nested properties included.
+- Its `inputSchema` stays in the portable subset the same test walks. The top level
+  is a plain `type: object` with no `anyOf`, `oneOf`, `allOf`, `enum` or `not`, which
+  OpenAI refuses there. Each `type` is one name, since Gemini and Vertex read one. A
+  keyword outside `PORTABLE_KEYWORDS` (the set the servers use today) fails until each
+  provider is checked to take it. Every argument has a description. A type list and an
+  undescribed argument predate the walk on a few servers, so `KNOWN_GAPS` lists each
+  one on its own line (server, kind, tool, argument path) and the scan must match it
+  exactly: a new gap fails, and a closed one fails until its line is deleted. A new
+  tool adds neither.
 - Durable state lives behind a gateway endpoint keyed by session.
 - The tool behaves identically whether it is the only caller or one of many
   sharing the backend.

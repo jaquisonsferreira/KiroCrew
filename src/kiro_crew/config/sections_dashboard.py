@@ -220,6 +220,7 @@ PREFERRED_LANGUAGES: dict[str, str] = {
     "ru": "Russian",
     "de": "German",
     "ja": "Japanese",
+    "tr": "Turkish",
     "ko": "Korean",
     "it": "Italian",
 }
@@ -1588,6 +1589,14 @@ class DashboardConfig:
         metadata=_meta(
             "Tips Explore Ratio",
             "Probability of picking a random catalog tip instead of personalized (0-1). Higher = more general discovery.",
+        ),
+    )
+    tips_contextual: bool = field(
+        default=False,
+        metadata=_meta(
+            "Contextual Tips",
+            "Pick the feature tip from what you just did instead of at random. "
+            "Never reads your messages. No effect while tips are off.",
         ),
     )
     github_hosts: list[str] = field(

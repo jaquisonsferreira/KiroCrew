@@ -21,6 +21,7 @@ from kiro_crew.config.sections_agent_env import (
 from kiro_crew.config.sections_agent_fields import (
     _VALID_JAIL_MODES,
     _YOLO_DURATION_SECS,
+    CODEX_EXTERNAL_SANDBOX_HELP,
     DEFAULT_CWD_ALLOWED_ROOTS,
     JAIL_MODE_AUTO,
     KAS_AUTH_CALLBACK,
@@ -30,6 +31,7 @@ from kiro_crew.config.sections_agent_fields import (
     KAS_MACHINE_HELP,
     KAS_MACHINE_TOKEN_PATH_DEFAULT,
     KAS_REFUSE_PLAIN_HTTP_MCP_HEADERS_HELP,
+    KAS_WORKFLOWS_HELP,
     OPTIMIZER_INSTRUCTIONS_HELP,
     YOLO_UNTIL_SHUTDOWN,
     _chat_runtime_sharing_harness_defaults,
@@ -64,12 +66,10 @@ def coerce_fallback_model(raw: object) -> str:
     throttled), ``""`` (feature explicitly disabled: fail loudly, pre-feature
     behavior), or a concrete model id normalized through
     :func:`model_registry.to_provider_id` for the ``acp`` provider (registry
-    canonical keys and aliases land as the kiro-cli id the wire needs;
-    unregistered ids pass through unchanged — existing registry behavior).
+    canonical keys and other aliases land as the kiro-cli id, unregistered ids pass through,
+    and a Claude Code family alias is kept as written, tried only where a chat lists it).
     Absent/junk input (``None``, non-string) collapses to the field's
-    ``"auto"`` default. ``"auto"`` is matched case-insensitively; an unregistered
-    id that the registry maps to ``""`` also collapses to that default rather than
-    silently disabling the feature.
+    ``"auto"`` default, as does an id the registry maps to ``""``; ``"auto"`` matches any case.
     """
     if raw is None or not isinstance(raw, str):
         return field_default(AgentConfig, "fallback_model")
@@ -78,6 +78,8 @@ def coerce_fallback_model(raw: object) -> str:
         return ""
     if s.lower() == "auto":
         return "auto"
+    if s in model_registry.CLAUDE_CODE_PASSTHROUGH_ALIASES:
+        return s
     return model_registry.to_provider_id(s, "acp") or field_default(AgentConfig, "fallback_model")
 
 
@@ -677,6 +679,10 @@ class AgentConfig:
             "Claude Code, 'off', or any other value sets no floor. Applies to sessions "
             "started after the change. Empty by default.",
         ),
+    )
+    codex_external_sandbox: bool = field(
+        default=False,
+        metadata=_meta("Codex: use codex-acp's external-sandbox mode", CODEX_EXTERNAL_SANDBOX_HELP),
     )
     sandbox_allow_no_isolation: bool = field(
         default=False,
@@ -1480,12 +1486,7 @@ class AgentConfig:
     )
     kas_workflows: bool = field(
         default=False,
-        metadata=_meta(
-            "Kiro Workflows on Kiro Agent",
-            "Developer opt-in to Kiro Agent's (KAS) own workflow engine, off by "
-            "default. This build has no surface that reads it yet, so setting it "
-            "changes nothing. No effect unless the backend is Kiro Agent.",
-        ),
+        metadata=_meta("Kiro Workflows on Kiro Agent", KAS_WORKFLOWS_HELP),
     )
     subagent_mem_buffer_pct: int = field(
         default=20,
@@ -1914,7 +1915,7 @@ class AgentConfig:
         self.child_env_defaults = coerce_child_env_defaults(self.child_env_defaults)
         self.env = coerce_agent_env(self.env)
         # Same defensive coercion for the throttle-fallback model: normalize to
-        # ""/"auto"/acp id, so consumers can trust the stored shape.
+        # ""/"auto"/acp id or a Claude Code family alias, so consumers trust the shape.
         self.fallback_model = coerce_fallback_model(self.fallback_model)
         # And for the content-filter fallback model — same shapes, junk
         # collapses to "" (off) rather than "auto".

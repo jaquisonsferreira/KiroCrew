@@ -1081,6 +1081,8 @@ class TurnDriver:
             self.script_hooks or ScriptHookTurn(self.audit_session_key, message, store_hooks=False),
             admits_tools=not self.deny_all_tools,
         )
+        if self.is_new_session:
+            await self._notice_held_settings(hooks.spec.lost)
         message = await with_hook_context(
             message, await hooks.prompt_context(is_new=self.is_new_session)
         )
@@ -1423,7 +1425,7 @@ class TurnDriver:
                     await self.provider.reject_tool(event.request_id, **reject_kwargs)
                     continue
                 from kiro_crew.mate_held_rules import held_for
-                from kiro_crew.person_ask import held_phrases
+                from kiro_crew.person_ask import held_phrases, soft_card_line
 
                 # A held Bot limit (``mate_held_rules``), or a call only a person
                 # may approve (``person_ask``): only a person
@@ -1573,6 +1575,8 @@ class TurnDriver:
                             tool_input=_redact(getattr(event, "tool_input", "") or ""),
                             mcp_server=_redact(_mcp_server),
                             tool_name=_redact(_mcp_tool),
+                            # A held irreversible cloud command's high-risk line.
+                            notice=await soft_card_line(_held, event),
                         )
                     )
                 approved = await self._approve(event, asked=_asked, held=_held)
@@ -1738,6 +1742,21 @@ class TurnDriver:
             # it abandoned, or one that ended on a refusal or an error.
             await hooks.stop(accumulated)
         return accumulated
+
+    async def _notice_held_settings(self, lost: tuple[str, ...]) -> None:
+        """Show, once per new session, the folders whose Claude settings this run holds.
+
+        Shown in the thread only, never in the reply the turn returns.
+        """
+        from kiro_crew.agent_sdk.claude_project_settings_gate import (
+            held_settings_notice,
+            split_held_settings,
+        )
+
+        held, _rest = split_held_settings(list(lost))
+        if held:
+            notice = _redact(held_settings_notice(held))
+            await self.renderer.dispatch(OutputEvent(kind=TEXT_CHUNK, text=f"{notice}\n\n"))
 
     def _end_sender_grants(self, reason: str) -> None:
         """Drop the grants senders made for their own turns on this session, audited."""

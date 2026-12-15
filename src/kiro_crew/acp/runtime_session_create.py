@@ -23,8 +23,8 @@ Instance fields read: ``_acp_backend``, ``_agent``, ``_agent_capabilities``, ``_
 ``_pending_init_notifications``,
 ``_pid``, ``_pool_lookup``, ``_process``, ``_record_tree_in_background``,
 ``_refuse_over_ceiling_start``, ``_remote_session_servers``, ``_remote_workspace_agents``,
-``_session_label_elements``, ``_start_collect_timeout``, ``_start_time``, ``_wire_mode_id``,
-``_work_dir``, ``_workflow_sink``, ``_write_remote_token``.
+``_sandbox_wrapped_by_crew``, ``_session_label_elements``, ``_start_collect_timeout``,
+``_start_time``, ``_wire_mode_id``, ``_work_dir``, ``_workflow_sink``, ``_write_remote_token``.
 """
 
 from __future__ import annotations
@@ -104,7 +104,7 @@ from kiro_crew.bot_chat_ending_fence import (
 )
 from kiro_crew.config import live
 from kiro_crew.dashboard.side_readonly_spec import kas_offered, unavailable_mode_explanation
-from kiro_crew.kas_workflows.chat import note_workflow_session as note_kas_workflow_session
+from kiro_crew.kas_workflows.chat import is_chat_session_key as kas_is_chat_session_key
 from kiro_crew.kas_workflows.chat import wants_workflows as kas_chat_wants_workflows
 from kiro_crew.kas_workflows.chat import with_workflow_tools as kas_with_workflow_tools
 from kiro_crew.kas_workflows.chat import workflow_settings as kas_workflow_settings
@@ -695,10 +695,10 @@ async def create_session(
         ),
         kas_memory_mode=kas_memory_mode,
     )
-    if kas_workflows_on:
-        params = with_client_meta_settings(params, kas_workflow_settings(True))
-    # Switched off, a new session carries no workflow key: it has nothing
-    # persisted to clear, so its frame is main's byte for byte.
+    if native_workflows and kas_is_chat_session_key(session_key):
+        # A chat's start states the setting, on or off: KAS saves it on the
+        # session record and keeps it on any later load that states none.
+        params = with_client_meta_settings(params, kas_workflow_settings(kas_workflows_on))
     # The host's last word on the request and on the agent it activates
     # (harness-parity H13): every served host returns both unchanged, except
     # that KAS names the customAgents batch's first entry, the session's own
@@ -710,7 +710,9 @@ async def create_session(
     if harness_state is not None:
         # What this session enforces, from the spec its array was projected from.
         await self._harness.adopt_session_spec(
-            harness_state, consumed_spec if isinstance(consumed_spec, dict) else None
+            harness_state,
+            consumed_spec if isinstance(consumed_spec, dict) else None,
+            crew_wrapped=self._sandbox_wrapped_by_crew,
         )
         # This session's own envelope, built after the array it travels with.
         meta = self._harness.session_meta(
@@ -868,8 +870,6 @@ async def create_session(
         if not session_id:
             # One failed start, one sample: the ``except`` below records it.
             raise AcpRuntimeError(f"session/new did not return sessionId: {resp}")
-        if kas_workflows_on:
-            note_kas_workflow_session(session_id, on=True)
         runtime_start._record_session_start(start_t0, ok=True)
     except AcpRuntimeDead as exc:
         permit.release()
@@ -1824,6 +1824,7 @@ async def probe_advertised_models(
                     self.acp_backend,
                     self._agent,
                     build_session_new_params(await self._session_work_dir(), mcp_servers=[]),
+                    agent_version=self._agent_version,
                 )
                 resp = await self._send_and_await(
                     METHOD_SESSION_NEW, params, timeout=_ENTITLEMENT_PROBE_TIMEOUT
