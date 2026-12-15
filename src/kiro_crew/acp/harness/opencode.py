@@ -23,7 +23,7 @@ import logging
 import os
 import re
 import subprocess as subprocess_mod
-from typing import Any, Collection
+from typing import Any, Awaitable, Callable, Collection
 
 import kiro_crew.agent_sdk.project_config_gate as project_config_gate
 from kiro_crew import acp_tool_gate, platform_compat
@@ -1242,10 +1242,15 @@ class OpencodeLaunch(ProcessAdapter):
         verified one. The project-config hold rides here too, the same value the
         read-back verified against, so the spawn loads exactly the layers that child did.
         """
-        from kiro_crew.openrouter import apply_account
-
-        apply_account(env)
         if self._config_content:
             env[_ENV_OPENCODE_CONFIG_CONTENT] = self._config_content
         if self._disable_project_config:
             env[project_config_gate.ENV_OPENCODE_DISABLE_PROJECT_CONFIG] = "1"
+
+    async def prepare_spawn_env(
+        self, env: dict[str, str], *, to_thread: Callable[..., Awaitable[object]]
+    ) -> None:
+        from kiro_crew.openrouter import apply_account
+
+        await super().prepare_spawn_env(env, to_thread=to_thread)
+        await to_thread(apply_account, env)

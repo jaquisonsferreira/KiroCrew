@@ -180,13 +180,28 @@ def test_openrouter_route_labels(method: str, action: str) -> None:
     assert ROUTES[(method, "/api/openrouter")] == RouteAccess(action, UNSTABLE)
 
 
-def test_only_opencode_receives_active_key(tmp_path, monkeypatch):
+@pytest.mark.asyncio
+async def test_only_opencode_receives_active_key(tmp_path, monkeypatch):
+    import asyncio
+    import threading
+    from unittest.mock import AsyncMock
+
     from kiro_crew import openrouter
     from kiro_crew.acp.harness.opencode import OpencodeLaunch
 
     monkeypatch.setattr(openrouter, "config_dir", lambda: tmp_path)
     openrouter._save("add", "work", "test-value-team")
     env = {}
-    OpencodeLaunch().apply_spawn_env(env)
+    original_key = openrouter._key
+    event_loop_thread = threading.get_ident()
+
+    def read_key() -> str:
+        assert threading.get_ident() != event_loop_thread
+        return original_key()
+
+    monkeypatch.setattr(openrouter, "_key", read_key)
+    guarded = AsyncMock(side_effect=asyncio.to_thread)
+    await OpencodeLaunch().prepare_spawn_env(env, to_thread=guarded)
+    guarded.assert_awaited_once()
     assert env["OPENROUTER_API_KEY"] == "test-value-team"
     assert "test-value-team" not in env.get("OPENCODE_CONFIG_CONTENT", "")

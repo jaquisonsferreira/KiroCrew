@@ -8112,3 +8112,11 @@ On a backend in `ACP_BACKENDS_COMPACTION_SUMMARY` (claude) a `completed` event's
 title is the compaction's summary, the text the compaction card folds
 (`acp/compaction_summary.py`; claude-code-provider, *A compaction's summary*);
 elsewhere it stays empty.
+
+## Credenciais do OpenRouter no OpenCode
+
+Em `prepare_spawn_env`, o OpenCode prepara a configuração da sessão e usa o
+`to_thread` protegido do cliente para ler o cofre e aplicar a conta ativa ao
+ambiente do processo filho. Essa leitura ocorre fora do loop de eventos do
+gateway e antes da filtragem das variáveis de ambiente. A chave não faz parte
+do documento de configuração do harness.
