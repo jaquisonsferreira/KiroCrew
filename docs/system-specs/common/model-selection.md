@@ -68,6 +68,9 @@ O painel do OpenRouter e o saldo seguem o idioma da interface. Nomes de
 conta e identificadores de modelo são preservados. O painel usa `ErrorNotice`
 para falhas de consulta e gravação, com aviso parcial quando ainda há um
 catálogo salvo. Detalhes da credencial não entram na mensagem de erro.
+O formulário do OpenRouter mantém o nome e a chave em caso de falha e
+limpa os campos somente depois da confirmação do cadastro. As ações de
+conta e a seleção de modelos nos dois catálogos usam o componente `Btn`.
 
 `POST /api/spawn` also checks a qualified id against the backend the request
 names (each `spawn_run` batch entry is its own request). A backend that does not

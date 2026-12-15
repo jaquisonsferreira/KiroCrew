@@ -81,7 +81,7 @@ function ProviderEditor({ row, presets, names, busy, save, close }: {
         <Btn type="button" disabled={!draft.url || loading} onClick={() => void discover()}>{t('providerQueue.discover')}</Btn>
       </div>
       {models.length > 0 && <div className="col-span-2 max-h-32 overflow-y-auto rounded-lg border border-border">
-        {models.filter(model => model.toLowerCase().includes(draft.model.toLowerCase())).map(model => <button key={model} type="button" className="block w-full break-all px-2 py-1 text-left hover:bg-accent/10" onClick={() => update({ model })}>{model}</button>)}
+        {models.filter(model => model.toLowerCase().includes(draft.model.toLowerCase())).map(model => <Btn key={model} type="button" className="w-full justify-start break-all text-left" onClick={() => update({ model })}>{model}</Btn>)}
       </div>}
       {offline && <p role="status" className="col-span-2 text-muted">{t('providerQueue.manual')}</p>}
       <div className="col-span-2 flex justify-end gap-2"><Btn type="button" onClick={close}>{t('providerQueue.cancel')}</Btn><Btn type="submit" primary>{t('providerQueue.save')}</Btn></div>
