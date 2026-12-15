@@ -40,7 +40,7 @@ it('shows the selected profile, separates the reserves and handles a weekly-only
     <ProviderLimits collapsed={false} kiro={{ used: 50, limit: 100, bonusCredits: [], overage: 0, stale: false }} onKiro={open} />
   </QueryClientProvider>)
   const claude = await screen.findByRole('button', { name: /Claude.*41%/ })
-  expect(await screen.findByText(/\$3.50/)).toBeVisible()
+  expect((await screen.findByText(/\$3.50/)).closest('[title]')).toHaveClass('text-[13px]')
   const codex = await screen.findByRole('button', { name: /Codex.*41%/ })
   fireEvent.click(claude)
   const detail = within(await screen.findByRole('dialog'))

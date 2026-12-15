@@ -41,7 +41,7 @@ it('shows an exhausted key budget as zero', async () => {
 it('keeps small expenses visible when the key has no budget', async () => {
   vi.mocked(api.openRouterBalance).mockResolvedValueOnce({ limit: null, remaining: null, usage: 0.001039751 })
   render(<QueryClientProvider client={new QueryClient()}><OpenRouterMeter collapsed={false} /></QueryClientProvider>)
-  expect(await screen.findByText('Spent $0.00104')).toBeTruthy()
+  expect((await screen.findByText('Spent $0.00104')).closest('[title]')).toHaveClass('text-[13px]')
 })
 
 it('lets an owner browse the public catalog before saving a key', async () => {

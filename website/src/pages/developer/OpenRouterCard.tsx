@@ -27,7 +27,7 @@ export function OpenRouterMeter({ collapsed }: { collapsed: boolean }) {
   const amount = data?.remaining ?? data?.usage
   const value = isError || amount == null ? '—' : fmtCurrency(amount, 'USD', { minimumFractionDigits: 2, maximumFractionDigits: amount > 0 && amount < 0.01 ? 6 : 2 })
   const label = isError ? t('openRouter.unavailable') : used ? t('openRouter.usage') : t('openRouter.remaining')
-  return <div title={t('openRouter.meter', { name: active, label, value })} className={`flex items-center gap-1 py-1 tabular-nums ${collapsed ? 'flex-col text-[10px]' : 'text-xs'}`}>
+  return <div title={t('openRouter.meter', { name: active, label, value })} className={`flex items-center gap-1 py-1 tabular-nums ${collapsed ? 'flex-col text-[10px]' : 'text-[13px]'}`}>
     <span aria-label={provider.name}>{collapsed ? provider.abbreviation : provider.name}</span>
     <span>{used && data && !isError ? t('openRouter.spent', { value }) : value}</span>
   </div>

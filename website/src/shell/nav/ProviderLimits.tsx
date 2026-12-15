@@ -200,7 +200,7 @@ function ProviderBalance({ collapsed }: { collapsed: boolean }) {
   const value = amount == null ? '—' : fmtCurrency(amount, data.currency ?? 'USD', { minimumFractionDigits: 2, maximumFractionDigits: amount > 0 && amount < 0.01 ? 6 : 2 })
   const text = data.remaining == null && data.usage != null ? i18nT('openRouter.spent', { value }) : value
   const title = [data.name, data.provider, amount == null ? i18nT('openRouter.unavailable') : text].join(' · ')
-  return <div title={title} className={`flex min-w-0 items-center gap-1 py-1 tabular-nums ${collapsed ? 'flex-col text-[10px]' : 'text-xs'}`}>
+  return <div title={title} className={`flex min-w-0 items-center gap-1 py-1 tabular-nums ${collapsed ? 'flex-col text-[10px]' : 'text-[13px]'}`}>
     <span className="min-w-0 truncate">{collapsed ? data.name.slice(0, 2) : data.name}</span>
     <span>{text}</span>
   </div>
