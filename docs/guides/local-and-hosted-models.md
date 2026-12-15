@@ -204,8 +204,8 @@ first.
 Em **Configurações → Agent Harness → OpenCode**, adicione um nome e uma chave.
 O painel verifica a chave no OpenRouter antes de salvá-la no cofre. A última
 conta adicionada fica ativa. A troca afeta os novos processos do OpenCode.
-Processos já iniciados
-mantêm a chave anterior. Remover a conta ativa deixa a escolha vazia e
+Processos já iniciados mantêm a chave anterior. Antes de remover uma chave,
+confirme o nome da conta no diálogo. Remover a conta ativa deixa a escolha vazia e
 permite que o OpenCode use as próprias credenciais. A remoção local não
 revoga uma chave no provedor.
 
