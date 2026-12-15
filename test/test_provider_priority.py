@@ -275,3 +275,58 @@ async def test_discovery_reports_provider_status_without_echoing_request(
         response = await client.post("/api/openrouter?view=providers", json=body)
         assert response.status == 502
         assert await response.json() == {"code": code, "error": code, "upstreamStatus": status}
+
+
+@pytest.mark.asyncio
+async def test_managed_opencode_uses_same_private_paths_for_probe_and_session(
+    tmp_path, monkeypatch
+):
+    import asyncio
+
+    from kiro_crew import opencode_accounts as accounts
+    from kiro_crew.acp.client import AcpClient
+    from kiro_crew.acp.harness import opencode
+
+    monkeypatch.setattr(accounts, "config_dir", lambda: tmp_path)
+    paths = ("XDG_DATA_HOME", "XDG_CONFIG_HOME")
+    ambient = {key: str(tmp_path / "global" / key) for key in paths}
+    ambient["OPENCODE_DB"] = str(tmp_path / "global.db")
+    for key, value in ambient.items():
+        monkeypatch.setenv(key, value)
+    captured = {}
+
+    def probe(*args, env, **kwargs):
+        captured.update(env)
+        return SimpleNamespace(returncode=0, stdout=env["OPENCODE_CONFIG_CONTENT"], stderr="")
+
+    monkeypatch.setattr(opencode.platform_compat, "run_killing_tree_on_timeout", probe)
+    for name in ("first", "second"):
+        accounts.change(
+            dict(action="add", provider="mimo", name=name, model="sample", key="synthetic")
+        )
+    first, second = accounts.enabled()
+    locations = []
+    for account in (first, second, first):
+        model = accounts.pin(account)
+        client = AcpClient(work_dir=tmp_path, acp_backend="opencode")
+        adapter = opencode.OpencodeLaunch()
+        client._process_adapter = adapter
+        client._model = adapter._account_model = model
+        adapter._config_content = opencode._opencode_routing_config("opencode", model=model)
+        issue, _ = opencode._verify_opencode_routing(
+            client, "opencode", ["opencode", "debug", "config"], adapter._config_content
+        )
+        assert not issue
+        assert accounts.KEY_ENV not in captured
+        env = ambient.copy()
+        await adapter.prepare_spawn_env(env, to_thread=asyncio.to_thread)
+        assert env[accounts.KEY_ENV] == "synthetic"
+        assert "OPENCODE_DB" not in captured and "OPENCODE_DB" not in env
+        for key in paths:
+            assert env[key] == captured[key] != ambient[key]
+        locations.append(tuple(env[key] for key in paths))
+    assert locations[0] == locations[2]
+    assert all(a != b for a, b in zip(locations[0], locations[1]))
+    native = ambient.copy()
+    await opencode.OpencodeLaunch().prepare_spawn_env(native, to_thread=asyncio.to_thread)
+    assert ambient.items() <= native.items()

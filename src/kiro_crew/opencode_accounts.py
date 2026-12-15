@@ -20,6 +20,7 @@ from kiro_crew.secrets import SecretVault
 from kiro_crew.validation import QUALIFIED_MODEL_PATTERN
 
 KEY_ENV = "OPENCODE_PROVIDER_API_KEY"
+_MANAGED_MODEL = re.compile(r"^kc([a-f0-9]{10})/")
 _STORE = "KIROCREW_OPENCODE_ACCOUNTS"
 _LOCK = Lock()
 PROVIDERS = {
@@ -190,7 +191,7 @@ def pin(account: Account) -> str:
 
 
 def _find(model: str) -> dict[str, object] | None:
-    if not re.match(r"^kc[a-f0-9]{10}/", model):
+    if not _MANAGED_MODEL.match(model):
         return None
     for row in _load():
         if row["enabled"] and pin(_public(row)) == model:
@@ -215,11 +216,22 @@ def register_model(config: dict[str, object], model: str) -> None:
     config["model"] = model
 
 
+def apply_account_paths(env: dict[str, str], model: str) -> None:
+    match = _MANAGED_MODEL.match(model)
+    if match is None:
+        return
+    root = config_dir() / "opencode-v1" / match.group(1)
+    env["XDG_DATA_HOME"] = str(root / "data")
+    env["XDG_CONFIG_HOME"] = str(root / "config")
+    env.pop("OPENCODE_DB", None)
+
+
 def apply_account(env: dict[str, str], model: str) -> None:
     row = _find(model)
     if row is None:
         openrouter.apply_account(env)
     else:
+        apply_account_paths(env, model)
         env[KEY_ENV] = _credential(row) or "local"
 
 

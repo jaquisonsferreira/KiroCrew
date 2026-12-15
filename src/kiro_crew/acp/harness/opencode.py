@@ -721,6 +721,10 @@ def _verify_opencode_routing(
         )
     )
     env["PATH"] = augmented_path(env.get("PATH", ""))
+    if backend == ACP_BACKEND_OPENCODE:
+        from kiro_crew.opencode_accounts import apply_account_paths
+
+        apply_account_paths(env, getattr(session, "_model", "") or "")
     env[_ENV_OPENCODE_CONFIG_CONTENT] = config_content
     # The read-back must see what the SESSION will see: with the project config layer
     # held, its own config resolution would otherwise RUN the project's plugins and

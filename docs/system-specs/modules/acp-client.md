@@ -8191,6 +8191,14 @@ verificar a configuração. A referência `{env:OPENCODE_PROVIDER_API_KEY}`
 identificador anterior para que uma inicialização em curso não reutilize a
 nova chave no endereço antigo. Sem uma conta da fila, vale o fluxo anterior.
 
+Cada conta da fila usa diretórios persistentes próprios em
+`opencode-v1/<id>/data` e `opencode-v1/<id>/config` dentro do diretório do
+Kiro Crew. A leitura de permissões e a sessão ACP usam os mesmos valores de
+`XDG_DATA_HOME` e `XDG_CONFIG_HOME` e ignoram o caminho global `OPENCODE_DB`.
+Assim o OpenCode 1.x não tenta migrar o banco de outra versão. As contas
+gerenciadas não herdam os plugins e servidores MCP do diretório global de
+configuração. A aprovação de configurações do projeto continua em vigor.
+
 Em `prepare_spawn_env`, o OpenCode prepara a configuração da sessão e usa o
 `to_thread` protegido do cliente para ler o cofre e aplicar a conta ativa ao
 ambiente do processo filho. Essa leitura ocorre fora do loop de eventos do
