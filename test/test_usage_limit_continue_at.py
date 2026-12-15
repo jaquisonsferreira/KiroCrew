@@ -775,6 +775,7 @@ async def test_automatic_continue_on_terminal_card(tmp_path, clock, resume, owne
     from test_acp_tool_identity import _stub_state
     from test_turn_owner_sent import _one_turn
     from test_usage_limit_reset_time import _frame, _raised
+
     from kiro_crew.dashboard import chat_runner
 
     state = _stub_state(tmp_path)
@@ -849,12 +850,12 @@ async def test_auto_continue_setting_and_manual_choice(tmp_path, clock, monkeypa
 @pytest.mark.asyncio
 @pytest.mark.parametrize("partial", [True, False])
 async def test_auto_continue_waits_for_backup_exhaustion(tmp_path, clock, monkeypatch, partial):
-    from unittest.mock import patch
-
     from test_chat_session_not_found_recovery import (
         _client,
-        _drain as drain_turns,
-        _state as make_state,
+    )
+    from test_chat_session_not_found_recovery import _drain as drain_turns
+    from test_chat_session_not_found_recovery import _state as make_state
+    from test_chat_session_not_found_recovery import (
         _wire,
     )
 
@@ -887,14 +888,13 @@ async def test_auto_continue_waits_for_backup_exhaustion(tmp_path, clock, monkey
     slot = state.get_or_create_slot("s1")
     slot.backend = "codex"
     slot._titled = True
-    with patch("asyncio.sleep", new_callable=AsyncMock):
-        await _run_chat(
-            state,
-            slot,
-            "Continue o trabalho",
-            _directive_user_origin=True,
-            _directive_owner_origin=True,
-        )
-        await drain_turns(state)
+    await _run_chat(
+        state,
+        slot,
+        "Continue o trabalho",
+        _directive_user_origin=True,
+        _directive_owner_origin=True,
+    )
+    await drain_turns(state)
     assert len(calls) == 2
     assert limit_continue.armed_resume_iso(slot) == _iso(START + 7260)

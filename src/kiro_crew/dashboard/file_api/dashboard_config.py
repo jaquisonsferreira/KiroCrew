@@ -241,9 +241,7 @@ async def api_dashboard_config(request: web.Request) -> web.Response:
                 _sel().log_tool_invocation(
                     session_key="dashboard", tool_name="dashboard_config_write", outcome="failure"
                 )
-                return web.json_response(
-                    {"error": f"{key} must be a boolean"}, status=400
-                )
+                return web.json_response({"error": f"{key} must be a boolean"}, status=400)
             updates[key] = val
         if "default_memory_mode" in body:
             val = body["default_memory_mode"]
@@ -820,9 +818,9 @@ async def api_dashboard_config(request: web.Request) -> web.Response:
             session_key="dashboard", tool_name="dashboard_config_write", outcome="success"
         )
         if updates.get("auto_continue_on_limit") is False:
-            from kiro_crew.dashboard.limit_continue import cancel_automatic
+            from kiro_crew.dashboard import limit_continue
 
-            if cancel_automatic() and request.app.get("state") is not None:
+            if limit_continue.cancel_automatic() and request.app.get("state") is not None:
                 request.app["state"].push_slots_update()
         chips_written = updates.get("session_card_source_links")
         if isinstance(chips_written, bool):

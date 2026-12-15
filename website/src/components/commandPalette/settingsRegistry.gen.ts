@@ -2099,6 +2099,19 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     }
   },
   {
+    "id": "chat.resume-after-a-usage-limit",
+    "label": "Resume after a usage limit",
+    "labelKey": "pages.settings.chatPanel.auto_continue_on_limit",
+    "description": "When the provider gives a reset time, resume once a minute after that time. Send a message or cancel in the chat to stop the wait. Keep the gateway running.",
+    "tab": "chat",
+    "type": "toggle",
+    "occurrence": 1,
+    "params": {
+      "sub": "models"
+    },
+    "configKey": "dashboard.auto_continue_on_limit"
+  },
+  {
     "id": "chat.selectable-models",
     "label": "Selectable Models",
     "labelKey": "pages.settings.chatPanel.selectable_models",

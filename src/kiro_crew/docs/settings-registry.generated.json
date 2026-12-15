@@ -1391,6 +1391,15 @@
       "guidable": true
     },
     {
+      "id": "chat.resume-after-a-usage-limit",
+      "label": "Resume after a usage limit",
+      "tab": "chat",
+      "route": "/settings/chat/models?highlight=key%3Adashboard.auto_continue_on_limit",
+      "description": "When the provider gives a reset time, resume once a minute after that time. Send a message or cancel in the chat to stop the wait. Keep the gateway running.",
+      "configKey": "dashboard.auto_continue_on_limit",
+      "guidable": true
+    },
+    {
       "id": "chat.selectable-models",
       "label": "Selectable Models",
       "tab": "chat",

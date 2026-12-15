@@ -668,7 +668,9 @@ def _run_config_cmd(args: argparse.Namespace) -> None:
                     from kiro_crew.config.harness_defaults import PREFERENCE_PATHS, apply_preference
 
                     if key in PREFERENCE_PATHS:
-                        apply_preference(existing.setdefault("agent", {}), key.split(".")[1], parsed)
+                        apply_preference(
+                            existing.setdefault("agent", {}), key.split(".")[1], parsed
+                        )
                     else:
                         _dict_set_create(existing, key, parsed)
                     ack_explicit_write_tree(key, parsed)
