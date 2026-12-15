@@ -85,6 +85,7 @@ async def api_dashboard_config(request: web.Request) -> web.Response:
         _allowed = {
             "restore_sessions",
             "restore_window_minutes",
+            "auto_continue_on_limit",
             "merge_queued_messages",
             "default_memory_mode",
             "default_approval_mode",
@@ -232,16 +233,16 @@ async def api_dashboard_config(request: web.Request) -> web.Response:
             return web.json_response(
                 {"error": "restore_window_minutes must be an integer"}, status=400
             )
-        if "merge_queued_messages" in body:
-            val = body["merge_queued_messages"]
+        for key in ("auto_continue_on_limit", "merge_queued_messages"):
+            if key not in body:
+                continue
+            val = body[key]
             if not isinstance(val, bool):
                 _sel().log_tool_invocation(
                     session_key="dashboard", tool_name="dashboard_config_write", outcome="failure"
                 )
-                return web.json_response(
-                    {"error": "merge_queued_messages must be a boolean"}, status=400
-                )
-            updates["merge_queued_messages"] = val
+                return web.json_response({"error": f"{key} must be a boolean"}, status=400)
+            updates[key] = val
         if "default_memory_mode" in body:
             val = body["default_memory_mode"]
             if val not in VALID_MEMORY_MODES:
@@ -816,6 +817,11 @@ async def api_dashboard_config(request: web.Request) -> web.Response:
         _sel().log_tool_invocation(
             session_key="dashboard", tool_name="dashboard_config_write", outcome="success"
         )
+        if updates.get("auto_continue_on_limit") is False:
+            from kiro_crew.dashboard import limit_continue
+
+            if limit_continue.cancel_automatic() and request.app.get("state") is not None:
+                request.app["state"].push_slots_update()
         chips_written = updates.get("session_card_source_links")
         if isinstance(chips_written, bool):
             # Publish the new value NOW instead of leaving it to the next
@@ -889,6 +895,7 @@ async def api_dashboard_config(request: web.Request) -> web.Response:
         {
             "restore_sessions": cfg.dashboard.restore_sessions,
             "restore_window_minutes": cfg.dashboard.restore_window_minutes,
+            "auto_continue_on_limit": cfg.dashboard.auto_continue_on_limit,
             "merge_queued_messages": cfg.dashboard.merge_queued_messages,
             "default_memory_mode": cfg.dashboard.default_memory_mode,
             "default_approval_mode": cfg.dashboard.default_approval_mode,

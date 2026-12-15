@@ -844,7 +844,12 @@ async def api_kirocrew_config_patch(request: web.Request) -> web.Response:
                 # The submitted default must name a profile of the merged
                 # section, which includes a provider list the save omitted.
                 _check_default_profile_is_saved(stored, value.get("default_profile"))
-            section[parts[-1]] = stored
+            from kiro_crew.config.harness_defaults import PREFERENCE_PATHS, apply_preference
+
+            if path_key in PREFERENCE_PATHS:
+                apply_preference(section, parts[-1], stored)
+            else:
+                section[parts[-1]] = stored
             if parts[0] == "session_environments":
                 # On the merged section, under the lock: a leaf write of one
                 # provider's list, or a whole-section save that preserved one,

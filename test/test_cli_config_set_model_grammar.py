@@ -94,3 +94,16 @@ def test_another_model_pin_takes_an_id_no_catalog_claims(tmp_path: Path) -> None
     _run(config_dir, "agent.model", "us.vendor.model-x-v1:0")
 
     assert _saved(config_dir)["agent"]["model"] == "us.vendor.model-x-v1:0"
+
+
+def test_harness_defaults_switch_from_cli(tmp_path: Path) -> None:
+    config_dir = _config(tmp_path)
+    _run(config_dir, "agent.acp_backend", "codex")
+    _run(config_dir, "agent.model", "gpt-test")
+    _run(config_dir, "agent.reasoning_effort", "medium")
+    _run(config_dir, "agent.acp_backend", "claude")
+    agent = _saved(config_dir)["agent"]
+    assert (agent["model"], agent["reasoning_effort"]) == ("auto", "")
+    _run(config_dir, "agent.acp_backend", "codex")
+    agent = _saved(config_dir)["agent"]
+    assert (agent["model"], agent["reasoning_effort"]) == ("gpt-test", "medium")

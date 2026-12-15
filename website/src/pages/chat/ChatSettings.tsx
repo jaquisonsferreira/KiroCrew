@@ -438,6 +438,7 @@ export function saveChatConfig(cfg: ChatConfig): boolean {
 export interface DashboardConfig {
   restore_sessions: boolean
   restore_window_minutes: number
+  auto_continue_on_limit?: boolean
   merge_queued_messages: boolean
   default_memory_mode: MemoryMode
   /** The approval mode the owner's plain New chat opens on (`dashboard.default_approval_mode`). */

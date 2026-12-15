@@ -610,7 +610,11 @@ def read_config_document() -> ConfigDocument:
         # Remember the base copy of what the overlay is about to shadow —
         # the last moment both documents exist. See _shadowed_base_sections.
         base_shadow = _shadowed_base_sections(data, local_data)
-        data = _deep_merge(data, local_data)
+        from kiro_crew.config.harness_defaults import resolve_overlay_preferences
+
+        merged = _deep_merge(data, local_data)
+        resolve_overlay_preferences(data, local_data, merged)
+        data = merged
 
     # A present source that cannot be read or parsed may contain the
     # operator's hard-off switch. Preserve that unknown as disabled

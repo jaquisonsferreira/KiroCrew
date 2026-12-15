@@ -764,3 +764,137 @@ class TestTheSlotSummary:
         limit_continue.arm(state, armed_slot, START + 3600)
         assert state.serialize_slot(armed_slot)["limit_continue_at"] == _iso(START + 3660)
         assert "limit_continue_at" not in state.serialize_slot(idle_slot)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("owner", "delay", "expected"),
+    [(True, 18000, True), (False, 18000, False), (True, None, False), (True, -1, False)],
+)
+async def test_automatic_continue_on_terminal_card(tmp_path, clock, resume, owner, delay, expected):
+    from test_acp_tool_identity import _stub_state
+    from test_turn_owner_sent import _one_turn
+    from test_usage_limit_reset_time import _frame, _raised
+
+    from kiro_crew.dashboard import chat_runner
+
+    state = _stub_state(tmp_path)
+    slot = state.get_or_create_slot("chat-1")
+    slot._titled = True
+    _one_turn(state, slot, [])
+    client = state.sessions.get_or_create.return_value[0]
+    error = _raised(_frame("You've hit your session limit · resets in 5 hours"))
+    error.usage_limit_reset_at = START + delay if delay is not None else None
+
+    async def stopped(message):
+        raise error
+        yield
+
+    client.stream = stopped
+    await chat_runner._run_chat(
+        state,
+        slot,
+        "Continue o trabalho",
+        _directive_user_origin=True,
+        _directive_owner_origin=owner,
+    )
+    assert any((row.get("meta") or {}).get("kind") == "usage_limit" for row in slot.messages), [
+        (row.get("role"), row.get("meta", {}).get("kind")) for row in slot.messages
+    ]
+    if not expected:
+        assert limit_continue.armed_resume_iso(slot) is None
+        return
+    assert limit_continue.armed_resume_iso(slot) == _iso(START + 18060)
+    armed = limit_continue._ARMED[slot.key]
+    clock.advance(18059)
+    limit_continue._wake(state, armed)
+    resume.assert_not_awaited()
+    clock.advance(1)
+    limit_continue._wake(state, armed)
+    await _drain()
+    resume.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_auto_continue_setting_and_manual_choice(tmp_path, clock, monkeypatch):
+    from kiro_crew.config.loader import KiroCrewConfig
+    from kiro_crew.dashboard.handlers.files import api_dashboard_config
+
+    path = tmp_path / "config.json"
+    path.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr("kiro_crew.config.loader.config_path", lambda: path)
+    app = web.Application()
+    app.router.add_get("/api/dashboard/config", api_dashboard_config)
+    app.router.add_put("/api/dashboard/config", api_dashboard_config)
+    key = "auto_continue_on_limit"
+    slot = _slot("s1", [_limit_row(START + 3600)])
+    slot._turn_owner_sent = True
+    manual = _slot("s2", [_limit_row(START + 3600)])
+    state = _state(slot, manual)
+    app["state"] = state
+    async with TestClient(TestServer(as_owner(app))) as client:
+        url = "/api/dashboard/config"
+        assert (await (await client.get(url)).json())[key] is True
+        assert (await client.put(url, json={key: "false"})).status == 400
+        limit_continue.arm_automatically(state, slot)
+        limit_continue.arm(state, manual, START + 3600)
+        assert limit_continue.armed_resume_iso(slot)
+        assert (await client.put(url, json={key: False})).status == 200
+        assert KiroCrewConfig.load().dashboard.auto_continue_on_limit is False
+        assert limit_continue.armed_resume_iso(slot) is None
+        assert limit_continue.armed_resume_iso(manual)
+        limit_continue.arm_automatically(state, slot)
+        assert limit_continue.armed_resume_iso(slot) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("partial", [True, False])
+async def test_auto_continue_waits_for_backup_exhaustion(tmp_path, clock, monkeypatch, partial):
+    from test_chat_session_not_found_recovery import (
+        _client,
+    )
+    from test_chat_session_not_found_recovery import _drain as drain_turns
+    from test_chat_session_not_found_recovery import _state as make_state
+    from test_chat_session_not_found_recovery import (
+        _wire,
+    )
+
+    from kiro_crew.acp.client import AcpError
+    from kiro_crew.agent_sdk.capabilities import capabilities_for
+    from kiro_crew.dashboard.chat import _run_chat
+    from kiro_crew.providers.base import EVENT_TEXT_CHUNK, LLMEvent
+
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("CODEX_API_KEY", raising=False)
+    backup = tmp_path / "backup"
+    backup.mkdir()
+    monkeypatch.setenv("KIROCREW_CODEX_BACKUPS", str(backup))
+    calls = []
+
+    async def stream(message):
+        calls.append(message)
+        assert limit_continue.armed_resume_iso(slot) is None
+        if partial and len(calls) == 1:
+            yield LLMEvent(kind=EVENT_TEXT_CHUNK, text="Primeira parte")
+        error = AcpError("spent allowance")
+        error.usage_limit = True
+        error.usage_limit_reset_at = START + 3600 * len(calls)
+        raise error
+
+    state = make_state(tmp_path, monkeypatch)
+    client = _client(stream)
+    client.capabilities = capabilities_for("codex")
+    _wire(state, client)
+    slot = state.get_or_create_slot("s1")
+    slot.backend = "codex"
+    slot._titled = True
+    await _run_chat(
+        state,
+        slot,
+        "Continue o trabalho",
+        _directive_user_origin=True,
+        _directive_owner_origin=True,
+    )
+    await drain_turns(state)
+    assert len(calls) == 2
+    assert limit_continue.armed_resume_iso(slot) == _iso(START + 7260)

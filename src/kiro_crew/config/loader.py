@@ -639,9 +639,13 @@ def resolve_effective_model(
     if app_pin:
         return app_pin
 
+    from kiro_crew.config.harness_defaults import available_default
+
     configured = normalize_agent_model(config.agent.model)
-    if _in_scope(configured):
-        return configured
+    target = config.agent.acp_backend if backend is None else backend
+    if configured:
+        scoped = _in_scope(configured)
+        return scoped if available_default(scoped, target) else ""
     # agent.model is "auto"/unset: fall through to the installed agent file the
     # factory would read, so the chip shows what will actually be used.
     return _in_scope(normalize_agent_model(config._resolve_agent_model()))

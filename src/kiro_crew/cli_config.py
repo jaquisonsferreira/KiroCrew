@@ -665,7 +665,14 @@ def _run_config_cmd(args: argparse.Namespace) -> None:
                     # *existing* is config.json as stored, which holds no overlay
                     # values to keep out, so every other key is left as it is.
                     base_before[:] = [_dict_get(existing, key)]
-                    _dict_set_create(existing, key, parsed)
+                    from kiro_crew.config.harness_defaults import PREFERENCE_PATHS, apply_preference
+
+                    if key in PREFERENCE_PATHS:
+                        apply_preference(
+                            existing.setdefault("agent", {}), key.split(".")[1], parsed
+                        )
+                    else:
+                        _dict_set_create(existing, key, parsed)
                     ack_explicit_write_tree(key, parsed)
                     return existing
 

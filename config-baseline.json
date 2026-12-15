@@ -17,6 +17,7 @@
         "approval_mode": "auto",
         "streaming": true,
         "model": "auto",
+        "harness_defaults": {},
         "role_models": {},
         "role_efforts": {},
         "optimizer_instructions": "",
@@ -207,6 +208,34 @@
       "hasChildren": false,
       "enumValues": null,
       "defaultValue": "auto"
+    },
+    {
+      "path": "agent.harness_defaults",
+      "kind": "core",
+      "type": "object",
+      "required": false,
+      "deprecated": false,
+      "sensitive": false,
+      "tags": [],
+      "label": "Harness defaults",
+      "help": "Saved chat model and reasoning effort by harness.",
+      "hasChildren": true,
+      "enumValues": null,
+      "defaultValue": {}
+    },
+    {
+      "path": "agent.harness_defaults.*",
+      "kind": "core",
+      "type": "object",
+      "required": false,
+      "deprecated": false,
+      "sensitive": false,
+      "tags": [],
+      "label": "*",
+      "help": "",
+      "hasChildren": true,
+      "enumValues": null,
+      "defaultValue": null
     },
     {
       "path": "agent.role_models",
@@ -11459,6 +11488,7 @@
         "surface_channel_sessions": true,
         "bot_name": "",
         "avatar": "",
+        "auto_continue_on_limit": true,
         "merge_queued_messages": false,
         "title_refresh_enabled": true,
         "title_refresh_every_turns": 0,
@@ -12451,6 +12481,20 @@
       "hasChildren": false,
       "enumValues": null,
       "defaultValue": ""
+    },
+    {
+      "path": "dashboard.auto_continue_on_limit",
+      "kind": "core",
+      "type": "boolean",
+      "required": false,
+      "deprecated": false,
+      "sensitive": false,
+      "tags": [],
+      "label": "Resume after a usage limit",
+      "help": "Resume an owner chat once after the provider's reported usage limit resets.",
+      "hasChildren": false,
+      "enumValues": null,
+      "defaultValue": true
     },
     {
       "path": "dashboard.merge_queued_messages",

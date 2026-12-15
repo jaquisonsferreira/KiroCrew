@@ -319,9 +319,13 @@ export function ChatPanel({ basePath }: { basePath?: string } = {}) {
     onSaveFailure: () => setChatSaveFailTick(t => t + 1),
   })
 
+  const servedModel = useAppSelector(state =>
+    state.dashboard.slots.find(slot => slot.key === state.chat.activeSlot)?.served_model,
+  )
   const {
     availableModelsQ, availableModels, selectedModelIds, modelPickerSummary, toggleVisibleModel,
     selectAllModels, deselectAllModels, shownDefaultModel, modelOptions, defaultModelMut, agentsQ,
+    showEffective, effectiveModel, unavailable, harnessName,
     pinAgentName, pinAgent, resolvedQ, pinReadsInFlight, pinReadsFailed, resolvedModel,
     memberPinOverrides, showPinNotice, clearAgentPinMut, clearAgentPinError, shownDefaultEffort,
     effortSupported, defaultEffortMut, shownBackgroundModel, shownSubagentModel, roleModelLabels,
@@ -545,6 +549,22 @@ export function ChatPanel({ basePath }: { basePath?: string } = {}) {
             onChange={v => defaultModelMut.mutate(v)}
             disabled={!mcQ.isSuccess}
           />
+          {showEffective && (
+            <div role="status" data-testid="effective-chat-model" className="mb-3 px-4 text-[13px] text-muted">
+              {i18nT('pages.settings.chatPanel.effective_chat_model', {
+                harness: harnessName,
+                model: effectiveModel || i18nT('pages.settings.chatPanel.harness_default'),
+              })}
+              {unavailable && (
+                <span className="ml-2 text-warn">{i18nT('pages.settings.chatPanel.saved_model_unavailable')}</span>
+              )}
+            </div>
+          )}
+          {servedModel && servedModel !== 'auto' && (
+            <div data-testid="served-chat-model" className="mb-3 px-4 text-[13px] text-muted">
+              {i18nT('pages.settings.chatPanel.served_chat_model', { model: servedModel })}
+            </div>
+          )}
           {showPinNotice && pinAgent && (
             <div
               className="mt-1 mb-3 flex flex-wrap items-center gap-3 text-[13px] text-warn"
@@ -590,6 +610,14 @@ export function ChatPanel({ basePath }: { basePath?: string } = {}) {
             </div>
           )}
           <FollowDefaultModelAction />
+          <SettingsToggle
+            configKey="dashboard.auto_continue_on_limit"
+            label={i18nT('pages.settings.chatPanel.auto_continue_on_limit')}
+            description={i18nT('pages.settings.chatPanel.auto_continue_on_limit_hint')}
+            checked={dashCfg.auto_continue_on_limit ?? true}
+            onChange={value => setDash({ auto_continue_on_limit: value })}
+            disabled={dashDisabled}
+          />
           {/* Selectable Models: label prefers the backend's native name
               (e.g. Opus 5.5 for the id opus) when it sent one, with the id
               beside it as a monospace hint so the row matches the Default

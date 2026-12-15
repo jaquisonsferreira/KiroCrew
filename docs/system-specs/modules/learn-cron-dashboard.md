@@ -9306,3 +9306,16 @@ Em Workflows, **Quadro em branco** cria um rascunho de origem `sketch` sem gatil
 Selecione uma ferramenta à esquerda e clique ou arraste no quadro. Para editar, selecione um item. O painel permite comentar, duplicar, excluir e trocar a cor. O controle no canto redimensiona os elementos de texto, stickers e formas. A borracha remove um elemento por clique. Os comentários ficam no quadro, sem envio de mensagens. As setas desenhadas são ilustrativas. As conexões entre portas dos bots definem a execução.
 
 **Criar fluxo** acrescenta os primeiros blocos abaixo do desenho. **Usar como instruções do bot** copia o texto do item selecionado para uma nova etapa. A conversão mantém o material de planejamento e deixa o fluxo desativado para revisão. O executor de automações não envia o quadro ao bot. Ao usar **Discutir** ou **Propor etapas**, o editor envia ao bot escolhido o quadro com as coordenadas e traços, comentários, etapas e até seis trocas recentes. O bot interpreta a geometria a partir dos dados estruturados. Confira as setas ambíguas. A discussão fica em memória enquanto o editor está aberto. A proposta preserva o desenho e fica pausada. Um novo pedido usa o bot selecionado e as permissões desse bot.
+
+## Retomada após limite de uso
+
+`dashboard.auto_continue_on_limit` vem ligado. Depois de esgotar as contas
+de reserva, uma conversa iniciada pelo proprietário pode agendar uma retomada
+para um minuto após a renovação informada pelo provedor. É preciso um horário
+futuro, uma conversa ainda válida e nenhuma mensagem na fila. Conversas de
+aplicativos ficam de fora. O agendamento fica na memória do gateway.
+
+Uma nova mensagem ou o cancelamento interrompe a espera. Desligar a opção
+no painel cancela as esperas automáticas e preserva as manuais. Antes de
+retomar, o gateway confere novamente a preferência e a conversa. Uma retomada
+já enviada não pode ser desfeita pelo cancelamento da espera.

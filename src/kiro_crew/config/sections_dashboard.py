@@ -495,6 +495,13 @@ class DashboardConfig:
             "Path to custom avatar image for the dashboard UI.",
         ),
     )
+    auto_continue_on_limit: bool = field(
+        default=True,
+        metadata=_meta(
+            "Resume after a usage limit",
+            "Resume an owner chat once after the provider's reported usage limit resets.",
+        ),
+    )
     merge_queued_messages: bool = field(
         default=False,
         metadata=_meta(

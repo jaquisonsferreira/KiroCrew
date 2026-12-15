@@ -799,11 +799,16 @@ KIRO_CLI_PICK_STORED_ATTR = "_kiro_cli_pick_stored"
 
 
 def _agent_section_fields(agent_data: dict) -> AgentConfig:
+    from kiro_crew.config.harness_defaults import active_profile, read_profiles
+
+    profiles = read_profiles(agent_data)
+    agent_data = {**agent_data, **active_profile(agent_data, profiles)}
     section = _sections.SectionReader(AgentConfig, agent_data)
     return AgentConfig(
         approval_mode=section.get("approval_mode"),
         streaming=section.get("streaming"),
         model=section.get("model"),
+        harness_defaults=profiles,
         role_models=coerce_role_models(section.get("role_models")),
         role_efforts=coerce_role_efforts(section.get("role_efforts")),
         optimizer_instructions=section.get("optimizer_instructions"),
@@ -1475,6 +1480,7 @@ def _build_dashboard_config(_degraded: set[str], dashboard_data: dict) -> Dashbo
         surface_channel_sessions=section.get("surface_channel_sessions"),
         bot_name=section.get("bot_name"),
         avatar=section.get("avatar"),
+        auto_continue_on_limit=section.read("auto_continue_on_limit", _safe_bool),
         merge_queued_messages=section.get("merge_queued_messages"),
         title_refresh_enabled=section.read("title_refresh_enabled", _safe_bool),
         title_refresh_every_turns=section.read(
