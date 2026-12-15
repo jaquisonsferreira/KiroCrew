@@ -27,6 +27,16 @@ Output lands in **`website/electron/dist/`**:
 | `UNIVERSAL=0 TARGET_ARCH=<arch> make desktop` | macOS | `KiroCrew-<version>-arm64.dmg` / `KiroCrew-<version>-x64.dmg` plus `KiroCrew-<version>-<arch>-mac.zip` — the arch is always spelled, x64 included |
 | `make desktop` | Linux | `KiroCrew-*.AppImage`, `*.deb`, `*.rpm` (host arch) |
 
+### Instalador pessoal para Mac com Apple Silicon
+
+Em **Actions → Instalador do Kiro Crew para Mac → Run workflow**, selecione a branch e inicie a execução. O arquivo `.github/workflows/macos-installer.yml` precisa estar na branch padrão para aparecer na lista. A execução é manual para evitar builds de macOS a cada commit.
+
+Baixe o artefato `KiroCrew-macOS-arm64-<commit>` na página da execução. Ele fica disponível por 14 dias e contém o DMG e sua soma SHA-256. Depois de extrair o ZIP, abra a pasta extraída no Terminal e execute `shasum -a 256 -c KiroCrew-*-arm64.dmg.sha256`. Confira se o resultado indica `OK`.
+
+Para gerar a mesma arquitetura localmente, rode `UNIVERSAL=0 TARGET_ARCH=arm64 make desktop` na raiz do projeto. O pacote inclui a dependência de autenticação do GitHub App usada pelos fluxos. A configuração das credenciais é feita no gateway.
+
+Abra o DMG e arraste o app para Aplicativos. O app usa o mesmo nome e identificador da versão padrão. Se já houver uma instalação, guarde uma cópia antes de substituí-la. Este fluxo não publica releases nem usa credenciais da Apple. O macOS pode bloquear um download sem assinatura Developer ID e notarização. Para distribuição, consulte a seção de assinatura abaixo.
+
 The electron-builder configuration lives in
 [`website/electron/package.json`](../../website/electron/package.json):
 
