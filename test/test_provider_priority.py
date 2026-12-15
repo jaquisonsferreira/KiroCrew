@@ -330,3 +330,64 @@ async def test_managed_opencode_uses_same_private_paths_for_probe_and_session(
     native = ambient.copy()
     await opencode.OpencodeLaunch().prepare_spawn_env(native, to_thread=asyncio.to_thread)
     assert ambient.items() <= native.items()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("backend", ["claude", "codex"])
+async def test_local_before_backup_added_mid_chat(monkeypatch, backend):
+    from kiro_crew.agent_sdk.capabilities import capabilities_for
+    from kiro_crew.dashboard import chat_runner
+
+    order = [""]
+    monkeypatch.setattr(chat_runner, "native_order", lambda _: order.copy())
+    slot = SimpleNamespace(_account_profiles={})
+    cfg = SimpleNamespace(agent=SimpleNamespace(acp_backend=backend, member_acp_backend=""))
+    key = "dashboard:a"
+    turn = SimpleNamespace(
+        slot=slot,
+        session_key=key,
+        client=SimpleNamespace(capabilities=capabilities_for(backend)),
+        _prompt_depth=0,
+    )
+    assert routing.profile_kwargs(slot, key, cfg, backend) == {}
+    order.append("backup")
+    assert await routing.next_profile(turn) == (backend, "backup")
+    slot._account_profiles.setdefault((key, backend), []).append("backup")
+    assert await routing.next_profile(turn) is None
+
+
+@pytest.mark.asyncio
+async def test_queued_model_wins_over_inherited_default(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from kiro_crew import opencode_accounts
+    from kiro_crew.dashboard import chat_runner
+    from kiro_crew.dashboard.chat_utils import session_key_for
+
+    key = session_key_for("a")
+    rows = [{"id": "1111111111", "model": "first"}, {"id": "2222222222", "model": "second"}]
+    monkeypatch.setattr(opencode_accounts, "enabled", lambda: rows)
+    monkeypatch.setattr(
+        chat_runner, "_inherited_default_model", AsyncMock(return_value="native/other")
+    )
+    cfg = SimpleNamespace(agent=SimpleNamespace(acp_backend="opencode", member_acp_backend=""))
+    state = SimpleNamespace(sessions=SimpleNamespace(_cfg=cfg))
+    slot = SimpleNamespace(key="a", model="", agent="", backend="opencode", _account_profiles={})
+    for row in rows:
+        if row == rows[1]:
+            slot._account_profiles[(key, "opencode")].append(row["id"])
+        model = await chat_runner._chat_default_model(
+            state, slot, key, kiro_agent=None, crew_alias="", agent_model=""
+        )
+        assert model == opencode_accounts.pin(row)
+        state.sessions.allocation_requested_model = lambda _, stamp=model: stamp
+        state.sessions.get_provider = lambda _: object()
+        assert not chat_runner._live_session_off_chat(
+            state, slot, default_model=model, agent_model="", kiro_agent=None
+        )
+        assert routing.profile_kwargs(slot, key, cfg, "opencode", inherited=model)["model"] == model
+        assert await routing.side_account_kwargs(slot, "opencode") == {"model": model}
+    slot.model = "native/explicit"
+    assert not await chat_runner._chat_default_model(
+        state, slot, key, kiro_agent=None, crew_alias="", agent_model=""
+    )

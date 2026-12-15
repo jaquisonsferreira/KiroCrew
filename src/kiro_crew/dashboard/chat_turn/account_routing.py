@@ -6,12 +6,15 @@ import asyncio
 import logging
 import os
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from kiro_crew.acp_backends import ACP_BACKEND_OPENCODE
 from kiro_crew.agent_sdk.capabilities import capabilities_of
 from kiro_crew.dashboard.account_profiles import PROFILES as _PROFILES
 from kiro_crew.dashboard.account_profiles import ordered_paths, overridden
+
+if TYPE_CHECKING:
+    from kiro_crew.dashboard.chat_runner import KiroCrewConfig, _ChatSlot
 
 
 def _backups(backend: str) -> list[str]:
@@ -87,17 +90,11 @@ async def next_profile(turn: Any) -> tuple[str, str] | None:
     return next(((backend, path) for path in choices if path not in tried), None)
 
 
-def profile_kwargs(
-    slot: Any, key: str, cfg: Any, override: str | None, requested: str = ""
-) -> dict[str, Any]:
-    """Keep a selected profile on subsequent claims only for its own backend."""
-    profiles = getattr(slot, "_account_profiles", None)
-    if profiles is None or cfg is None:
-        return {}
+def _profile_backend(key: str, cfg: KiroCrewConfig, override: str | None) -> str:
     from kiro_crew.crewmate_harness import crewmate_backend_pin
     from kiro_crew.members import select_provider_backend
 
-    backend = select_provider_backend(
+    return select_provider_backend(
         key,
         cfg.agent.member_acp_backend,
         cfg.agent.acp_backend,
@@ -105,27 +102,76 @@ def profile_kwargs(
         crew_backend=crewmate_backend_pin(cfg, key) if override is None else None,
         required_pick=None,
     )
+
+
+def queued_opencode_model(slot: _ChatSlot, key: str) -> str:
+    from kiro_crew import opencode_accounts
+
+    tried = getattr(slot, "_account_profiles", {}).get((key, ACP_BACKEND_OPENCODE), ())
+    rows = opencode_accounts.enabled()
+    if not rows:
+        return ""
+    selected = next((row for row in rows if tried and row["id"] == tried[-1]), None)
+    if selected is None:
+        selected = next((row for row in rows if row["id"] not in tried), rows[0])
+    return opencode_accounts.pin(selected)
+
+
+def inherited_account_model(slot: _ChatSlot, key: str, cfg: KiroCrewConfig | None) -> str:
+    from kiro_crew.dashboard.chat_turn.model_fallback import _slot_backend_allocation_kwargs
+
+    if cfg is None or not hasattr(slot, "_account_profiles"):
+        return ""
+    override = _slot_backend_allocation_kwargs(slot).get("backend_override")
+    if _profile_backend(key, cfg, override) != ACP_BACKEND_OPENCODE:
+        return ""
+    return queued_opencode_model(slot, key)
+
+
+async def side_account_kwargs(slot: _ChatSlot, backend: str | None) -> dict[str, str]:
+    if backend != ACP_BACKEND_OPENCODE:
+        return {}
+    from kiro_crew.dashboard.chat_utils import effective_session_key
+
+    model = await asyncio.to_thread(queued_opencode_model, slot, effective_session_key(slot))
+    return {"model": model} if model else {}
+
+
+def profile_kwargs(
+    slot: _ChatSlot,
+    key: str,
+    cfg: KiroCrewConfig | None,
+    override: str | None,
+    requested: str = "",
+    inherited: str = "",
+) -> dict[str, Any]:
+    """Keep a selected profile on subsequent claims only for its own backend."""
+    profiles = getattr(slot, "_account_profiles", None)
+    if profiles is None or cfg is None:
+        return {}
+    backend = _profile_backend(key, cfg, override)
     tried = profiles.get((key, backend), [])
     if backend == ACP_BACKEND_OPENCODE:
-        from kiro_crew import opencode_accounts
+        from kiro_crew.opencode_accounts import account_id
 
-        if requested and requested != "auto" and not requested.startswith("kc"):
+        if requested and requested != "auto" and not account_id(requested):
             profiles.pop((key, backend), None)
             return {}
-        rows = opencode_accounts.enabled()
-        if not rows:
+        model = (
+            inherited
+            if not requested and account_id(inherited)
+            else queued_opencode_model(slot, key)
+        )
+        if not model:
             return {}
-        selected = next((r for r in rows if tried and r["id"] == tried[-1]), None)
-        if selected is None:
-            selected = next((r for r in rows if r["id"] not in tried), rows[0])
-            profiles.setdefault((key, backend), []).append(selected["id"])
-        return {"model": opencode_accounts.pin(selected)}
+        selected_id = account_id(model)
+        if not tried or tried[-1] != selected_id:
+            profiles.setdefault((key, backend), []).append(selected_id)
+        return {"model": model}
     if backend not in _PROFILES:
         return {}
     choices = native_order(backend)
     if not tried or tried[-1] not in choices:
-        if len(choices) == 1 and not tried:
-            return {}
         selected_path = next((path for path in choices if path not in tried), choices[0])
         profiles.setdefault((key, backend), []).append(selected_path)
         tried = profiles[(key, backend)]

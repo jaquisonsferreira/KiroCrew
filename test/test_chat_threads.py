@@ -1624,6 +1624,10 @@ async def test_a_kiro_turn_keeps_the_shell_boundary_where_names_can_be_vouched_f
 @pytest.mark.asyncio
 @pytest.mark.parametrize("backend", ["strands", "opencode"])
 async def test_turn_runs_read_only_with_file_reads_alone(tmp_path, monkeypatch, backend):
+    from kiro_crew import opencode_accounts
+
+    row = {"id": "1234567890", "model": "sample"}
+    monkeypatch.setattr(opencode_accounts, "enabled", lambda: [row])
     state = _make_state(tmp_path)
     slot, mid = _member_slot(state)
     calls = _arm_turn(state, monkeypatch, answer="ok", backend=backend)
@@ -1634,6 +1638,9 @@ async def test_turn_runs_read_only_with_file_reads_alone(tmp_path, monkeypatch, 
     acquired = next(c for c in calls if "key" in c)
     streamed = next(c for c in calls if "message" in c)
     assert acquired["agent"] == "kirocrew"
+    expected = opencode_accounts.pin(row) if backend == "opencode" else None
+    assert acquired.get("model") == expected
+    assert not slot._account_profiles
     assert acquired["side_read_only"] is True
     assert streamed["approval_policy"] == chat_threads.ToolApprovalPolicy.READ_ONLY
     assert chat_threads.THREAD_BOUNDARY_PROMPT_FILE_READS in streamed["message"]

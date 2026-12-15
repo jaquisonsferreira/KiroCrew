@@ -190,8 +190,13 @@ def pin(account: Account) -> str:
     return f"kc{account['id']}/{account['model']}"
 
 
+def account_id(model: str) -> str:
+    match = _MANAGED_MODEL.match(model)
+    return match.group(1) if match else ""
+
+
 def _find(model: str) -> dict[str, object] | None:
-    if not _MANAGED_MODEL.match(model):
+    if not account_id(model):
         return None
     for row in _load():
         if row["enabled"] and pin(_public(row)) == model:
@@ -217,10 +222,10 @@ def register_model(config: dict[str, object], model: str) -> None:
 
 
 def apply_account_paths(env: dict[str, str], model: str) -> None:
-    match = _MANAGED_MODEL.match(model)
-    if match is None:
+    selected = account_id(model)
+    if not selected:
         return
-    root = config_dir() / "opencode-v1" / match.group(1)
+    root = config_dir() / "opencode-v1" / selected
     env["XDG_DATA_HOME"] = str(root / "data")
     env["XDG_CONFIG_HOME"] = str(root / "config")
     env.pop("OPENCODE_DB", None)

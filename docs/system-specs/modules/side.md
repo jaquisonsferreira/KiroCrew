@@ -758,6 +758,11 @@ command included, carries `side_read_only_refusal` and is refused in
 prompt is `SIDE_BOUNDARY_PROMPT_FILE_READS`: file reads only, no shell, search
 or web. Thread replies take the same posture (`THREAD_BOUNDARY_PROMPT_FILE_READS`).
 
+Com uma fila de contas do OpenCode, o Side Chat e as respostas em threads
+usam a conta selecionada na conversa ou a primeira habilitada. A consulta
+não avança a fila da conversa. A sessão lateral é recriada quando muda a
+conta ou o modelo. Cada resposta em thread já inicia uma sessão própria.
+
 No OpenCode 1.19.6, o Side Chat e as respostas em threads usam apenas leitura de
 arquivos. A sessão omite os servidores MCP do Crew e recusa a inicialização com
 qualquer servidor MCP nativo que não esteja explicitamente desativado com

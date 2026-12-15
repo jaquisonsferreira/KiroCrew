@@ -60,6 +60,8 @@ final continua dependendo do identificador anunciado na nova sessão ACP.
 
 Quando há uma fila de contas do OpenCode, a conversa do painel sem modelo
 explícito usa o modelo da conta selecionada antes do padrão do harness.
+O painel compara esse mesmo modelo com o registrado na abertura da sessão.
+Um padrão diferente não reinicia uma conversa que já usa a conta correta.
 O identificador interno combina o prefixo `kc`, o ID da conta e o ID do
 modelo separado por barra. O provedor recebe somente o ID do modelo. Fixar
 outro modelo na conversa ou no agente retira a conversa dessa fila.

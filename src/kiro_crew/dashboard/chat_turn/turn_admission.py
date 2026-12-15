@@ -969,6 +969,7 @@ async def _turn_admit(turn: _ChatTurn) -> _Flow | None:
         loaded_cfg,
         backend_kwargs.get("backend_override"),
         _requested_model,
+        inherited=default_model,
     )
     account_model = account.pop("model", None)
     if account_model:

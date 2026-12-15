@@ -676,7 +676,9 @@ async def _run_side_turn(
             ACP_BACKEND_STRANDS,
             ACP_BACKEND_OPENCODE,
         )
-        side_session_kwargs: dict[str, Any] = {}
+        from kiro_crew.dashboard.chat_turn.account_routing import side_account_kwargs
+
+        side_session_kwargs: dict[str, Any] = await side_account_kwargs(slot, side_backend)
         if file_only_side:
             side_agent: str | None = kiro_agent or slot_agent
             approval_policy = ToolApprovalPolicy.READ_ONLY
@@ -685,6 +687,8 @@ async def _run_side_turn(
                 project or "",
                 f"{side_backend}_read_only",
             )
+            if "model" in side_session_kwargs:
+                binding = (*binding, side_session_kwargs["model"])
             side_session_kwargs["side_read_only"] = True
         elif goose_side:
             # goose reads no kiro agent spec either. Its launch starts the side

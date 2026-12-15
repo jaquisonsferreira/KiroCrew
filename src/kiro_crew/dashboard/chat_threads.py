@@ -1155,7 +1155,9 @@ async def _thread_turn_body(
             ACP_BACKEND_STRANDS,
             ACP_BACKEND_OPENCODE,
         )
-        session_kwargs: dict[str, Any] = {}
+        from kiro_crew.dashboard.chat_turn.account_routing import side_account_kwargs
+
+        session_kwargs: dict[str, Any] = await side_account_kwargs(slot, backend)
         if claude_thread or goose_thread or file_only_thread:
             agent: str | None = kiro_agent or slot_agent
             approval_policy = ToolApprovalPolicy.READ_ONLY

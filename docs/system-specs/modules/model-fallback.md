@@ -33,7 +33,9 @@ harness records `auto` as before.
 ## Dashboard account failover
 
 No painel, cada harness tem sua própria ordem. O login local do Codex ou
-Claude Code começa em primeiro lugar e pode ser movido. Em **Configurações →
+Claude Code começa em primeiro lugar e pode ser movido. O painel registra
+o uso do login local mesmo quando ele é a única conta. Uma reserva adicionada
+depois não faz a conversa voltar a um login já esgotado. Em **Configurações →
 Agent Harness → Prioridade das contas**, adicione uma conta e conecte pelo
 CLI instalado no gateway. Digite o código de dispositivo do Codex apenas na
 página da OpenAI e, se o Claude devolver um código, envie pelo painel.

@@ -19,7 +19,8 @@ usam o diretório do perfil. No OpenCode, a seleção usa um identificador de
 modelo qualificado pela conta e mantém o mesmo backend ACP. A abertura
 antecipada aguarda o primeiro turno quando houver um perfil promovido ou
 uma fila ativa do OpenCode. A ordem é aplicada nos chats do painel, incluindo
-os de bots que passam pela mesma admissão.
+os de bots que passam pela mesma admissão. No OpenCode, as sessões laterais
+e as threads consultam a fila sem consumir uma tentativa da conversa principal.
 
 Member execution carries one immutable member/store selection into provider
 allocation. `member_context` controls native instruction deduplication; it is not
