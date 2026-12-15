@@ -45,10 +45,10 @@ _ENV_CONFIG = "OPENCODE_CONFIG_CONTENT"
 
 
 @pytest.fixture(autouse=True)
-def _no_ambient_opencode_env(monkeypatch):
+def _no_ambient_opencode_env(_floor_monkeypatch):
     """Neither override may leak in from the developer's own shell."""
-    monkeypatch.delenv(_ENV_BIN, raising=False)
-    monkeypatch.delenv(_ENV_CONFIG, raising=False)
+    _floor_monkeypatch.delenv(_ENV_BIN, raising=False)
+    _floor_monkeypatch.delenv(_ENV_CONFIG, raising=False)
 
 
 # ── Resolution ───────────────────────────────────────────────────────────────
@@ -58,8 +58,8 @@ class TestResolutionLadder:
     """Three rungs, and the harness's own spelling for the override variable."""
 
     @pytest.fixture(autouse=True)
-    def _isolated_home(self, monkeypatch, tmp_path):
-        monkeypatch.setenv("HOME", str(tmp_path))
+    def _isolated_home(self, _floor_monkeypatch, tmp_path):
+        _floor_monkeypatch.setenv("HOME", str(tmp_path))
 
     def test_an_executable_override_wins(self, monkeypatch, tmp_path):
         """The override outranks the two rungs below it.
