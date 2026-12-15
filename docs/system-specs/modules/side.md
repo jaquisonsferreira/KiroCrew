@@ -756,7 +756,9 @@ or web. Thread replies take the same posture (`THREAD_BOUNDARY_PROMPT_FILE_READS
 
 No OpenCode 1.19.6, o Side Chat e as respostas em threads usam apenas leitura de
 arquivos. A sessão omite os servidores MCP do Crew e recusa a inicialização com
-servidores MCP nativos configurados. O pedido de permissão deve identificar
+qualquer servidor MCP nativo que não esteja explicitamente desativado com
+`enabled: false` na configuração resolvida. Se todos estiverem desativados, a
+sessão pode iniciar. O pedido de permissão deve identificar
 `read` pelo nome e tipo, com caminho absoluto no evento do mesmo identificador.
 O controle de permissões ainda avalia esse caminho e as restrições do agente.
 A gravação `acp_frames/opencode/side-read-only-live.jsonl` comprova os formatos

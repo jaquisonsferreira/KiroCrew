@@ -789,7 +789,13 @@ def _verify_opencode_routing(
     # re-maps to a builtin, so no rule exists) is matched by NAME: opencode registers
     # a native mount under the name its config gives it.
     raw_mounts = resolved.get("mcp")
-    mounts: set[str] = {str(n) for n in raw_mounts} if isinstance(raw_mounts, dict) else set()
+    servers = raw_mounts if isinstance(raw_mounts, dict) else {}
+    mounts = {str(name) for name in servers}
+    read_back.disabled_native_mounts = frozenset(
+        str(name)
+        for name, entry in servers.items()
+        if isinstance(entry, dict) and entry.get("enabled") is False
+    )
     # Kept so a later re-projection on this spawn is checked against the same native
     # mounts (see refuse_native_mount_of_unhonoured).
     read_back.native_mounts = frozenset(mounts)
@@ -1165,7 +1171,8 @@ class OpencodeLaunch(ProcessAdapter):
                 )
             except acp_tool_gate.ToolGateUnroutable as exc:
                 raise AcpToolGateUnroutable(str(exc)) from None
-        if side and session._harness_read_back().native_mounts:
+        read_back = session._harness_read_back()
+        if side and read_back.native_mounts - read_back.disabled_native_mounts:
             raise AcpToolGateUnroutable(
                 "Desative os servidores MCP nativos do OpenCode para usar o Side Chat.",
                 transient=False,

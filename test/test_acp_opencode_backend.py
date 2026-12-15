@@ -1455,3 +1455,40 @@ def test_side_session_refuses_native_mcp(monkeypatch, tmp_path):
     rig.client._side_read_only = True
     with pytest.raises(acp_client.AcpToolGateUnroutable, match="MCP"):
         rig.run()
+
+
+@pytest.mark.parametrize(
+    "servers,allowed",
+    [
+        ({}, True),
+        ({"docs": {"enabled": False}, "tools": {"type": "local", "enabled": False}}, True),
+        ({"docs": {"enabled": True}}, False),
+        ({"docs": {"type": "local"}}, False),
+        ({"docs": {"enabled": False}, "tools": {"enabled": True}}, False),
+        ({"docs": {"enabled": 0}}, False),
+        ({"docs": None}, False),
+    ],
+)
+def test_side_native_mcp_readback(monkeypatch, tmp_path, servers, allowed):
+    from subprocess import CompletedProcess
+
+    verify = opencode_mod._verify_opencode_routing
+    rig = _OpencodeLaunchRig(monkeypatch, tmp_path)
+    rig.client._side_read_only = True
+    probe = opencode_mod.subprocess_mod.run
+
+    def run(argv, **kwargs):
+        if "--version" in argv:
+            return probe(argv, **kwargs)
+        resolved = {"permission": "ask", "mcp": servers}
+        return CompletedProcess(argv, 0, stdout=json.dumps(resolved), stderr="")
+
+    monkeypatch.setattr(opencode_mod, "_verify_opencode_routing", verify)
+    monkeypatch.setattr(opencode_mod.subprocess_mod, "run", run)
+    if allowed:
+        rig.run()
+        assert rig.client._session_mcp_servers() == []
+    else:
+        with pytest.raises(acp_client.AcpToolGateUnroutable, match="MCP"):
+            rig.run()
+    assert rig.client._harness_read_back().native_mounts == frozenset(servers)

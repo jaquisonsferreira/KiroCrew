@@ -8120,3 +8120,10 @@ Em `prepare_spawn_env`, o OpenCode prepara a configuração da sessão e usa o
 ambiente do processo filho. Essa leitura ocorre fora do loop de eventos do
 gateway e antes da filtragem das variáveis de ambiente. A chave não faz parte
 do documento de configuração do harness.
+
+## Servidores MCP nativos do OpenCode
+
+A leitura da configuração resolvida mantém todos os nomes em `native_mounts`
+para as verificações de permissões. A cada leitura, `disabled_native_mounts`
+registra apenas as entradas com o booleano `enabled` igual a `false`. Só a
+verificação de início do Side Chat desconta essas entradas.
