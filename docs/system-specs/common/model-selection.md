@@ -875,7 +875,14 @@ its own once the cache refreshes with a list that carries it.
   while the knowledge pool's zero-tool workers may run on another backend
   (`llm_pool._get_acp_backend` falls back to Kiro for codex and claude), so
   neither catalog can judge every id the picker offers. `decisions.nudge_wake.llm_model` keeps the bare-id
-  grammar, because the decision gate scrubs any model `is_model_id` refuses.
+  grammar, because the decision gate scrubs any model `is_model_id` refuses. Its picker
+  lists the same names less the ones its save refuses: every `GET /api/models` list marks
+  such a row `judge_pinnable: false` (`core_config_schema.judge_pin_takes`, the PATCH
+  spec's own type, length bound and pattern; `models_kas_bundle._picker_row` on the KAS
+  lists), and the Decisions card's judge picker leaves it out while every other picker
+  keeps it. The judge picker lists only a live answer's names, never the list the browser
+  saved (shown before the first answer and after a failed one), whose rows may predate the
+  mark.
 - Backends with `resolves_model_from_advertised_list` use their own advertised
   model namespace: their live session's model ids, then their persisted
   namespace cache (`_advertised_cc_models`), so "no session is up" is never read
@@ -1085,10 +1092,14 @@ its own once the cache refreshes with a list that carries it.
   (`allocation_requested_model`) with the model it inherits now (the Bot's model, else
   the default). When they differ
   it queues the same reset a model pick queues, consumed with `skip_if_busy`, so a
-  turn already streaming on that session is never cut. An empty stamp is unknown and
-  triggers nothing. A slot pin never triggers it. An engine fallback moves the live
-  session without moving its stamp, so it triggers nothing either: the thread runs on
-  the engine's model until its next fresh start, then on its Bot's model again. A
+  turn already streaming on that session is never cut. An empty stamp on a chat's
+  live session means it was allocated with no model, on Auto, so it takes the same
+  reset once the slot inherits a model. The stamp names only the start model, so a
+  session Auto or an in-place pick had already put on that model restarts once, as
+  one with a recorded start model does. A slot pin never triggers it. An engine
+  fallback moves the live session without moving its stamp, so it triggers nothing
+  either: the thread runs on the engine's model until its next fresh start, then on
+  its Bot's model again. A
   `slot.model` an
   earlier backfill stored is indistinguishable from a person's pick, so nothing
   clears it on its own: it stays until the user picks Auto in that chat, or presses
@@ -1213,9 +1224,9 @@ its own once the cache refreshes with a list that carries it.
   compare the live session's start with (a session already on a concrete Default
   Model restarts once). So does any change of the Bot's model for a chat with no
   model of its own whose live session's allocation stamp is empty, because it
-  started with the Bot and the Default Model both on Auto: the turn's stamp check
-  leaves an empty stamp alone (a session Auto had already put on the saved model
-  restarts once). A save that also changes the Bot's harness
+  started with the Bot and the Default Model both on Auto, as the turn's stamp check
+  does (a session Auto had already put on the saved model restarts once). A save
+  that also changes the Bot's harness
   reloads the open chat onto the saved model and level, and that reload counts as
   the follow of both. A closed chat has its line patched, and a
   tab still open on it (a workflow result tab) is cleared as an open chat is. A

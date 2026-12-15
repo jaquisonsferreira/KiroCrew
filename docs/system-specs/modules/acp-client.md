@@ -133,7 +133,7 @@ permission deferral).
 | `acp/compaction_summary.py` | not a member owner: on a backend in `ACP_BACKENDS_COMPACTION_SUMMARY` (claude), a native compaction's summary, the `completed` event's title (see *Native adapter compaction lifecycle*) |
 | `acp/raw_sdk_tasks.py` | not a member owner: on a backend in `ACP_BACKENDS_RAW_SDK_TASKS` (claude), Claude Code's `_claude/sdkMessage` task and retry messages, which `_read_message` reads into `AcpClient._raw_sdk` (`take`) and returns to no caller, so they move no activity clock or deadline; only a dashboard chat turn draws what they made, Workflow cards through `acp/raw_sdk_workflow_cards.py` (see claude-code-provider, *Claude Code's background tasks, Workflow agents and retries*) |
 | `acp/harness_notices.py` | not a member owner: on a backend in `ACP_BACKENDS_HARNESS_NOTICES` (claude), a `notice` and a mode-changing `current_mode_update` read as notices (see *Claude's checklist, notices and mode changes*) |
-| `acp/read_path_arg.py` | not a member owner: on a backend in `ACP_BACKENDS_READ_PATH_ARG` (claude), the argument a `read` call names its file in (`file_path`, set as `AcpEvent.read_path_arg`), for the row's image thumbnails (see claude-code-provider, *Images Claude reads*) |
+| `acp/read_path_arg.py` | not a member owner: on a backend in `ACP_BACKENDS_READ_PATH_ARG` (claude, antigravity: its `view_file` is a `read` call with `rawInput.file_path`), the argument a `read` call names its file in (`file_path`, set as `AcpEvent.read_path_arg`), for the row's image thumbnails (see claude-code-provider, *Images Claude reads*) |
 | `acp/relaunch_reload.py` | not a member owner: relaunching a live client's process and loading the same session in it, and the MCP mark a relaunch-reload harness applies at its next turn boundary (see *An MCP change applied by relaunch*) |
 | `acp/client_class.py` | the class statement: the constructor, the properties, the class defaults, the member table that binds every owner's members, and the members that stay class-resident |
 | `acp/client_lifecycle.py` | the child after it is spawned: the stderr drain, process-tree tracking, kill, failed-start classification, state reset, the workspace and sandbox discards, re-binding a live process, and shutdown |
@@ -3757,6 +3757,10 @@ does not read on a session-level element, else the active agent's block default
 (`_crewSettingsMcp`, `kas_settings_mcp.stamp_settings_mcp`; 120 s for an agent
 that carries no stamp), so the server gets
 the budget `finish_settings_mcp` would give it in the block instead of 60 s. It
+also carries `_meta.kiro.versionNegotiation: "legacy"`: the gateway daemon answers
+every stub's `server/discover` with "method not found", so under KAS's default
+negotiation each stub is started for the probe, killed and started again, and
+`legacy` starts it once. It
 also carries `_meta.kiro.waitForReady: true` when its declaration sets the key
 (the stub keeps it only at the top level, where KAS drops it) and the active
 agent loads the server (it is not in that agent's `kas_settings_mcp.excluded_whole`),
@@ -4666,7 +4670,7 @@ A server that loses its connection mid-session qualifies too, the reported case 
 
 The session MCP report carries `restart_to_load`: failed servers whose reason reads as a missing or rejected credential and that the session does not re-attempt itself (kiro-cli, which has no per-server reset, or KAS once the budget is spent). The handle decides which applies from `AcpRuntime.reattempts_mcp_servers`, the same capability `begin_mcp_reattempt` checks, not from whether the method exists. The MCP panel shows a "start a new session" hint under each, and `problem_summary` names them without their reason. `restart_to_load` also lists each server a dashboard config write (`POST`/`PUT /api/mcp/custom`) added or changed after the session started, on a backend that applies no such change to a running session (`McpSessionReport.mark_restart_to_load`); `begin_session` clears them, and `problem_summary` leaves them out because they are not a server fault. The payload also lists them as `reload_pending`, so the chat MCP panel does not show its credential hint for them.
 
-The payload's `withheld` key maps each server of the agent's spec that Kiro Crew decided not to hand a session to a reason code (`registry`, `switched_off`, `feature_off`, `insecure_url`, `stub_withdrawn`, `no_transport`, `tool_limit`, `settings_ungoverned`). The projection decides them before `session/new` (`kas_agents_mcp_servers._project_mcp_servers` `dropped_out`, the worker stub withdrawal, and `harness.kas_spec_projection.withheld_servers`, which drops a name the agent block or an `mcp.json` server KAS starts still delivers; in registry mode only a marked, switched-on `mcp.json` entry counts), and the start records them right after `begin_session` on create and on load (`McpSessionReport.record_withheld`). Host evidence wins: a name the session array carries, the host reports in any state, or `reload_pending` lists is left out, and a registry code waits until the host has reported anything. It is a payload key only, not a `not_ready` state, so the MCP panel, the `[MCP SERVERS]` block and `mcp_server_wait` do not read it. The decisions no delivery route undoes, a scope mute and a closed feature gate, are read before any session exists by `harness.kas_spec_projection.spec_withheld` (the spec's own block through `kas_agents_mcp_servers.spec_withheld_codes`, pinned against `dropped_out`; a registry drop, a refused url and a withdrawn stub depend on the start's route and are left to its report), which a Bot's hand-off line, `find_capabilities` and `request_capabilities` read first (`mate_capability_catalog.spec_unusable`). On claude and codex, which are handed only the session array, the array build names each spec server it leaves out (`session_mcp.session_mcp_servers` *withheld_out*: registry mode, a `disabled` switch, no command and no url; codex adds `tool_limit` for a server a switched-off tool withholds whole), the mirror carries it (`SessionProjection.withheld_servers`), and the start records it after every `begin_session`: `AcpClient._begin_session_report` (read, not consumed, so a load that falls back to new keeps it) and the shared runtime's create and load (`_MirroredSessionMcp.withheld`, `runtime_session_setup.withheld_not_delivered`, which also codes a withdrawn worker stub and drops a name the final array still carries). Their registry code does not wait for a host frame where nothing but the array can start the server (`runtime_session_setup.registry_record_waits`: codex, whose own config's servers are switched off, and a Bot's worker, which runs with `strictMcpConfig` on claude), because the host may send none; any other claude session still waits. `session_mcp_withheld.spec_withheld` is the same rule from the spec alone, for the capability surfaces. The two places that withhold a claude session's whole array are recorded too: when Crew does not govern the session's `.claude/settings.local.json`, the claude mirror names each server the array would have carried `settings_ungoverned` (a server the build left out anyway keeps its own code); when a claude worker's settings lag its spec (`_worker_settings_lag`, on the client and in the shared runtime's `_mirrored_session_mcp`), each server of the withheld array is recorded as failed with a reason that says a new session helps (`mcp_prune.seed_lag_dropped`, carried beside the spec writer's drops: `AcpClient._mcp_lag_dropped`, read and not consumed, and `_MirroredSessionMcp.spec_dropped`), because the next start writes those settings again.
+The payload's `withheld` key maps each server of the agent's spec that Kiro Crew decided not to hand a session to a reason code (`registry`, `switched_off`, `feature_off`, `insecure_url`, `stub_withdrawn`, `no_transport`, `name_refused`, `transport_refused`, `tool_limit`, `settings_ungoverned`). The projection decides them before `session/new` (`kas_agents_mcp_servers._project_mcp_servers` `dropped_out`, the worker stub withdrawal, and `harness.kas_spec_projection.withheld_servers`, which drops a name the agent block or an `mcp.json` server KAS starts still delivers; in registry mode only a marked, switched-on `mcp.json` entry counts), and the start records them right after `begin_session` on create and on load (`McpSessionReport.record_withheld`). Host evidence wins: a name the session array carries, the host reports in any state, or `reload_pending` lists is left out, and a registry code waits until the host has reported anything. It is a payload key only, not a `not_ready` state, so the MCP panel, the `[MCP SERVERS]` block and `mcp_server_wait` do not read it. The decisions no delivery route undoes, a scope mute and a closed feature gate, are read before any session exists by `harness.kas_spec_projection.spec_withheld` (the spec's own block through `kas_agents_mcp_servers.spec_withheld_codes`, pinned against `dropped_out`; a registry drop, a refused url and a withdrawn stub depend on the start's route and are left to its report), which a Bot's hand-off line, `find_capabilities` and `request_capabilities` read first (`mate_capability_catalog.spec_unusable`). On claude and codex, which are handed only the session array, the array build names each spec server it leaves out (`session_mcp.session_mcp_servers` *withheld_out*: registry mode, a `disabled` switch, no command and no url; codex adds `tool_limit` for a server a switched-off tool withholds whole), the mirror carries it (`SessionProjection.withheld_servers`), and the start records it after every `begin_session`: `AcpClient._begin_session_report` (read, not consumed, so a load that falls back to new keeps it) and the shared runtime's create and load (`_MirroredSessionMcp.withheld`, `runtime_session_setup.withheld_not_delivered`, which also codes a withdrawn worker stub and drops a name the final array still carries). Their registry code does not wait for a host frame where nothing but the array can start the server (`runtime_session_setup.registry_record_waits`: codex, whose own config's servers are switched off, and a Bot's worker, which runs with `strictMcpConfig` on claude), because the host may send none; any other claude session still waits. `session_mcp_withheld.spec_withheld` is the same rule from the spec alone, for the capability surfaces. The two places that withhold a claude session's whole array are recorded too: when Crew does not govern the session's `.claude/settings.local.json`, the claude mirror names each server the array would have carried `settings_ungoverned` (a server the build left out anyway keeps its own code); when a claude worker's settings lag its spec (`_worker_settings_lag`, on the client and in the shared runtime's `_mirrored_session_mcp`), each server of the withheld array is recorded as failed with a reason that says a new session helps (`mcp_prune.seed_lag_dropped`, carried beside the spec writer's drops: `AcpClient._mcp_lag_dropped`, read and not consumed, and `_MirroredSessionMcp.spec_dropped`), because the next start writes those settings again. On pi, which mounts only the servers its handoff file names because the adapter drops the session array, the handoff build names each element it leaves out (`harness.pi.pi_mcp_handoff_payload` *withheld_out*, kept by `PiLaunch.resolve_spawn` as `AcpClient._pi_mcp_refused`): `name_refused` for a name pi refuses and `transport_refused` for an `sse` url or an env or header value pi would expand. Those two codes stay though the session array still carries the name, so `configured` does not cancel them; a host frame for the name still does. The pi array build (`AcpClient._mirrorless_member_mounts`) records the projection's own codes (`no_transport` among them) and `tool_limit` for each spec server it withholds whole for a switched-off tool, the pooled stub a worker or member session's spec entry gave way to included (its spec's stub allowlist mutes that stub), minus any name the final array carries; a pi session that is neither a worker nor a member session, whose record no bot reads, records only its control-plane servers. A pi worker start whose reserved gateway stub is missing (`_pooled_mcp_servers`, whose spec entry the array left out for that stub) records the server as failed with a reason that says a new session helps, unless that allowlist would withhold the stub anyway (`mcp_prune.stub_lost_dropped`, `AcpClient._mcp_stub_lost`, read and not consumed), because the next start looks the stub up again.
 
 ### KAS managed MCP start re-attempt
 
@@ -6644,13 +6648,14 @@ length of a turn. On a parked queue the reader loop calls
 between the check and the frame landing, so a turn that begins sees the queue
 only after both: a new
 `config_option_update` removes the unread one before it,
-and a new `_kiro/mcp/status` removes the nearest unread status before it when
+a new `_kiro/tools/didChange`, sent right after each status, removes the nearest unread one
+before it, and a new `_kiro/mcp/status` removes the nearest unread status before it when
 the two agree on everything except each server's `tools`, `prompts`, `resources`
 and `resourceTemplates`. A nearest status that differs is a state the reader
 must still pass through, so it and everything older stay. The search stops at
 the first frame of any other kind, so no frame moves past another. Only the pre-turn drain reads a parked queue, and
 it feeds status frames to the sign-in tracker, which reads only the fields the
-comparison keeps, and absorbs no options; the MCP report already folded each
+comparison keeps, and absorbs no options and no tools snapshot; the MCP report already folded each
 frame on arrival. So an idle session's queue stays bounded however long it
 idles, and a turn or a start, which count frames by queue length, never sees a
 frame leave.
@@ -7549,7 +7554,61 @@ only when `_proven_death_cause` matches a registration-throttle line, the
 unavailable` signature (each of the last two adds its `kirocrew doctor` hint, and
 the first wins when both appear);
 otherwise the redacted last stderr line goes to DEBUG, and the card keeps its
-separate `stderr_tail` field. The reader's empty-read EOF branch composes that
+separate `stderr_tail` field. The cause and the DEBUG line are quoted from
+`stderr_tail.join_redacting_wrapped`, as are the throttle cause the shared runtime
+publishes (`shown_stderr_line`) and `AcpClient`'s `_registration_throttle_line` and
+`_sandbox_init_failure` detail:
+a secret the child wrapped across lines has a break inside it, which the joined
+redaction cannot see. So the original lines are read with the breaks removed, in
+bounded character windows (`_WRAP_WINDOW_CHARS`, sized above the longest token of
+a format with a length limit, a signed web token of about 16,000 characters; a
+longer run of a format without one is read only inside its windows): around each
+break (also from the start of the line it ends, where a run of whole lines can
+start, so a secret on such a line has a window starting on it), and as every run
+of whole lines that fits one, since text glued onto either end of a secret can
+hide it. The windows are counted in characters as each reading
+of the credential redaction shows them (as written, without default-ignorable
+characters, and past control codes as each of its readers takes them), which also
+bounds the cost, so a secret decorated character by character still fits one; a
+reading that removes nothing is not read again. A run of whole lines neither starts
+nor ends at a line start inside a code that joins the two lines in that reading
+(either part of it, read alone, shows text). Each window is read as that
+redaction reads its reading: as written by its plan, past control codes and
+default-ignorable characters and with its exemptions, and in any other reading by
+its rule table alone, so a window finds only what that redaction would mask in the
+window's own text, and a span found in a reading is mapped back onto the lines as
+that redaction maps it. A
+secret the text before a
+break already shows whole, up to characters one of that redaction's readings of
+control codes reads past in that line, read from its start (each also reads past
+default-ignorable characters), is not read past that break (the next line's first
+word may only be glued on), and is redacted as the joined text is. That whole
+secret counts only when a window that finds it starts on a line no earlier than
+every window that finds the wrapped one: a bare label line reads the half key
+after it as a whole value. The masks are
+written in one rewrite with the credential redaction of the newline-joined text,
+in every reading it applies (control codes, default-ignorable characters), so a
+mask that covers part of a secret it finds grows to that whole secret and no cut
+leaves an unrecognisable tail. Every other
+detected secret that crosses or starts at a break is masked in each line it
+touches. No mask covers a break except a secret the redaction of the
+newline-joined text masks whole (a PEM block), so a signature after the secret
+keeps its own line, and two separate secrets never merge their lines' evidence.
+Each reader still classifies the text it classified without the join (the
+client's throttle reader the lines as written, the others the newline-joined
+lines redacted) and publishes from the join's text: the sandbox reader its whole
+tail, the others the matched line at the same position (`stderr_tail.shown_line`),
+or `STDERR_WITHHELD` when the two texts' line counts differ. Pinned by
+`test_exit_reason_quotes_no_half_of_a_key_wrapped_over_two_lines`,
+`test_exit_reason_keeps_a_throttle_cause_after_a_bare_label`,
+`test_shown_stderr_line_quotes_no_half_of_a_key_wrapped_over_two_lines`,
+`test_client_reader_quotes_no_half_of_a_key_wrapped_over_two_lines`,
+`test_a_throttle_after_a_bare_label_is_classified_by_both_transports`,
+`test_a_key_wrapped_over_two_lines_is_redacted_in_the_shown_tail`,
+`test_a_refusal_after_a_bare_label_is_still_corroborated` and the
+`join_redacting_wrapped` and `shown_line` tests in
+`test/test_acp_stderr_tail_redaction.py`.
+The reader's empty-read EOF branch composes that
 reason only after waiting for the exit under `_KILL_REAP_TIMEOUT`, because EOF
 usually lands before the reap and the reason is the text every pending request
 fails with. A status still unread when the wait ends reads `rc=<not reaped>`,
@@ -7851,11 +7910,16 @@ until the reap has settled, so being cancelled twice cannot skip it. Pinned by t
 ### Codex under Crew's OS sandbox
 
 Crew keeps its mandatory credential mask around the adapter. The spawn environment
-sets `CODEX_ACP_EXTERNAL_SANDBOX=true`. When `session/new` (or the restore)
-advertises `mode=external-sandbox`, both drivers write that value
-(`ACP_BACKEND_PREFERRED_PERMISSION_CONFIG`, `permission_value_for`). An adapter that
-does not offer it gets `mode=read-only`, the required floor, as before; a session
-that offers neither is refused. There is no fallback to full access.
+sets `CODEX_ACP_EXTERNAL_SANDBOX=true`, so an adapter that supports the mode
+offers it; the offer alone changes nothing. When `session/new` (or the restore)
+advertises `mode=external-sandbox` AND the operator setting
+`agent.codex_external_sandbox` is on (off by default;
+`codex_external_sandbox_enabled`, which also reads off when the config cannot be
+read), both drivers write that value (`ACP_BACKEND_PREFERRED_PERMISSION_CONFIG`,
+`permission_value_for`, the only place the setting is read). Otherwise the session
+gets `mode=read-only`, the required floor, as before; a session that offers
+neither is refused. There is no fallback to full access. The spawn environment
+does not depend on the setting, so it stays out of the shared-process key.
 Codex has no `ACP_BACKEND_FORBIDDEN_MODES` row, so none of the checks that call
 `session_config_drift_issue` (the read-back after Crew's write, the mid-session
 tripwire and the check before each prompt) reads its `mode`. A backend that gets a
@@ -7865,8 +7929,11 @@ row must have every value `permission_value_for` can write read back as no drift
 
 The adapter mode uses Codex's `externalSandbox` policy with `untrusted` approvals
 and the user reviewer. Unsafe commands and edits still reach Crew's permission gate;
-passive reads retain the existing residual and are covered by the unchanged host
-credential mask. Crew owns the filesystem and network boundary in this mode; it
+a command Codex counts as safe (a plain read) runs without reaching it, which is
+why the setting is off by default. Passive reads retain the existing residual and
+are covered by the unchanged host credential mask. In either mode a command that
+runs can read every file Codex reads, including `~/.codex/auth.json`
+(`adapter_own_leaves`), so the user docs advise against Trust mode in codex chats. Crew owns the filesystem and network boundary in this mode; it
 does not claim Codex's read-only filesystem or network-disabled view. Safe commands
 remain subject to the host's OS isolation, including credential masks, read-only
 ceilings and the namespace escape filter. No system sysctl or filter is relaxed.
@@ -7876,15 +7943,17 @@ namespace): the outer namespace launcher's seccomp filter deliberately denies mo
 and unshare. It also avoids nesting Seatbelt on macOS. The env opt-in alone does
 not grant a sandbox waiver: the existing mask preflight and OS wrap still apply.
 
-While the adapter does not offer `external-sandbox`, a new codex chat shows one
-notice row saying shell commands, git included, cannot run inside Codex's own
-sandbox, that Codex may ask to run a command outside it, and that Crew answers
-that ask as it answers any other command, inside Crew's sandbox. The row comes
-from `KNOWN_LIMITATIONS` in `agent_sdk/backends_routing.py`: plain data per harness
-(the missing config value, the message, the adapter package, the first fixed
-release or `""` while none exists), read by `known_limitation_issue` through the
-same offer test `permission_value_for` uses (`offers_config_value`). Tests:
-`test/test_codex_known_limitation_notice.py`.
+While the session does not write `external-sandbox` (the adapter does not offer
+it, or the setting is off), a new codex chat shows one notice row saying shell
+commands, git included, cannot run inside Codex's own sandbox, that Codex may ask
+to run a command outside it, that Crew answers that ask as it answers any other
+command, inside Crew's sandbox, and that a command that runs can read
+`~/.codex/auth.json`, so Trust mode is best avoided. The row comes from
+`KNOWN_LIMITATIONS` in `agent_sdk/backends_routing.py`: plain data per harness
+(the config value whose absence from the write is the condition, the message, the
+adapter package, the first fixed release or `""` while none exists), read by
+`known_limitation_issue` against the value `permission_value_for` writes. Tests:
+`test/test_codex_known_limitation_notice.py`, `test/test_codex_external_sandbox.py`.
 
 ### Codex MCP result envelopes
 

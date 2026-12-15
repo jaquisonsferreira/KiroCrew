@@ -1,0 +1,76 @@
+name: Instalador do Kiro Crew para Mac
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-installer-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  installer:
+    name: Gerar e verificar o DMG para Apple Silicon
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d
+        with:
+          enable-cache: false
+
+      - name: Empacotar o aplicativo e o backend
+        env:
+          UNIVERSAL: "0"
+          TARGET_ARCH: arm64
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: bash packaging/build-desktop.sh
+
+      - name: Verificar imagem, executáveis e versão
+        shell: bash
+        working-directory: website/electron/dist
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          images=(KiroCrew-*-arm64.dmg)
+          test "${#images[@]}" -eq 1
+          image="${images[0]}"
+          hdiutil verify "$image"
+          mount="$(mktemp -d "$RUNNER_TEMP/kiro-dmg.XXXXXX")"
+          hdiutil attach "$image" -readonly -nobrowse -mountpoint "$mount"
+          trap 'hdiutil detach "$mount" -quiet' EXIT
+          app="$mount/KiroCrew.app/Contents"
+          version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")"
+          test "$image" = "KiroCrew-$version-arm64.dmg"
+          lipo -verify_arch arm64 "$app/MacOS/KiroCrew"
+          backend="$app/Resources/backend-dist/kirocrew-backend/bin"
+          lipo -verify_arch arm64 "$backend/python3.12"
+          "$backend/python3.12" -B -I -c 'import jwt; assert "RS256" in jwt.algorithms.get_default_algorithms()'
+          KIROCREW_HOME="$RUNNER_TEMP/kiro-check" "$backend/kirocrew" --version
+          shasum -a 256 "$image" > "$image.sha256"
+          shasum -a 256 -c "$image.sha256"
+
+      - name: Disponibilizar instalador e SHA-256
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: KiroCrew-macOS-arm64-${{ github.sha }}
+          path: |
+            website/electron/dist/KiroCrew-*-arm64.dmg
+            website/electron/dist/KiroCrew-*-arm64.dmg.sha256
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

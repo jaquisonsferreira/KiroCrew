@@ -31,6 +31,7 @@ from kiro_crew.dashboard.handlers.remote_control import (
 from kiro_crew.dashboard.handlers.sel_failures import api_sel_recurring_failures
 from kiro_crew.dashboard.handlers.soft_confirm_rows import (
     api_soft_confirm_all,
+    api_soft_confirm_allows,
     api_soft_confirm_list,
     api_soft_confirm_toggle,
 )
@@ -140,6 +141,7 @@ def register(app: web.Application) -> None:
     app.router.add_post("/api/tasks/{task_id}", handlers.api_task_action)
     app.router.add_post("/api/tasks/{task_id}/cancel", handlers.api_task_cancel)
     app.router.add_get("/api/usage/kiro", handlers.api_kiro_usage)
+    app.router.add_get("/api/usage/wrapped", handlers.api_usage_wrapped)
     app.router.add_get("/api/usage", handlers.api_usage)
     app.router.add_get("/api/usage/series", handlers.api_usage_series)
     app.router.add_get("/api/telemetry/startup", handlers.api_telemetry_startup)
@@ -196,6 +198,7 @@ def register(app: web.Application) -> None:
     app.router.add_get("/api/security/soft-confirm", api_soft_confirm_list)
     app.router.add_patch("/api/security/soft-confirm/{id}", api_soft_confirm_toggle)
     app.router.add_patch("/api/security/soft-confirm-all", api_soft_confirm_all)
+    app.router.add_patch("/api/security/soft-confirm-allows", api_soft_confirm_allows)
     app.router.add_patch(
         "/api/security/denied-commands/disable-all", handlers.api_denied_commands_disable_all
     )
