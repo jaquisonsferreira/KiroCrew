@@ -1079,6 +1079,9 @@ class KiroCrewConfig:
                 _restore_stored_renamed_spellings(d, stored, overlay_owned)
                 # An equal overlay value must not erase a choice the base file owns.
                 _restore_stored_harness_fields(d)
+                from kiro_crew.config.harness_defaults import restore_overlay_preferences
+
+                restore_overlay_preferences(d, stored, overlay_owned)
             write_config_atomically(p, stamp_config_meta(d))
         # Drop the validated-data cache so the next load() re-reads this write.
         # mtime-keying already detects the change; this makes it immediate even

@@ -117,3 +117,39 @@ def available_default(model: str, backend: str) -> bool:
         resolve_pin_spelling_on(candidate, advertised, backend=backend)
         for candidate in (model, model_registry.to_provider_id(model, namespace))
     )
+
+
+def resolve_overlay_preferences(base: dict, local: dict, merged: dict) -> None:
+    overrides = local.get("agent")
+    agent = merged.get("agent")
+    if not isinstance(overrides, dict) or not isinstance(agent, dict):
+        return
+    original = base.get("agent")
+    original = original if isinstance(original, dict) else {}
+    key = _key(agent.get("acp_backend"))
+    if key == _key(original.get("acp_backend")):
+        return
+    profiles = read_profiles({**original, "harness_defaults": agent.get("harness_defaults")})
+    selected = profiles.get(key, _pair({}, key))
+    agent.update({field: overrides.get(field, value) for field, value in selected.items()})
+    agent["harness_defaults"] = profiles
+
+
+def restore_overlay_preferences(saved: dict, stored: dict, local: dict) -> None:
+    overrides = local.get("agent")
+    if not isinstance(overrides, dict) or not overrides.keys() & {
+        "acp_backend",
+        "model",
+        "reasoning_effort",
+        "harness_defaults",
+    }:
+        return
+    agent = saved.get("agent")
+    if not isinstance(agent, dict):
+        return
+    original = stored.get("agent")
+    for field in ("model", "reasoning_effort", "harness_defaults"):
+        if isinstance(original, dict) and field in original:
+            agent[field] = original[field]
+        else:
+            agent.pop(field, None)

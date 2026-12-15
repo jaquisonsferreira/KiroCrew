@@ -5863,3 +5863,18 @@ the test's reviewed list; an editable key whose help says a plain config write
 must not set it fails outright; and an editable top-level key that
 `KiroCrewConfig.to_dict` does not save at the top level (an alias of another
 section's key) fails too.
+
+## Preferências de modelo por harness
+
+`agent.harness_defaults` guarda `model` e `reasoning_effort` por identificador
+de harness. Ao trocar `agent.acp_backend`, o painel e a CLI restauram o par
+salvo. Sem perfil, usam `auto` e esforço vazio. Na primeira leitura da
+configuração antiga, o catálogo identifica o proprietário do modelo quando
+possível. Se houver ambiguidade, a escolha fica com o harness atual. O perfil
+é persistido na próxima gravação de preferências. Um modelo indisponível
+não apaga a preferência e a sessão pode usar o padrão do provedor.
+
+Quando `config.local.json` troca o harness, os campos de modelo e esforço
+explícitos no arquivo local têm prioridade individual sobre o perfil de destino.
+Campos ausentes vêm desse perfil ou dos padrões. Salvar outras configurações
+preserva as preferências de `config.json` para quando a sobreposição sair.
