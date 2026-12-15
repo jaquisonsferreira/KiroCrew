@@ -1,6 +1,53 @@
 import pytest
 
+from kiro_crew.acp._dispatch_parts.permission_requests import build_permission_event
+from kiro_crew.acp.types import JsonRpcMessage
 from kiro_crew.acp_backends import ACP_BACKEND_OPENCODE
+
+
+@pytest.mark.parametrize(
+    "title,kind,path,allowed",
+    [
+        ("read", "read", "/work/file", True),
+        ("read", "read", "relative", False),
+        ("read", "read", "", False),
+        ("read", "other", "/work/file", False),
+        ("external_directory", "read", "/work/file", False),
+        ("bash", "execute", "/work/file", False),
+        ("write", "edit", "/work/file", False),
+        ("server_read", "read", "/work/file", False),
+    ],
+)
+def test_side_read(title, kind, path, allowed):
+    call = {
+        "toolCallId": "call_read",
+        "title": title,
+        "kind": kind,
+        "status": "pending",
+        "locations": [],
+        "rawInput": {},
+    }
+    event, _ = build_permission_event(
+        JsonRpcMessage(
+            id=0,
+            method="session/request_permission",
+            params={
+                "toolCall": call,
+                "options": [
+                    {"optionId": "once", "kind": "allow_once"},
+                    {"optionId": "reject", "kind": "reject_once"},
+                ],
+            },
+        ),
+        raw_params_cache={"call_read": {"filePath": path}},
+        harness_backend=ACP_BACKEND_OPENCODE,
+        side_read_only=True,
+    )
+    assert event
+    assert bool(event.side_read_only_refusal) != allowed
+    assert (event.harness_builtin_tool == "fs_read") == allowed
+    if allowed:
+        assert event.raw_tool_params["path"] == path
 
 
 @pytest.mark.asyncio
@@ -44,6 +91,49 @@ def test_private_binary(tmp_path, monkeypatch):
     binary.parent.mkdir(parents=True)
     binary.touch(mode=0o700)
     assert launch._resolve_self_served_bin(ACP_BACKEND_OPENCODE)[0] == str(binary)
+
+
+@pytest.mark.asyncio
+async def test_live_read_gate(tmp_path):
+    import json
+    from pathlib import Path
+
+    from test_side_readonly_strands import _gate
+
+    from kiro_crew.acp import _dispatch
+    from kiro_crew.llm_helpers import ToolApprovalPolicy
+
+    capture = (
+        Path(__file__).parent / "fixtures" / "acp_frames" / "opencode" / "side-read-only-live.jsonl"
+    )
+    cache = {
+        "raw_params_cache": {},
+        "tool_input_cache": {},
+        "shell_cache": {},
+        "mcp_server_name_cache": {},
+        "tool_name_cache": {},
+        "harness_backend": ACP_BACKEND_OPENCODE,
+    }
+    approved = []
+    refused = []
+    for line in capture.read_text().replace("/work", tmp_path.as_posix()).splitlines()[1:]:
+        frame = json.loads(line)
+        if frame["method"] == "session/update":
+            _dispatch.parse_session_update(frame["params"]["update"], **cache)
+        else:
+            event, _ = build_permission_event(
+                JsonRpcMessage(id=frame["id"], method=frame["method"], params=frame["params"]),
+                side_read_only=True,
+                **cache,
+            )
+            assert event
+            provider = await _gate(event, ToolApprovalPolicy.READ_ONLY)
+            if provider.approved:
+                approved.append(event.tool_call_id)
+            if provider.rejected:
+                refused.append(event.tool_call_id)
+    assert approved == ["call_read"]
+    assert refused == ["call_write", "call_bash"]
 
 
 @pytest.mark.asyncio

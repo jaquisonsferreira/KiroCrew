@@ -1438,3 +1438,20 @@ def test_mimocode_read_back_remedy_names_what_the_gateway_run_adds() -> None:
     assert f"'{mimocode_mod.MIMO_BIN} {readback}'" in remedy
     assert "keep its output private" in remedy
     assert mimocode_mod.MIMO_INSTALL_COMMAND in remedy
+
+
+def test_side_session_preserves_spec_checks_but_mounts_no_tools(monkeypatch, tmp_path):
+    rig = _OpencodeLaunchRig(monkeypatch, tmp_path)
+    rig.client._side_read_only = True
+    rig.client._session_mcp_cache = [{"name": "custom-server"}]
+    rig.run()
+    assert "session_mcp" in rig.names()
+    assert rig.client._harness_session_mcp_servers() == []
+    assert rig.client._session_mcp_servers() == []
+
+
+def test_side_session_refuses_native_mcp(monkeypatch, tmp_path):
+    rig = _OpencodeLaunchRig(monkeypatch, tmp_path, native=frozenset({"custom-server"}))
+    rig.client._side_read_only = True
+    with pytest.raises(acp_client.AcpToolGateUnroutable, match="MCP"):
+        rig.run()

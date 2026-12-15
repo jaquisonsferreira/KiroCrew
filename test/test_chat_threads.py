@@ -1622,13 +1622,11 @@ async def test_a_kiro_turn_keeps_the_shell_boundary_where_names_can_be_vouched_f
 
 
 @pytest.mark.asyncio
-async def test_a_strands_turn_runs_read_only_with_file_reads_alone(tmp_path, monkeypatch):
-    """On Strands the thread gets the Side Chat's Strands shape: the base agent's
-    session requested with ``side_read_only``, READ_ONLY, and a boundary that names
-    file reads alone, with no shell, search or web tool."""
+@pytest.mark.parametrize("backend", ["strands", "opencode"])
+async def test_turn_runs_read_only_with_file_reads_alone(tmp_path, monkeypatch, backend):
     state = _make_state(tmp_path)
     slot, mid = _member_slot(state)
-    calls = _arm_turn(state, monkeypatch, answer="ok", backend="strands")
+    calls = _arm_turn(state, monkeypatch, answer="ok", backend=backend)
     assert _seed_reply(state, slot, mid, "user", "hi") == "ok"
     await _run_thread_turn(
         state, slot, mid, "run-1", "hi", _parent(), [], f"{slot.key}:{mid}", _identity(state, slot)

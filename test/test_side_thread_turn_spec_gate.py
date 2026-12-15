@@ -31,7 +31,12 @@ from test_side_turn_confinement import _configure_backend
 import kiro_crew.hooks as hooks_mod
 import kiro_crew.sel as sel_mod
 from kiro_crew.agent_sdk import spec_hooks
-from kiro_crew.agent_sdk.backends import ACP_BACKEND_KAS, ACP_BACKEND_KIRO, ACP_BACKEND_STRANDS
+from kiro_crew.agent_sdk.backends import (
+    ACP_BACKEND_KAS,
+    ACP_BACKEND_KIRO,
+    ACP_BACKEND_OPENCODE,
+    ACP_BACKEND_STRANDS,
+)
 from kiro_crew.agent_sdk.capabilities import capabilities_for
 from kiro_crew.dashboard import chat_threads
 from kiro_crew.dashboard.chat_utils import slot_history_key
@@ -196,6 +201,7 @@ _TURNS = {"side": _side_turn, "thread": _thread_turn}
         (ACP_BACKEND_KAS, 2, True, 1),
         (ACP_BACKEND_KAS, 0, False, 1),
         (ACP_BACKEND_STRANDS, 2, True, 1),
+        (ACP_BACKEND_OPENCODE, 2, True, 1),
         (ACP_BACKEND_KIRO, 2, False, 0),
     ],
 )

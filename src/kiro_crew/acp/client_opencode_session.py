@@ -139,6 +139,8 @@ def _opencode_session_mcp_servers(self: OpencodeAcpClient) -> list:
 
 def _harness_session_mcp_servers(self: OpencodeAcpClient) -> list:
     """The servers an opencode session's MCP array carries ahead of the shared entries."""
+    if getattr(self, "_side_read_only", False):
+        return []
     return self._opencode_session_mcp_servers()
 
 

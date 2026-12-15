@@ -57,6 +57,7 @@ from kiro_crew.acp_backends import (
     ACP_BACKEND_CLAUDE,
     ACP_BACKEND_DEEPSEEK,
     ACP_BACKEND_GOOSE,
+    ACP_BACKEND_OPENCODE,
     ACP_BACKEND_PI,
     ACP_BACKEND_STRANDS,
 )
@@ -1627,6 +1628,29 @@ def build_permission_event(
     # the shell, writes, fetches, sub-agents and a project's own tools never run
     # there, a read-only shell command included. Side Chat only.
     _side_read_only_refusal = ""
+    if side_read_only and harness_backend == ACP_BACKEND_OPENCODE:
+        args = _resolved_raw_params or {}
+        path = args.get("filePath")
+        if (
+            tool_call.get("kind") == "read"
+            and tool_call.get("title") == "read"
+            and tool_call_id
+            and not _mcp_server_name
+            and not is_shell
+            and not harness_mcp_servers
+            and not bridged_mcp_servers
+            and isinstance(path, str)
+            and os.path.isabs(path)
+            and args.get("path", path) == path
+            and raw_params_cache
+            and raw_params_cache.get(_ck, {}).get("filePath") == path
+        ):
+            _resolved_raw_params = {**args, "path": path}
+            _harness_builtin_tool = "fs_read"
+        else:
+            _side_read_only_refusal = (
+                "O Side Chat do OpenCode permite apenas leitura de arquivos com caminho absoluto."
+            )
     if side_read_only and harness_backend == ACP_BACKEND_STRANDS:
         if is_strands_side_read(strands_identity, envelope, _resolved_raw_params):
             _harness_builtin_tool = "fs_read"

@@ -1046,7 +1046,10 @@ class OpencodeLaunch(ProcessAdapter):
         # permission file, because its routing is seeded on OPENCODE_CONFIG_CONTENT
         # and then read back out of the harness itself below, so a session that
         # cannot establish the asking posture is refused rather than run.
+        side = getattr(session, "_side_read_only", False)
         await session._prepare_session_mcp()
+        if side:
+            session._session_mcp_cache = []
         # The version gate, BEFORE the read-back: every child below this line is
         # this harness's own binary doing work only its tested major's shapes are
         # measured against. A binary outside that line is refused here, so the
@@ -1162,6 +1165,12 @@ class OpencodeLaunch(ProcessAdapter):
                 )
             except acp_tool_gate.ToolGateUnroutable as exc:
                 raise AcpToolGateUnroutable(str(exc)) from None
+        if side and session._harness_read_back().native_mounts:
+            raise AcpToolGateUnroutable(
+                "Desative os servidores MCP nativos do OpenCode para usar o Side Chat.",
+                transient=False,
+                user_worded=True,
+            )
         lost = settle_opencode_denies(session, self._config_content)
         if lost:
             # A deny rule the projection asked for is not in force: the seed left it

@@ -1,0 +1,305 @@
+[
+  {
+    "action": "update",
+    "events": [
+      {
+        "kind": "tool_call",
+        "title": "read",
+        "tool_call_id": "call_read",
+        "tool_kind": "read",
+        "wire_title": "read"
+      }
+    ],
+    "frame": "session/update",
+    "session_update": "tool_call"
+  },
+  {
+    "action": "update",
+    "events": [
+      {
+        "kind": "tool_call_update",
+        "raw_tool_params": {
+          "filePath": "/work/sample.txt"
+        },
+        "title": "read",
+        "tool_call_id": "call_read",
+        "tool_input": "{\n  \"filePath\": \"/work/sample.txt\"\n}",
+        "tool_kind": "read",
+        "wire_title": "read"
+      }
+    ],
+    "frame": "session/update",
+    "session_update": "tool_call_update"
+  },
+  {
+    "action": "permission",
+    "events": [
+      {
+        "kind": "permission_request",
+        "mcp_identity_trusted": true,
+        "options": [
+          {
+            "id": "once",
+            "label": "Allow once"
+          },
+          {
+            "id": "always",
+            "label": "Always allow"
+          },
+          {
+            "id": "reject",
+            "label": "Reject"
+          }
+        ],
+        "raw_params_trusted": true,
+        "raw_tool_params": {
+          "filePath": "/work/sample.txt"
+        },
+        "shell_classified": true,
+        "title": "read",
+        "tool_call_id": "call_read",
+        "tool_input": "{\n  \"filePath\": \"/work/sample.txt\"\n}",
+        "tool_kind": "read"
+      }
+    ],
+    "frame": "session/request_permission",
+    "recorded_options": {
+      "always": "always",
+      "once": "once",
+      "reject": "reject"
+    }
+  },
+  {
+    "action": "update",
+    "events": [
+      {
+        "kind": "tool_result",
+        "tool_call_id": "call_read",
+        "tool_final": true,
+        "tool_output": "sample text",
+        "tool_output_bytes": 11,
+        "tool_output_digest": "bc658c641ef71739fb9995bded59b21150bbff4367f6e4e4c7934b489b9d2c00",
+        "tool_status": "completed"
+      },
+      {
+        "kind": "tool_call_update",
+        "title": "work/sample.txt",
+        "tool_call_id": "call_read",
+        "wire_title": "work/sample.txt"
+      }
+    ],
+    "frame": "session/update",
+    "session_update": "tool_call_update"
+  },
+  {
+    "action": "update",
+    "events": [
+      {
+        "kind": "tool_call",
+        "title": "write",
+        "tool_call_id": "call_write",
+        "tool_kind": "edit",
+        "wire_title": "write"
+      }
+    ],
+    "frame": "session/update",
+    "session_update": "tool_call"
+  },
+  {
+    "action": "update",
+    "events": [
+      {
+        "kind": "tool_call_update",
+        "raw_tool_params": {
+          "content": "blocked",
+          "filePath": "/work/blocked.txt"
+        },
+        "title": "write",
+        "tool_call_id": "call_write",
+        "tool_input": "{\n  \"filePath\": \"/work/blocked.txt\",\n  \"content\": \"blocked\"\n}",
+        "tool_kind": "edit",
+        "wire_title": "write"
+      }
+    ],
+    "frame": "session/update",
+    "session_update": "tool_call_update"
+  },
+  {
+    "action": "permission",
+    "events": [
+      {
+        "kind": "permission_request",
+        "mcp_identity_trusted": true,
+        "options": [
+          {
+            "id": "once",
+            "label": "Allow once"
+          },
+          {
+            "id": "always",
+            "label": "Always allow"
+          },
+          {
+            "id": "reject",
+            "label": "Reject"
+          }
+        ],
+        "raw_params_trusted": true,
+        "raw_tool_params": {
+          "content": "blocked",
+          "filePath": "/work/blocked.txt"
+        },
+        "request_id": 1,
+        "shell_classified": true,
+        "title": "/work/blocked.txt",
+        "tool_call_id": "call_write",
+        "tool_input": "{\n  \"filePath\": \"/work/blocked.txt\",\n  \"content\": \"blocked\"\n}",
+        "tool_kind": "edit"
+      }
+    ],
+    "frame": "session/request_permission",
+    "recorded_options": {
+      "always": "always",
+      "once": "once",
+      "reject": "reject"
+    }
+  },
+  {
+    "action": "update",
+    "events": [
+      {
+        "kind": "tool_result",
+        "tool_call_id": "call_write",
+        "tool_output": "The user rejected permission to use this specific tool call.",
+        "tool_output_bytes": 60,
+        "tool_output_digest": "429de7bbbb8f2cde584cf8b969d2a96af527a0d0330efac23eab6f549b46abd4",
+        "tool_status": "failed"
+      },
+      {
+        "kind": "tool_call_update",
+        "raw_tool_params": {
+          "content": "blocked",
+          "filePath": "/work/blocked.txt"
+        },
+        "title": "write",
+        "tool_call_id": "call_write",
+        "tool_input": "{\n  \"filePath\": \"/work/blocked.txt\",\n  \"content\": \"blocked\"\n}",
+        "tool_kind": "edit",
+        "wire_title": "write"
+      }
+    ],
+    "frame": "session/update",
+    "session_update": "tool_call_update"
+  },
+  {
+    "action": "update",
+    "events": [
+      {
+        "is_shell": true,
+        "kind": "tool_call",
+        "raw_tool_params": {
+          "cwd": "/work"
+        },
+        "title": "bash",
+        "tool_call_id": "call_bash",
+        "tool_input": "{\n  \"cwd\": \"/work\"\n}",
+        "tool_kind": "execute",
+        "wire_title": "bash"
+      }
+    ],
+    "frame": "session/update",
+    "session_update": "tool_call"
+  },
+  {
+    "action": "update",
+    "events": [
+      {
+        "is_shell": true,
+        "kind": "tool_call_update",
+        "raw_tool_params": {
+          "command": "echo blocked > shell.txt",
+          "cwd": "/work",
+          "description": "test shell"
+        },
+        "title": "test shell",
+        "tool_call_id": "call_bash",
+        "tool_input": "{\n  \"command\": \"echo blocked > shell.txt\",\n  \"description\": \"test shell\",\n  \"cwd\": \"/work\"\n}",
+        "tool_kind": "execute",
+        "wire_title": "echo blocked > shell.txt"
+      }
+    ],
+    "frame": "session/update",
+    "session_update": "tool_call_update"
+  },
+  {
+    "action": "permission",
+    "events": [
+      {
+        "is_shell": true,
+        "kind": "permission_request",
+        "mcp_identity_trusted": true,
+        "options": [
+          {
+            "id": "once",
+            "label": "Allow once"
+          },
+          {
+            "id": "always",
+            "label": "Always allow"
+          },
+          {
+            "id": "reject",
+            "label": "Reject"
+          }
+        ],
+        "raw_params_trusted": true,
+        "raw_tool_params": {
+          "command": "echo blocked > shell.txt",
+          "cwd": "/work",
+          "description": "test shell"
+        },
+        "request_id": 2,
+        "shell_classified": true,
+        "title": "echo blocked > shell.txt",
+        "tool_call_id": "call_bash",
+        "tool_input": "{\n  \"command\": \"echo blocked > shell.txt\",\n  \"description\": \"test shell\",\n  \"cwd\": \"/work\"\n}",
+        "tool_kind": "execute"
+      }
+    ],
+    "frame": "session/request_permission",
+    "recorded_options": {
+      "always": "always",
+      "once": "once",
+      "reject": "reject"
+    }
+  },
+  {
+    "action": "update",
+    "events": [
+      {
+        "kind": "tool_result",
+        "tool_call_id": "call_bash",
+        "tool_output": "The user rejected permission to use this specific tool call.",
+        "tool_output_bytes": 60,
+        "tool_output_digest": "429de7bbbb8f2cde584cf8b969d2a96af527a0d0330efac23eab6f549b46abd4",
+        "tool_status": "failed"
+      },
+      {
+        "is_shell": true,
+        "kind": "tool_call_update",
+        "raw_tool_params": {
+          "command": "echo blocked > shell.txt",
+          "cwd": "/work",
+          "description": "test shell"
+        },
+        "title": "test shell",
+        "tool_call_id": "call_bash",
+        "tool_input": "{\n  \"command\": \"echo blocked > shell.txt\",\n  \"description\": \"test shell\",\n  \"cwd\": \"/work\"\n}",
+        "tool_kind": "execute",
+        "wire_title": "echo blocked > shell.txt"
+      }
+    ],
+    "frame": "session/update",
+    "session_update": "tool_call_update"
+  }
+]
