@@ -1,4 +1,23 @@
 {
+  "providerQueue": {
+    "enable": "启用",
+    "title": "账户优先级",
+    "first": "设为主账户",
+    "down": "下移",
+    "local": "本地登录",
+    "provider": "提供商",
+    "url": "基础 URL",
+    "key": "API 密钥",
+    "model": "模型 ID",
+    "edit": "编辑",
+    "save": "保存",
+    "cancel": "取消",
+    "discover": "获取模型",
+    "warning": "达到限额后，下一个已启用的账户可能会收到聊天记录并产生费用。",
+    "manual": "如果目录不可用，请手动输入模型 ID。",
+    "existing": "已保存的密钥",
+    "custom": "自定义"
+  },
   "openRouter": {
     "unavailable": "余额不可用",
     "usage": "密钥用量费用",

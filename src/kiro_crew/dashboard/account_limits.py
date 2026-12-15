@@ -12,7 +12,6 @@ from typing import TypedDict
 from aiohttp import web
 
 from kiro_crew.dashboard import account_profiles
-from kiro_crew.dashboard.chat_turn.account_routing import _backups
 
 logger = logging.getLogger(__name__)
 
@@ -183,7 +182,9 @@ def _profiles(backend: str) -> list[tuple[Path, str | None]]:
         for r in account_profiles._read(root)
         if r["enabled"]
     }
-    return [(primary, None), *((Path(p), labels.get(p)) for p in _backups(backend))]
+    from kiro_crew.dashboard.chat_turn.account_routing import native_order
+
+    return [(Path(p), labels.get(p)) if p else (primary, None) for p in native_order(backend)]
 
 
 class AccountLimits:
@@ -211,7 +212,11 @@ class AccountLimits:
                     cache[key] = (time.monotonic(), reading)
                 return {
                     "primary": primary,
-                    "selected": primary if not selected else str(path) == selected,
+                    "selected": (
+                        primary
+                        if selected is None
+                        else (label is None if not selected else str(path) == selected)
+                    ),
                     "label": label,
                     "windows": reading,
                 }

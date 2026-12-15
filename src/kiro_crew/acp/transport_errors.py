@@ -120,6 +120,7 @@ from kiro_crew.acp.transport_errors_classification import (  # noqa: F401 - re-e
     _throttle_match,
     classify_provider_error,
     is_auth_failure_output,
+    usage_limit_reached,
 )
 from kiro_crew.acp.transport_errors_model import (  # noqa: F401 - re-exported via this module's facade
     _RE_INVALID_MODEL_ID,
@@ -1082,7 +1083,7 @@ def _format_acp_error_worded(
         # Bedrock model alias resolved to a version that is currently
         # unavailable (capacity throttle, region rollout in progress,
         # deprecated, etc.).
-        elif _RE_USAGE_LIMIT.search(haystack):
+        elif usage_limit_reached(backend, haystack):
             # Plan allowance exhausted. Quote the provider's own sentence rather
             # than paraphrasing it: it is the authoritative statement of WHICH
             # limit was hit, and the CLI shows exactly this, so the dashboard
@@ -1556,11 +1557,12 @@ def _raise_acp_error(
     # happens to carry a 401/403 is not a Kiro sign-in problem. The card is gated on
     # a harness signing in through Crew (harness parity H6); the Kiro CLI harness
     # gets kiro-cli's commands, any other only ``sign_in_needed`` and its own remedy.
+    spent = usage_limit_reached(backend, raw_data)
     err.sign_in_needed = (
         not rejected
         and _is_session_expired(raw_data)
         and not _RE_AUTH.search(raw_data)
-        and not _RE_USAGE_LIMIT.search(raw_data)
+        and not spent
     )
     err.auth_required = err.sign_in_needed and backend in ACP_BACKENDS_HOST_AUTH_CALLBACK
     err.kiro_cli_sign_in = err.sign_in_needed and backend == ACP_BACKEND_KIRO
@@ -1569,9 +1571,7 @@ def _raise_acp_error(
     # that happens to carry limit wording keeps its own (served-model) remedy.
     # The sign-in tag above already withholds itself for this wording, so the
     # two tags are exclusive and the row's kind is unambiguous.
-    if _RE_USAGE_LIMIT.search(raw_data) and not _model_is_unentitled(
-        raw_data_field, available_models
-    ):
+    if spent and not _model_is_unentitled(raw_data_field, available_models):
         err.usage_limit = True
         err.usage_limit_reset_at = parse_limit_reset(raw_data)
     # A stale-credential answer, read from the structured field (not the prose),

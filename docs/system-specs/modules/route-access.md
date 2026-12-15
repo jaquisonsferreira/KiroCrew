@@ -250,6 +250,12 @@ app.router.add_post("/api/widgets/{widget_id}/reset", handlers.api_widget_reset)
 
 ## OpenRouter
 
+A mesma política de proprietário local protege `?view=providers`. O GET lista
+contas sem chaves e URLs predefinidas. O POST administra a ordem, os dados e
+a ativação ou consulta `/models` com `discover`. O GET `?view=provider-balance`
+aceita `slot` e consulta somente a conta selecionada ou a principal. As
+respostas usam `Cache-Control: no-store`.
+
 O painel usa `GET /api/openrouter` (`openrouter.read`) para consultar contas,
 saldo e catálogo e `POST /api/openrouter` (`openrouter.update`) para adicionar,
 ativar ou remover contas. Ambas as rotas são `UNSTABLE` e exigem o proprietário.

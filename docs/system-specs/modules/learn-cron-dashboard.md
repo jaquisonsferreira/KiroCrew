@@ -9309,6 +9309,12 @@ Selecione uma ferramenta à esquerda e clique ou arraste no quadro. Para editar,
 
 ## Retomada após limite de uso
 
+A prioridade em **Agent Harness** é independente para Codex, Claude Code e
+OpenCode. A primeira conta habilitada é a principal. A estrela move a conta
+para o início e as setas movem uma posição. O painel identifica a conta do
+chat na barra lateral. No OpenCode, o saldo só é consultado nos endereços
+oficiais do DeepSeek e OpenRouter. Ausência de leitura aparece como traço.
+
 `dashboard.auto_continue_on_limit` vem ligado. Depois de esgotar as contas
 de reserva, uma conversa iniciada pelo proprietário pode agendar uma retomada
 para um minuto após a renovação informada pelo provedor. É preciso um horário

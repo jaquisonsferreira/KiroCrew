@@ -8115,6 +8115,13 @@ elsewhere it stays empty.
 
 ## Credenciais do OpenRouter no OpenCode
 
+Na fila de contas, o OpenCode registra somente o provedor da tentativa atual
+com `@ai-sdk/openai-compatible`, a URL e o modelo daquela conta antes de
+verificar a configuração. A referência `{env:OPENCODE_PROVIDER_API_KEY}`
+é resolvida no processo filho. Mudar o provedor ou o endereço invalida o
+identificador anterior para que uma inicialização em curso não reutilize a
+nova chave no endereço antigo. Sem uma conta da fila, vale o fluxo anterior.
+
 Em `prepare_spawn_env`, o OpenCode prepara a configuração da sessão e usa o
 `to_thread` protegido do cliente para ler o cofre e aplicar a conta ativa ao
 ambiente do processo filho. Essa leitura ocorre fora do loop de eventos do

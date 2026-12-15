@@ -23,7 +23,8 @@ function providerLink(backend: AccountBackend, value?: string) {
   return allowed ? value : null
 }
 
-export function ProviderLogin({ backend, id, disabled = false, primaryConnected }: {
+export function ProviderLogin({ backend, id, disabled = false, primaryConnected, local }: {
+  local?: boolean
   backend: AccountBackend
   id: string
   disabled?: boolean
@@ -103,7 +104,7 @@ export function ProviderLogin({ backend, id, disabled = false, primaryConnected 
     <div className="space-y-2 text-[13px]">
       {!running ? (
         <div className="flex flex-wrap items-center gap-2">
-          {id === 'primary' && connected && <span className="font-medium">{t('providerLimits.primary')}</span>}
+          {id === 'primary' && connected && <span className="font-medium">{local ? t('providerQueue.local') : t('providerLimits.primary')}</span>}
           {connected && <Badge variant="ok">{t('accountLogin.connected')}</Badge>}
           {primaryConnected === null && !connected && (
             <ErrorNotice message={t('accountLogin.statusUnavailable')} variant="inline" noHandoffReason="Account setup may be needed to start the agent." />
@@ -112,7 +113,7 @@ export function ProviderLogin({ backend, id, disabled = false, primaryConnected 
             busy={action.isPending} onClick={() => action.mutate('start')}>
             <LogIn size={14} />
             {id !== 'primary' ? t('accountLogin.connect')
-              : connected ? t('pages.developer.kiroSignInCard.switch_account') : t('accountLogin.primary')}
+              : connected ? t('pages.developer.kiroSignInCard.switch_account') : local ? t('accountLogin.connect') : t('accountLogin.primary')}
           </Btn>
         </div>
       ) : (

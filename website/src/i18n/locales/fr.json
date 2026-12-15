@@ -1,4 +1,23 @@
 {
+  "providerQueue": {
+    "enable": "Activer",
+    "title": "Priorité des comptes",
+    "first": "Définir comme principal",
+    "down": "Descendre",
+    "local": "Connexion locale",
+    "provider": "Fournisseur",
+    "url": "URL de base",
+    "key": "Clé API",
+    "model": "ID du modèle",
+    "edit": "Modifier",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "discover": "Charger les modèles",
+    "warning": "Une fois la limite atteinte, le compte actif suivant peut recevoir l’historique et entraîner des frais.",
+    "manual": "Si le catalogue est indisponible, saisissez l’ID du modèle.",
+    "existing": "Clé enregistrée",
+    "custom": "Personnalisé"
+  },
   "openRouter": {
     "unavailable": "Solde indisponible",
     "usage": "Dépenses de la clé",

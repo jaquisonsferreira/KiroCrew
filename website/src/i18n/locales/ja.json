@@ -1,4 +1,23 @@
 {
+  "providerQueue": {
+    "enable": "有効化",
+    "title": "アカウントの優先順位",
+    "first": "メインに設定",
+    "down": "下に移動",
+    "local": "ローカルログイン",
+    "provider": "プロバイダー",
+    "url": "ベース URL",
+    "key": "API キー",
+    "model": "モデル ID",
+    "edit": "編集",
+    "save": "保存",
+    "cancel": "キャンセル",
+    "discover": "モデルを取得",
+    "warning": "上限に達すると次の有効なアカウントに履歴が送信され、料金が発生する場合があります。",
+    "manual": "カタログが使えない場合はモデル ID を入力してください。",
+    "existing": "保存済みのキー",
+    "custom": "カスタム"
+  },
   "openRouter": {
     "unavailable": "残高を取得できません",
     "usage": "キーの利用額",

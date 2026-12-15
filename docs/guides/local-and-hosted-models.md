@@ -194,12 +194,33 @@ its server settings
    Inside Pi, `/model` shows the same model; press `Ctrl+S` on it to save it
    as Pi's default for new sessions.
 
+## Prioridade de contas no OpenCode
+
+1. Em **Configurações → Agent Harness → OpenCode**, escolha **Adicionar conta**.
+2. Escolha Xiaomi MiMo, confira a URL base do seu plano, dê um nome à conta e
+   informe a chave. Para o Token Plan, use o endereço da região contratada
+   indicado no [guia da Xiaomi](https://mimo.mi.com/docs/en-US/integration/opencode).
+3. Use **Buscar modelos** e selecione um resultado ou informe o ID manualmente.
+   Essa consulta verifica o catálogo. A autorização para gerar respostas depende
+   do modelo e do plano. Salvar uma conta não envia um prompt.
+4. Adicione DeepSeek e OpenRouter na sequência. Para OpenRouter, é possível
+   reutilizar uma chave salva. Use o ID do catálogo, sem o prefixo `openrouter/`.
+5. Use a estrela para escolher a principal e as setas para ordenar as demais.
+   Habilite apenas contas autorizadas a receber o histórico e gerar custos.
+   Abra uma conversa sem modelo fixo para usar a fila. A troca de conta após
+   um limite usa o modelo da próxima conta habilitada.
+
+O painel aceita até 20 contas do OpenCode, inclusive do mesmo provedor.
+URLs externas exigem HTTPS. Para Ollama, LM Studio e servidores compatíveis
+locais, também é possível usar HTTP em loopback. Se nenhuma conta estiver
+habilitada, volta a valer a configuração anterior do OpenCode.
+
 ## 3. OpenRouter
 
 Create a key on the [OpenRouter keys page](https://openrouter.ai/settings/keys)
 first.
 
-### OpenRouter no painel do Kiro Crew
+### OpenRouter no painel do Kiro Crew sem fila ativa
 
 Em **Configurações → Agent Harness → OpenCode**, adicione um nome e uma chave.
 O painel verifica a chave no OpenRouter antes de salvá-la no cofre. A última

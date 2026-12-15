@@ -1,4 +1,23 @@
 {
+  "providerQueue": {
+    "enable": "Aktivieren",
+    "title": "Kontopriorität",
+    "first": "Als Hauptkonto festlegen",
+    "down": "Nach unten",
+    "local": "Lokale Anmeldung",
+    "provider": "Anbieter",
+    "url": "Basis-URL",
+    "key": "API-Schlüssel",
+    "model": "Modell-ID",
+    "edit": "Bearbeiten",
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "discover": "Modelle abrufen",
+    "warning": "Beim Erreichen des Limits kann das nächste aktive Konto den Verlauf erhalten und Kosten verursachen.",
+    "manual": "Falls der Katalog fehlt, geben Sie die Modell-ID ein.",
+    "existing": "Gespeicherter Schlüssel",
+    "custom": "Benutzerdefiniert"
+  },
   "openRouter": {
     "unavailable": "Guthaben nicht verfügbar",
     "usage": "Kosten des Schlüssels",

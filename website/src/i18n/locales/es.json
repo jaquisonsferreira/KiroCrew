@@ -1,4 +1,23 @@
 {
+  "providerQueue": {
+    "enable": "Activar",
+    "title": "Prioridad de cuentas",
+    "first": "Hacer principal",
+    "down": "Bajar",
+    "local": "Acceso local",
+    "provider": "Proveedor",
+    "url": "URL base",
+    "key": "Clave de API",
+    "model": "ID del modelo",
+    "edit": "Editar",
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "discover": "Obtener modelos",
+    "warning": "Al llegar al límite, la siguiente cuenta habilitada puede recibir el historial y generar cargos.",
+    "manual": "Si el catálogo no está disponible, escribe el ID del modelo.",
+    "existing": "Clave guardada",
+    "custom": "Personalizado"
+  },
   "openRouter": {
     "unavailable": "Saldo no disponible",
     "usage": "Gasto de la clave",

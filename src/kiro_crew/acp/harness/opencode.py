@@ -614,6 +614,10 @@ def _opencode_routing_config(
         }
     else:
         merged[setting_key] = value
+    if backend == ACP_BACKEND_OPENCODE:
+        from kiro_crew import opencode_accounts
+
+        opencode_accounts.register_model(merged, model)
     if backend == ACP_BACKEND_OPENCODE and model.startswith("openrouter/"):
         from kiro_crew.openrouter import register_model
 
@@ -1019,6 +1023,7 @@ class OpencodeLaunch(ProcessAdapter):
         # The routing seed the read-back verified, carried to the child's environment
         # (for a Bot's own chat, a conductor or a sub-agent, with opencode's own servers off).
         self._config_content = ""
+        self._account_model = ""
         # Whether the project-directory config layer is held this session (default on
         # until the owner turns the folder on for opencode); decided in resolve_spawn.
         self._disable_project_config = True
@@ -1088,11 +1093,12 @@ class OpencodeLaunch(ProcessAdapter):
         # member promises. OFF-LOOP: the read-back spawns a short-lived child, and a
         # synchronous spawn on the gateway loop is the stall this path guards
         # against everywhere else.
+        self._account_model = getattr(session, "_model", "") or ""
         self._config_content = await asyncio.to_thread(
             _opencode_routing_config,
             self.backend,
             getattr(session, "_session_harness_deny_rules", ()),
-            model=getattr(session, "_model", "") or "",
+            model=self._account_model,
         )
         # Hold the checkout's own project config (its ``opencode.json(c)`` /
         # ``.opencode`` plugins and MCP servers) when the folder HAS such config the
@@ -1257,7 +1263,7 @@ class OpencodeLaunch(ProcessAdapter):
     async def prepare_spawn_env(
         self, env: dict[str, str], *, to_thread: Callable[..., Awaitable[object]]
     ) -> None:
-        from kiro_crew.openrouter import apply_account
+        from kiro_crew.opencode_accounts import apply_account
 
         await super().prepare_spawn_env(env, to_thread=to_thread)
-        await to_thread(apply_account, env)
+        await to_thread(apply_account, env, self._account_model)

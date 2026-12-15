@@ -3,7 +3,7 @@ from collections.abc import Mapping
 
 from aiohttp import web
 
-from kiro_crew import openrouter
+from kiro_crew import opencode_accounts, openrouter
 from kiro_crew.dashboard.handlers._shared import read_bounded_json
 from kiro_crew.dashboard.handlers.acp_backend_status import _deny_non_owner
 from kiro_crew.dashboard.handlers.source_providers import is_host_owner_dashboard_request
@@ -18,12 +18,33 @@ async def api_openrouter(request: web.Request) -> web.Response:
     result: Mapping[str, object]
     try:
         if request.method == "POST":
-            body, error = await read_bounded_json(request, max_bytes=2048)
+            body, error = await read_bounded_json(request, max_bytes=4096)
             if error is not None:
                 return error
             if not isinstance(body, dict):
                 raise ValueError
-            result = await openrouter.change(body)
+            if request.query.get("view") == "providers":
+                if body.get("action") == "discover":
+                    result = await opencode_accounts.discover(body)
+                else:
+                    result = await asyncio.to_thread(opencode_accounts.change, body)
+            else:
+                result = await openrouter.change(body)
+        elif request.query.get("view") == "providers":
+            result = await asyncio.to_thread(opencode_accounts.view)
+        elif request.query.get("view") == "provider-balance":
+            from kiro_crew.dashboard.chat_utils import effective_session_key
+
+            key = request.query.get("slot", "")
+            if len(key) > 512 or not key.isprintable():
+                raise ValueError("slot")
+            slot = request.app["state"].get_slot(key) if key else None
+            tried = (
+                slot._account_profiles.get((effective_session_key(slot), "opencode"))
+                if slot
+                else None
+            )
+            result = await opencode_accounts.balance(tried[-1] if tried else "")
         elif request.query.get("view") == "models":
             result = await openrouter.catalog()
         elif request.query.get("view") == "balance":

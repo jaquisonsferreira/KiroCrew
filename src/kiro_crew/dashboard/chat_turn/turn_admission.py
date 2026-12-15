@@ -1040,6 +1040,17 @@ async def _turn_admit(turn: _ChatTurn) -> _Flow | None:
     from kiro_crew.dashboard.chat_turn.account_routing import profile_kwargs
 
     backend_kwargs = _slot_backend_allocation_kwargs(slot)
+    account = await asyncio.to_thread(
+        profile_kwargs,
+        slot,
+        session_key,
+        loaded_cfg,
+        backend_kwargs.get("backend_override"),
+        _requested_model,
+    )
+    account_model = account.pop("model", None)
+    if account_model:
+        _requested_model = account_model
     _allocation_kwargs: dict[str, Any] = dict(
         agent=kiro_agent or slot.agent or None,
         # Same canonical crew identity as the eager-spawn path — the two
@@ -1059,7 +1070,7 @@ async def _turn_admit(turn: _ChatTurn) -> _Flow | None:
         **_overlay_mark,
         **_app_allocation_kwargs(slot),
         **backend_kwargs,
-        **profile_kwargs(slot, session_key, loaded_cfg, backend_kwargs.get("backend_override")),
+        **account,
         **_context_scope_allocation_kwargs(slot),
     )
     if _app_launch_agent:

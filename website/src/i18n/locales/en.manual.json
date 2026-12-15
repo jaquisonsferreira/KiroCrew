@@ -1,4 +1,23 @@
 {
+  "providerQueue": {
+    "enable": "Enable",
+    "title": "Account priority",
+    "first": "Make primary",
+    "down": "Move down",
+    "local": "Local login",
+    "provider": "Provider",
+    "url": "Base URL",
+    "key": "API key",
+    "model": "Model ID",
+    "edit": "Edit",
+    "save": "Save",
+    "cancel": "Cancel",
+    "discover": "Fetch models",
+    "warning": "At the usage limit, the next enabled account may receive chat history and incur charges.",
+    "manual": "Enter the model ID manually if the catalog is unavailable.",
+    "existing": "Saved key",
+    "custom": "Custom"
+  },
   "openRouter": {
     "unavailable": "Balance unavailable",
     "usage": "Key usage",

@@ -422,8 +422,13 @@ export interface AccountLoginResult {
 }
 export type ProfileChange =
   | { action: 'add'; label: string }
-  | { action: 'pause' | 'enable' | 'up' | 'remove'; id: string }
+  | { action: 'pause' | 'enable' | 'up' | 'down' | 'first' | 'remove'; id: string }
+export type ProviderAccount = { id: string; provider: string; name: string; url: string; model: string; enabled: boolean; legacy: string }
+export type ProviderList = { accounts: ProviderAccount[]; presets: Record<string, string>; names: Record<string, string> }
+export type ProviderDraft = Omit<ProviderAccount, 'enabled'> & { key: string }
+export type ProviderChange = ({ action: 'add' | 'edit' } & ProviderDraft) | { action: 'first' | 'down' | 'up' | 'remove' | 'pause' | 'enable'; id: string }
 export interface ProfileList {
+  order?: string[]
   primaryConnected?: boolean | null
   accounts: { id: string; label: string; enabled: boolean; command: string | null }[]
   overridden: boolean
@@ -480,6 +485,10 @@ export function createConfigEndpoints({ post, put, j, jfetch: fetch }: ClientTra
       fetch(`/api/bot-permissions?${new URLSearchParams({ name })}`).then(j) as Promise<BotAccess>,
     saveBotPermissions: (bot: string, policy: BotPolicy, revision: string) =>
       post('/api/bot-permissions', { bot, policy, revision }).then(j) as Promise<Omit<BotAccess, 'approval'>>,
+    openCodeBalance: (slot: string) => fetch('/api/openrouter?view=provider-balance&slot=' + encodeURIComponent(slot)).then(j) as Promise<{ name?: string; provider?: string; currency?: string; remaining?: number | null; usage?: number | null }>,
+    openCodeProviders: () => fetch('/api/openrouter?view=providers').then(j) as Promise<ProviderList>,
+    changeOpenCodeProvider: (change: ProviderChange) => post('/api/openrouter?view=providers', change).then(j) as Promise<ProviderList>,
+    discoverOpenCodeModels: (draft: ProviderDraft) => post('/api/openrouter?view=providers', { ...draft, action: 'discover' }).then(j) as Promise<{ models: string[] }>,
     openRouterModels: () => fetch('/api/openrouter?view=models').then(j) as Promise<OpenRouterCatalog>,
     openRouterAccounts: () => fetch('/api/openrouter').then(j) as Promise<OpenRouterAccounts>,
     openRouterBalance: () => fetch('/api/openrouter?view=balance').then(j) as Promise<{ limit: number | null; remaining: number | null; usage: number }>,

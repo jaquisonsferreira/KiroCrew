@@ -1,4 +1,23 @@
 {
+  "providerQueue": {
+    "enable": "Attiva",
+    "title": "Priorità degli account",
+    "first": "Imposta come principale",
+    "down": "Sposta giù",
+    "local": "Accesso locale",
+    "provider": "Fornitore",
+    "url": "URL di base",
+    "key": "Chiave API",
+    "model": "ID modello",
+    "edit": "Modifica",
+    "save": "Salva",
+    "cancel": "Annulla",
+    "discover": "Carica modelli",
+    "warning": "Al raggiungimento del limite, il successivo account attivo può ricevere la cronologia e generare costi.",
+    "manual": "Se il catalogo non è disponibile, inserisci l’ID del modello.",
+    "existing": "Chiave salvata",
+    "custom": "Personalizzato"
+  },
   "openRouter": {
     "unavailable": "Saldo non disponibile",
     "usage": "Spesa della chiave",

@@ -58,6 +58,12 @@ do OpenCode acrescenta a definição do modelo selecionado a
 `provider.openrouter.models` antes da verificação da configuração. A seleção
 final continua dependendo do identificador anunciado na nova sessão ACP.
 
+Quando há uma fila de contas do OpenCode, a conversa do painel sem modelo
+explícito usa o modelo da conta selecionada antes do padrão do harness.
+O identificador interno combina o prefixo `kc`, o ID da conta e o ID do
+modelo separado por barra. O provedor recebe somente o ID do modelo. Fixar
+outro modelo na conversa ou no agente retira a conversa dessa fila.
+
 O painel do OpenRouter e o saldo seguem o idioma da interface. Nomes de
 conta e identificadores de modelo são preservados. O painel usa `ErrorNotice`
 para falhas de consulta e gravação, com aviso parcial quando ainda há um

@@ -923,19 +923,24 @@ async def _eager_spawn(
             # factory's own selection for this key, and the prefetch allocates
             # with no channel identity.
             from kiro_crew.crewmate_harness import crewmate_backend_pin
+            from kiro_crew.dashboard.chat_turn.account_routing import has_priority
             from kiro_crew.members import session_backend_pick
 
             pick = session_backend_pick(session_key)
+            override = _slot_backend_allocation_kwargs(slot).get("backend_override") or pick
+            account_backend = select_provider_backend(
+                session_key,
+                cfg.agent.member_acp_backend,
+                cfg.agent.acp_backend,
+                backend_override=override,
+                crew_backend=crewmate_backend_pin(cfg, session_key) if override is None else None,
+                required_pick=None,
+            )
+            if await asyncio.to_thread(has_priority, account_backend):
+                return
             if allow_resume and resume_takes_tool_search_replay(
                 tool_search=cfg.agent.tool_search,
-                backend=select_provider_backend(
-                    session_key,
-                    cfg.agent.member_acp_backend,
-                    cfg.agent.acp_backend,
-                    backend_override=pick,
-                    crew_backend=crewmate_backend_pin(cfg, session_key) if pick is None else None,
-                    required_pick=None,
-                ),
+                backend=account_backend,
                 channel_id=None,
                 session_key=session_key,
             ):

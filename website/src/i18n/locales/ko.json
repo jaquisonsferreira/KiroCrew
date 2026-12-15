@@ -1,4 +1,23 @@
 {
+  "providerQueue": {
+    "enable": "활성화",
+    "title": "계정 우선순위",
+    "first": "기본 계정으로 설정",
+    "down": "아래로 이동",
+    "local": "로컬 로그인",
+    "provider": "제공업체",
+    "url": "기본 URL",
+    "key": "API 키",
+    "model": "모델 ID",
+    "edit": "편집",
+    "save": "저장",
+    "cancel": "취소",
+    "discover": "모델 가져오기",
+    "warning": "한도에 도달하면 다음 활성 계정에 채팅 기록이 전달되고 비용이 발생할 수 있습니다.",
+    "manual": "목록을 사용할 수 없으면 모델 ID를 입력하세요.",
+    "existing": "저장된 키",
+    "custom": "사용자 지정"
+  },
   "openRouter": {
     "unavailable": "잔액 확인 불가",
     "usage": "키 사용액",

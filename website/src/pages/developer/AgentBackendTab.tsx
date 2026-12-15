@@ -1,4 +1,4 @@
-import { OpenRouterCard } from './OpenRouterCard'
+import { OpenCodeProviders } from './OpenCodeProviders'
 import { useState } from 'react'
 import { Link, useInRouterContext } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -1549,7 +1549,7 @@ export function AgentBackendTab() {
                     {(value === CLAUDE || value === 'codex') && offered.includes(value) && (
                       <AccountProfiles key={`accounts-${value}`} backend={value} />
                     )}
-                    {value === 'opencode' && offered.includes(value) && <OpenRouterCard current={isCurrent} />}
+                    {value === 'opencode' && offered.includes(value) && <OpenCodeProviders current={isCurrent} />}
                     {value === STRANDS && (
                       <ErrorBoundary scope="developer-strands-setup" fallback={null}>
                         <StrandsSetupCard />
