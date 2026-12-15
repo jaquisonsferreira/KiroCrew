@@ -8209,5 +8209,7 @@ do documento de configuração do harness.
 
 A leitura da configuração resolvida mantém todos os nomes em `native_mounts`
 para as verificações de permissões. A cada leitura, `disabled_native_mounts`
-registra apenas as entradas com o booleano `enabled` igual a `false`. Só a
-verificação de início do Side Chat desconta essas entradas.
+registra apenas as entradas com o booleano `enabled` igual a `false`. No Side
+Chat, a inicialização e a identificação dos servidores na autorização de
+leituras ignoram essas entradas, inclusive quando o nome exige reescrita.
+Os demais servidores continuam sujeitos às verificações de permissões.

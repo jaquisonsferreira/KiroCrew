@@ -1462,6 +1462,8 @@ def test_side_session_refuses_native_mcp(monkeypatch, tmp_path):
     [
         ({}, True),
         ({"docs": {"enabled": False}, "tools": {"type": "local", "enabled": False}}, True),
+        ({"docs.server": {"enabled": False}}, True),
+        ({"docs.server": {"enabled": True}}, False),
         ({"docs": {"enabled": True}}, False),
         ({"docs": {"type": "local"}}, False),
         ({"docs": {"enabled": False}, "tools": {"enabled": True}}, False),
@@ -1488,6 +1490,7 @@ def test_side_native_mcp_readback(monkeypatch, tmp_path, servers, allowed):
     if allowed:
         rig.run()
         assert rig.client._session_mcp_servers() == []
+        assert not rig.client._harness_mcp_server_names()
     else:
         with pytest.raises(acp_client.AcpToolGateUnroutable, match="MCP"):
             rig.run()

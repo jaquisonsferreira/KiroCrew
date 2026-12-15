@@ -779,7 +779,6 @@ def _verify_opencode_routing(
     if servers_issue:
         return servers_issue, _opencode_config_mcp_servers_remedy()
     read_back = session._harness_read_back()
-    read_back.config_mcp_servers = config_servers
     configured_model = resolved.get("model")
     read_back.config_model = configured_model.strip() if isinstance(configured_model, str) else ""
     seeded_denies = _opencode_seeded_deny_rules(config_content, setting_key)
@@ -803,6 +802,12 @@ def _verify_opencode_routing(
         str(name)
         for name, entry in servers.items()
         if isinstance(entry, dict) and entry.get("enabled") is False
+    )
+    read_back.config_mcp_servers = tuple(
+        name
+        for name in config_servers
+        if not getattr(session, "_side_read_only", False)
+        or name not in read_back.disabled_native_mounts
     )
     # Kept so a later re-projection on this spawn is checked against the same native
     # mounts (see refuse_native_mount_of_unhonoured).
