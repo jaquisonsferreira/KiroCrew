@@ -50,6 +50,35 @@ qualified and ARN branches from the same `QUALIFIED_MODEL_PATTERN` and
 refuses and a sibling accepts, and a saved `agent.role_models.subagent_light`
 pin passes the re-check a light spawn runs on it.
 
+No painel do OpenRouter, a consulta a `GET /api/openrouter?view=models` lê o
+catálogo público de modelos de texto com ferramentas. A lista validada fica em
+`openrouter-models.json` e permite conservar o padrão escolhido mesmo quando
+o OpenCode ainda anuncia uma lista antiga. Com uma conta ativa, a inicialização
+do OpenCode acrescenta a definição do modelo selecionado a
+`provider.openrouter.models` antes da verificação da configuração. A seleção
+final continua dependendo do identificador anunciado na nova sessão ACP.
+
+Quando há uma fila de contas do OpenCode, a conversa do painel sem modelo
+explícito usa o modelo da conta selecionada antes do padrão do harness.
+O painel compara esse mesmo modelo com o registrado na abertura da sessão.
+Um padrão diferente não reinicia uma conversa que já usa a conta correta.
+O identificador interno combina o prefixo `kc`, o ID da conta e o ID do
+modelo separado por barra. O provedor recebe somente o ID do modelo. Fixar
+outro modelo na conversa ou no agente retira a conversa dessa fila.
+
+O painel do OpenRouter e o saldo seguem o idioma da interface. Nomes de
+conta e identificadores de modelo são preservados. O painel usa `ErrorNotice`
+para falhas de consulta e gravação, com aviso parcial quando ainda há um
+catálogo salvo. Detalhes da credencial não entram na mensagem de erro.
+O formulário do OpenRouter mantém o nome e a chave em caso de falha e
+limpa os campos somente depois da confirmação do cadastro. As ações de
+conta e a seleção de modelos nos dois catálogos usam o componente `Btn`.
+
+Se a consulta falhar ou retornar uma lista vazia em um endereço oficial da
+MiMo, o painel separa as sugestões da [documentação do OpenCode](https://mimo.mi.com/docs/en-US/integration/opencode)
+dos resultados confirmados. Só o usuário escolhe o ID. O painel não tenta
+a mesma chave em outra região.
+
 `POST /api/spawn` also checks a qualified id against the backend the request
 names (each `spawn_run` batch entry is its own request). A backend that does not
 resolve its model from an advertised list refuses it, unless it takes its model

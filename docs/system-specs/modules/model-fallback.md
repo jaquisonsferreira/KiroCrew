@@ -32,16 +32,21 @@ harness records `auto` as before.
 
 ## Dashboard account failover
 
-Claude Code and Codex chats can continue on another local profile of the
-same provider after a confirmed usage limit. The primary profile is the one
-the CLI normally uses.
+No painel, cada harness tem sua própria ordem. O login local do Codex ou
+Claude Code começa em primeiro lugar e pode ser movido. O painel registra
+o uso do login local mesmo quando ele é a única conta. Uma reserva adicionada
+depois não faz a conversa voltar a um login já esgotado. Em **Configurações →
+Agent Harness → Prioridade das contas**, adicione uma conta e conecte pelo
+CLI instalado no gateway. Digite o código de dispositivo do Codex apenas na
+página da OpenAI e, se o Claude devolver um código, envie pelo painel.
 
-In **Settings → Agent Harness**, open Claude or Codex. Sign in to the
-primary account or expand **Backup accounts**, enter a nickname, select
-**Add account** and then **Connect account**. The gateway needs the native
-CLI on its PATH. Open the provider link and keep the dashboard open.
-Enter the Codex device code only on the OpenAI page. If Claude returns
-an authorization code, paste it into the dashboard and submit it.
+No OpenCode cada conta define provedor, endereço, chave e modelo. Um erro
+de cota ou saldo esgotado permite mudar também o modelo, por exemplo de
+MiMo para DeepSeek e depois para OpenRouter. Um 429 genérico ou uma chave
+inválida não basta para mudar de conta. A lista é percorrida sem repetir
+contas na mesma sequência de tentativas. Uma conversa nova começa na
+primeira conta habilitada. A troca pode enviar o histórico ao próximo
+provedor e gerar cobranças.
 
 One login per provider can run at a time. Cancel it from the dashboard
 or let it expire after ten minutes. After a successful login, the gateway
@@ -60,7 +65,7 @@ To revoke access, close those chats and sign out in the corresponding CLI
 profile before unlinking. The terminal's login command shows the profile path.
 
 Operators can also specify absolute profile directories in the gateway
-environment. These take priority over dashboard entries. For Linux or macOS:
+environment. Com o login local no início, esses caminhos vêm antes das reservas do painel. Se o proprietário promover outro perfil, a ordem do painel vem primeiro. For Linux or macOS:
 
 ```sh
 CLAUDE_CONFIG_DIR="$HOME/.claude-second" claude auth login

@@ -45,10 +45,10 @@ _ENV_CONFIG = "OPENCODE_CONFIG_CONTENT"
 
 
 @pytest.fixture(autouse=True)
-def _no_ambient_opencode_env(monkeypatch):
+def _no_ambient_opencode_env(_floor_monkeypatch):
     """Neither override may leak in from the developer's own shell."""
-    monkeypatch.delenv(_ENV_BIN, raising=False)
-    monkeypatch.delenv(_ENV_CONFIG, raising=False)
+    _floor_monkeypatch.delenv(_ENV_BIN, raising=False)
+    _floor_monkeypatch.delenv(_ENV_CONFIG, raising=False)
 
 
 # ── Resolution ───────────────────────────────────────────────────────────────
@@ -56,6 +56,10 @@ def _no_ambient_opencode_env(monkeypatch):
 
 class TestResolutionLadder:
     """Three rungs, and the harness's own spelling for the override variable."""
+
+    @pytest.fixture(autouse=True)
+    def _isolated_home(self, _floor_monkeypatch, tmp_path):
+        _floor_monkeypatch.setenv("HOME", str(tmp_path))
 
     def test_an_executable_override_wins(self, monkeypatch, tmp_path):
         """The override outranks the two rungs below it.
@@ -1434,3 +1438,60 @@ def test_mimocode_read_back_remedy_names_what_the_gateway_run_adds() -> None:
     assert f"'{mimocode_mod.MIMO_BIN} {readback}'" in remedy
     assert "keep its output private" in remedy
     assert mimocode_mod.MIMO_INSTALL_COMMAND in remedy
+
+
+def test_side_session_preserves_spec_checks_but_mounts_no_tools(monkeypatch, tmp_path):
+    rig = _OpencodeLaunchRig(monkeypatch, tmp_path)
+    rig.client._side_read_only = True
+    rig.client._session_mcp_cache = [{"name": "custom-server"}]
+    rig.run()
+    assert "session_mcp" in rig.names()
+    assert rig.client._harness_session_mcp_servers() == []
+    assert rig.client._session_mcp_servers() == []
+
+
+def test_side_session_refuses_native_mcp(monkeypatch, tmp_path):
+    rig = _OpencodeLaunchRig(monkeypatch, tmp_path, native=frozenset({"custom-server"}))
+    rig.client._side_read_only = True
+    with pytest.raises(acp_client.AcpToolGateUnroutable, match="MCP"):
+        rig.run()
+
+
+@pytest.mark.parametrize(
+    "servers,allowed",
+    [
+        ({}, True),
+        ({"docs": {"enabled": False}, "tools": {"type": "local", "enabled": False}}, True),
+        ({"docs.server": {"enabled": False}}, True),
+        ({"docs.server": {"enabled": True}}, False),
+        ({"docs": {"enabled": True}}, False),
+        ({"docs": {"type": "local"}}, False),
+        ({"docs": {"enabled": False}, "tools": {"enabled": True}}, False),
+        ({"docs": {"enabled": 0}}, False),
+        ({"docs": None}, False),
+    ],
+)
+def test_side_native_mcp_readback(monkeypatch, tmp_path, servers, allowed):
+    from subprocess import CompletedProcess
+
+    verify = opencode_mod._verify_opencode_routing
+    rig = _OpencodeLaunchRig(monkeypatch, tmp_path)
+    rig.client._side_read_only = True
+    probe = opencode_mod.subprocess_mod.run
+
+    def run(argv, **kwargs):
+        if "--version" in argv:
+            return probe(argv, **kwargs)
+        resolved = {"permission": "ask", "mcp": servers}
+        return CompletedProcess(argv, 0, stdout=json.dumps(resolved), stderr="")
+
+    monkeypatch.setattr(opencode_mod, "_verify_opencode_routing", verify)
+    monkeypatch.setattr(opencode_mod.subprocess_mod, "run", run)
+    if allowed:
+        rig.run()
+        assert rig.client._session_mcp_servers() == []
+        assert not rig.client._harness_mcp_server_names()
+    else:
+        with pytest.raises(acp_client.AcpToolGateUnroutable, match="MCP"):
+            rig.run()
+    assert rig.client._harness_read_back().native_mounts == frozenset(servers)

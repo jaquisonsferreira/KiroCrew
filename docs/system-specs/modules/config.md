@@ -5926,6 +5926,12 @@ section's key) fails too.
 
 ## Preferências de modelo por harness
 
+A prioridade de contas é independente de `agent.harness_defaults`. No painel,
+`beforePrimary` nos perfis do Codex e Claude Code posiciona cada conta antes
+do login local. Arquivos antigos preservam o login local em primeiro lugar.
+A lista ordenada de contas do OpenCode, com modelo e URL por conta, fica no
+cofre do gateway. Alterar a ordem não grava chaves em `config.json`.
+
 `agent.harness_defaults` guarda `model` e `reasoning_effort` por identificador
 de harness. Ao trocar `agent.acp_backend`, o painel e a CLI restauram o par
 salvo. Sem perfil, usam `auto` e esforço vazio. Na primeira leitura da

@@ -23,7 +23,7 @@ import logging
 import os
 import re
 import subprocess as subprocess_mod
-from typing import Any, Collection
+from typing import Any, Awaitable, Callable, Collection
 
 import kiro_crew.agent_sdk.project_config_gate as project_config_gate
 from kiro_crew import acp_tool_gate, platform_compat
@@ -561,7 +561,9 @@ def _opencode_seeded_deny_rules(config_content: str, setting_key: str) -> tuple[
     )
 
 
-def _opencode_routing_config(backend: str, deny_rules: Collection[str] = ()) -> str:
+def _opencode_routing_config(
+    backend: str, deny_rules: Collection[str] = (), *, model: str = ""
+) -> str:
     """The inline harness config that makes this session ask, as one env value.
 
     *deny_rules* are the tool ids the session's projection asks the harness itself to
@@ -612,6 +614,14 @@ def _opencode_routing_config(backend: str, deny_rules: Collection[str] = ()) -> 
         }
     else:
         merged[setting_key] = value
+    if backend == ACP_BACKEND_OPENCODE:
+        from kiro_crew import opencode_accounts
+
+        opencode_accounts.register_model(merged, model)
+    if backend == ACP_BACKEND_OPENCODE and model.startswith("openrouter/"):
+        from kiro_crew.openrouter import register_model
+
+        register_model(merged, model)
     return json.dumps(merged)
 
 
@@ -711,6 +721,10 @@ def _verify_opencode_routing(
         )
     )
     env["PATH"] = augmented_path(env.get("PATH", ""))
+    if backend == ACP_BACKEND_OPENCODE:
+        from kiro_crew.opencode_accounts import apply_account_paths
+
+        apply_account_paths(env, getattr(session, "_model", "") or "")
     env[_ENV_OPENCODE_CONFIG_CONTENT] = config_content
     # The read-back must see what the SESSION will see: with the project config layer
     # held, its own config resolution would otherwise RUN the project's plugins and
@@ -765,7 +779,6 @@ def _verify_opencode_routing(
     if servers_issue:
         return servers_issue, _opencode_config_mcp_servers_remedy()
     read_back = session._harness_read_back()
-    read_back.config_mcp_servers = config_servers
     configured_model = resolved.get("model")
     read_back.config_model = configured_model.strip() if isinstance(configured_model, str) else ""
     seeded_denies = _opencode_seeded_deny_rules(config_content, setting_key)
@@ -783,7 +796,19 @@ def _verify_opencode_routing(
     # re-maps to a builtin, so no rule exists) is matched by NAME: opencode registers
     # a native mount under the name its config gives it.
     raw_mounts = resolved.get("mcp")
-    mounts: set[str] = {str(n) for n in raw_mounts} if isinstance(raw_mounts, dict) else set()
+    servers = raw_mounts if isinstance(raw_mounts, dict) else {}
+    mounts = {str(name) for name in servers}
+    read_back.disabled_native_mounts = frozenset(
+        str(name)
+        for name, entry in servers.items()
+        if isinstance(entry, dict) and entry.get("enabled") is False
+    )
+    read_back.config_mcp_servers = tuple(
+        name
+        for name in config_servers
+        if not getattr(session, "_side_read_only", False)
+        or name not in read_back.disabled_native_mounts
+    )
     # Kept so a later re-projection on this spawn is checked against the same native
     # mounts (see refuse_native_mount_of_unhonoured).
     read_back.native_mounts = frozenset(mounts)
@@ -1007,6 +1032,7 @@ class OpencodeLaunch(ProcessAdapter):
         # The routing seed the read-back verified, carried to the child's environment
         # (for a Bot's own chat, a conductor or a sub-agent, with opencode's own servers off).
         self._config_content = ""
+        self._account_model = ""
         # Whether the project-directory config layer is held this session (default on
         # until the owner turns the folder on for opencode); decided in resolve_spawn.
         self._disable_project_config = True
@@ -1040,7 +1066,10 @@ class OpencodeLaunch(ProcessAdapter):
         # permission file, because its routing is seeded on OPENCODE_CONFIG_CONTENT
         # and then read back out of the harness itself below, so a session that
         # cannot establish the asking posture is refused rather than run.
+        side = getattr(session, "_side_read_only", False)
         await session._prepare_session_mcp()
+        if side:
+            session._session_mcp_cache = []
         # The version gate, BEFORE the read-back: every child below this line is
         # this harness's own binary doing work only its tested major's shapes are
         # measured against. A binary outside that line is refused here, so the
@@ -1073,8 +1102,12 @@ class OpencodeLaunch(ProcessAdapter):
         # member promises. OFF-LOOP: the read-back spawns a short-lived child, and a
         # synchronous spawn on the gateway loop is the stall this path guards
         # against everywhere else.
-        self._config_content = _opencode_routing_config(
-            self.backend, getattr(session, "_session_harness_deny_rules", ())
+        self._account_model = getattr(session, "_model", "") or ""
+        self._config_content = await asyncio.to_thread(
+            _opencode_routing_config,
+            self.backend,
+            getattr(session, "_session_harness_deny_rules", ()),
+            model=self._account_model,
         )
         # Hold the checkout's own project config (its ``opencode.json(c)`` /
         # ``.opencode`` plugins and MCP servers) when the folder HAS such config the
@@ -1153,6 +1186,13 @@ class OpencodeLaunch(ProcessAdapter):
                 )
             except acp_tool_gate.ToolGateUnroutable as exc:
                 raise AcpToolGateUnroutable(str(exc)) from None
+        read_back = session._harness_read_back()
+        if side and read_back.native_mounts - read_back.disabled_native_mounts:
+            raise AcpToolGateUnroutable(
+                "Desative os servidores MCP nativos do OpenCode para usar o Side Chat.",
+                transient=False,
+                user_worded=True,
+            )
         lost = settle_opencode_denies(session, self._config_content)
         if lost:
             # A deny rule the projection asked for is not in force: the seed left it
@@ -1228,3 +1268,11 @@ class OpencodeLaunch(ProcessAdapter):
             env[_ENV_OPENCODE_CONFIG_CONTENT] = self._config_content
         if self._disable_project_config:
             env[project_config_gate.ENV_OPENCODE_DISABLE_PROJECT_CONFIG] = "1"
+
+    async def prepare_spawn_env(
+        self, env: dict[str, str], *, to_thread: Callable[..., Awaitable[object]]
+    ) -> None:
+        from kiro_crew.opencode_accounts import apply_account
+
+        await super().prepare_spawn_env(env, to_thread=to_thread)
+        await to_thread(apply_account, env, self._account_model)

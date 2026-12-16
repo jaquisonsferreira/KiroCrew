@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, Check, Plus, Users } from 'lucide-react'
+import { Check, Plus, Users } from 'lucide-react'
 
+import { AccountPriority } from './AccountPriority'
 import { ProviderLogin } from './ProviderLogin'
 import { apiErrorCode } from '../../api/apiError'
 import { api } from '../../api/client'
@@ -36,6 +37,10 @@ export function AccountProfiles({ backend }: { backend: AccountBackend }) {
   })
   const busy = edit.isPending
   const data = list.data
+  const rows = data?.order?.flatMap(id => id === 'primary'
+    ? [{ id, label: t('providerQueue.local'), enabled: true, command: null }]
+    : data.accounts.filter(account => account.id === id)) ?? data?.accounts ?? []
+  const first = data?.order && rows.find(row => row.enabled)?.id
   const code = apiErrorCode(edit.error)
   const error = code === 'login' ? t('backupAccounts.loginError')
     : code === 'label' ? t('backupAccounts.labelError') : t('backupAccounts.error')
@@ -47,14 +52,14 @@ export function AccountProfiles({ backend }: { backend: AccountBackend }) {
       ) : data?.overridden ? (
         <p role="status" className="text-sm text-muted">{t('backupAccounts.override')}</p>
       ) : (
-        <ProviderLogin backend={backend} id="primary" primaryConnected={list.isError ? null : data?.primaryConnected} />
+        <ProviderLogin backend={backend} id="primary" local={Boolean(first && first !== 'primary')} primaryConnected={list.isError ? null : data?.primaryConnected} />
       )}
       <details open={open}>
         <summary className="cursor-pointer text-sm font-medium text-text" onClick={event => {
           event.preventDefault()
           setOpen(value => !value)
         }}>
-          <Users className="lucide-inline" size={16} /> {t('backupAccounts.title')}
+          <Users className="lucide-inline" size={16} /> {data?.order ? t('providerQueue.title') : t('backupAccounts.title')}
         </summary>
         <div className="mt-3 space-y-3 text-[13px]" aria-busy={list.isLoading || busy}>
           {list.isLoading && <p role="status">{t('crewWorkerKit.loading')}</p>}
@@ -66,28 +71,24 @@ export function AccountProfiles({ backend }: { backend: AccountBackend }) {
           )}
           {data && (
             <>
-              <p className="text-muted">{t('backupAccounts.order')}</p>
+              <p className="text-muted">{data.order ? t('providerQueue.warning') : t('backupAccounts.order')}</p>
               <ol className="space-y-2">
-                {data.accounts.map(({ id, label: name, enabled, command }, index) => (
+                {rows.map(({ id, label: name, enabled, command }, index) => (
                   <li key={id} className="space-y-2 rounded-lg border border-border p-3">
                     <div role="group" aria-label={name} className="flex flex-wrap items-center gap-2">
                       <strong className="min-w-0 break-all">{name}</strong>
-                      {enabled && <Badge variant="ok">{t('backupAccounts.enabled')}</Badge>}
+                      {enabled && <Badge variant="ok">{id === first ? t('providerLimits.primary') : t('backupAccounts.enabled')}</Badge>}
                       <div className="ml-auto flex flex-wrap items-center gap-1">
-                        {index > 0 && (
-                          <Btn disabled={busy} aria-label={t('backupAccounts.up')} title={t('backupAccounts.up')}
-                            onClick={() => edit.mutate({ action: 'up', id })}>
-                            <ArrowUp size={14} />
-                          </Btn>
-                        )}
-                        {enabled && (
+                        <AccountPriority index={index} count={rows.length} enabled={enabled} primary={id === first}
+                          busy={busy || data.overridden} move={action => edit.mutate({ action, id })} />
+                        {id !== 'primary' && enabled && (
                           <Btn disabled={busy} onClick={() => edit.mutate({ action: 'pause', id })}>
                             {t('backupAccounts.pause')}
                           </Btn>
                         )}
-                        <Btn danger disabled={busy} onClick={() => edit.mutate({ action: 'remove', id })}>
+                        {id !== 'primary' && <Btn danger disabled={busy} onClick={() => edit.mutate({ action: 'remove', id })}>
                           {t('backupAccounts.remove')}
-                        </Btn>
+                        </Btn>}
                       </div>
                     </div>
                     {command && (

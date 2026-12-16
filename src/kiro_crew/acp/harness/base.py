@@ -173,6 +173,8 @@ class HarnessReadBack:
     Only MiMo Code's read-back sets it: its signed-in and signed-out hosts advertise
     the same models."""
 
+    disabled_native_mounts: frozenset[str] = frozenset()
+
 
 class ProcessSession(Protocol):
     """What a :class:`ProcessAdapter` may read, write and ask of the session it launches.

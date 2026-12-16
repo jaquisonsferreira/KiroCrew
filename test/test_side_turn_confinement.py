@@ -686,20 +686,20 @@ def _side_turn_fixture(tmp_path, run_id: str):
 async def test_side_turn_on_another_backend_runs_no_tools_and_derives_nothing(
     tmp_path, monkeypatch, _published_readonly_spec
 ):
-    """Off the capability set (opencode here) the harness has its own
+    """Off the capability set (codex here) the harness has its own
     pre-approval surface the gate cannot see, so the turn keeps the pre-allowance
     posture: the base agent under REJECT_ALL, no derived spec, and a prompt and
     fallback that say tools are unavailable."""
-    from kiro_crew.acp_backends import ACP_BACKEND_OPENCODE
+    from kiro_crew.acp_backends import ACP_BACKEND_CODEX
     from kiro_crew.llm_helpers import ToolApprovalPolicy
 
-    _configure_backend(monkeypatch, ACP_BACKEND_OPENCODE)
-    state, parent, events, created = _side_turn_fixture(tmp_path, "run-opencode")
+    _configure_backend(monkeypatch, ACP_BACKEND_CODEX)
+    state, parent, events, created = _side_turn_fixture(tmp_path, "run-codex")
     # An empty answer exercises the fallback copy for this branch.
     stream_mock = AsyncMock(return_value="")
     monkeypatch.setattr("kiro_crew.dashboard.handlers.side.stream_and_collect", stream_mock)
 
-    await _run_side_turn(state, parent, "run-opencode", _SIDE_QUESTION, is_first_turn=True)
+    await _run_side_turn(state, parent, "run-codex", _SIDE_QUESTION, is_first_turn=True)
 
     assert _published_readonly_spec == [], "no derived spec on a non-kiro backend"
     assert not (created[0]["agent"] or "").endswith("--readonly")
@@ -776,31 +776,36 @@ async def test_side_turn_on_goose_runs_read_only_on_its_own_goose_home(
 
 
 @pytest.mark.asyncio
-async def test_side_turn_on_strands_runs_read_only_with_file_reads_alone(
-    tmp_path, monkeypatch, _published_readonly_spec
+@pytest.mark.parametrize("backend", ["strands", "opencode"])
+async def test_side_turn_runs_read_only_with_file_reads_alone(
+    tmp_path, monkeypatch, _published_readonly_spec, backend
 ):
-    """On Strands the confinement is the gate module plus a ``side_read_only``
-    session: nothing is derived, the turn streams READ_ONLY, and the prompt names
-    file reads alone, with no shell, search or web tool."""
-    from kiro_crew.acp_backends import ACP_BACKEND_STRANDS
     from kiro_crew.dashboard.side_prompts import SIDE_BOUNDARY_PROMPT_FILE_READS
     from kiro_crew.llm_helpers import ToolApprovalPolicy
 
-    _configure_backend(monkeypatch, ACP_BACKEND_STRANDS)
+    _configure_backend(monkeypatch, backend)
+    from kiro_crew import opencode_accounts
+
+    row = {"id": "1234567890", "model": "sample"}
+    monkeypatch.setattr(opencode_accounts, "enabled", lambda: [row])
     state, parent, _events, created = _side_turn_fixture(tmp_path, "run-strands")
     stream_mock = AsyncMock(return_value=_SIDE_ANSWER)
     monkeypatch.setattr("kiro_crew.dashboard.handlers.side.stream_and_collect", stream_mock)
 
     await _run_side_turn(state, parent, "run-strands", _SIDE_QUESTION, is_first_turn=True)
 
-    assert _published_readonly_spec == [], "Strands reads no kiro agent spec"
+    assert _published_readonly_spec == []
+    expected = opencode_accounts.pin(row) if backend == "opencode" else None
+    assert created[0].get("model") == expected
+    assert not parent._account_profiles
     assert created[0]["side_read_only"] is True
     assert not (created[0]["agent"] or "").endswith("--readonly")
     assert stream_mock.await_args.kwargs["approval_policy"] is ToolApprovalPolicy.READ_ONLY
     prompt = stream_mock.await_args.args[1]
     assert SIDE_BOUNDARY_PROMPT_FILE_READS in prompt
     assert "git status" not in prompt
-    assert parent._side.binding == (created[0]["agent"] or "", "", "strands_read_only")
+    binding = (created[0]["agent"] or "", "", f"{backend}_read_only")
+    assert parent._side.binding == ((*binding, expected) if expected else binding)
 
 
 @pytest.mark.asyncio
@@ -848,7 +853,7 @@ _CLAUDE_ADAPTER_REMEDY = _claude_adapter_remedy()
         ("kiro", False, True, False),
         ("claude", True, True, False),
         ("claude", False, False, True),
-        ("opencode", True, False, False),
+        ("opencode", True, True, False),
         ("goose", False, True, False),
     ],
 )

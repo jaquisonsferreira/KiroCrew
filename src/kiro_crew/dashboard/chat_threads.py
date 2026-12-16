@@ -30,6 +30,7 @@ from aiohttp import web
 from kiro_crew import name_grant, redaction_seams
 from kiro_crew.acp_backends import (
     ACP_BACKEND_GOOSE,
+    ACP_BACKEND_OPENCODE,
     ACP_BACKEND_STRANDS,
     ACP_BACKENDS_SIDE_READONLY,
 )
@@ -1150,9 +1151,14 @@ async def _thread_turn_body(
         if backend == ACP_BACKEND_GOOSE and not goose_side_home_supported():
             tools_available = False
         goose_thread = tools_available and backend == ACP_BACKEND_GOOSE
-        strands_thread = tools_available and backend == ACP_BACKEND_STRANDS
-        session_kwargs: dict[str, Any] = {}
-        if claude_thread or goose_thread or strands_thread:
+        file_only_thread = tools_available and backend in (
+            ACP_BACKEND_STRANDS,
+            ACP_BACKEND_OPENCODE,
+        )
+        from kiro_crew.dashboard.chat_turn.account_routing import side_account_kwargs
+
+        session_kwargs: dict[str, Any] = await side_account_kwargs(slot, backend)
+        if claude_thread or goose_thread or file_only_thread:
             agent: str | None = kiro_agent or slot_agent
             approval_policy = ToolApprovalPolicy.READ_ONLY
             session_kwargs["side_read_only"] = True
@@ -1188,7 +1194,7 @@ async def _thread_turn_body(
         # BASH_ENV, an ambiguous PATH) each one is declined and a thread has no
         # card to fall back to, so the boundary names no shell. The check stats
         # files, so it runs off the loop.
-        shell_available = not (claude_thread or goose_thread or strands_thread)
+        shell_available = not (claude_thread or goose_thread or file_only_thread)
         if tools_available and shell_available:
             shell_available = await asyncio.to_thread(name_grant.environment_refusal) is None
         message = build_thread_message(
@@ -1199,7 +1205,7 @@ async def _thread_turn_body(
             tools_available=tools_available,
             shell_available=shell_available,
             file_reads_available=not goose_thread,
-            searches_available=not strands_thread,
+            searches_available=not file_only_thread,
         )
         try:
             # The main chat's credential pass: the text is ``redact(raw)`` byte for

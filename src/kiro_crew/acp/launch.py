@@ -52,7 +52,7 @@ from kiro_crew import _facade_mirror, acp_tool_gate, platform_compat
 from kiro_crew.acp.spawn_blocked import SPAWN_BLOCKED_BINARY_ATTR, is_windows_spawn_blocked
 from kiro_crew.acp.transport_errors import AcpError, AcpToolGateUnroutable
 from kiro_crew.acp.transport_framing import _STDOUT_BUFFER_LIMIT
-from kiro_crew.agent_sdk.backends import launch_for
+from kiro_crew.agent_sdk.backends import ACP_BACKEND_OPENCODE, launch_for
 from kiro_crew.constants import (
     KIROCREW_SPAWN_INSTANCE_ENV,
     KIROCREW_SPAWNED_ENV,
@@ -598,6 +598,11 @@ def _resolve_self_served_bin(backend: str) -> tuple[str | None, str]:
     override = os.environ.get(launch.bin_env_var)
     if override and platform_compat.is_executable_file(override):
         return _normalize_exe_casing(override) or override, search_path
+
+    if backend == ACP_BACKEND_OPENCODE:
+        private = Path(home) / ".local/share/kirocrew/opencode/node_modules/.bin/opencode"
+        if private.is_absolute() and platform_compat.is_executable_file(str(private)):
+            return str(private), search_path
 
     mise_resolved = _mise_which(launch.binary)
     if mise_resolved:

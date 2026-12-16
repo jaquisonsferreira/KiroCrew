@@ -16,6 +16,7 @@ chat's next turn keeps. While a turn holds or has reserved the chat, that route 
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Callable, NamedTuple
 
 from kiro_crew.dashboard.chat_utils import _normalize_model, slot_history_key
@@ -287,6 +288,13 @@ async def _chat_default_model(
     """The default *slot* inherits now, or ``""`` when it or its agent (*agent_model*) pins one."""
     if slot.model or agent_model:
         return ""
+    from kiro_crew.dashboard.chat_turn.account_routing import inherited_account_model
+
+    queued = await asyncio.to_thread(
+        inherited_account_model, slot, session_key, getattr(state.sessions, "_cfg", None)
+    )
+    if queued:
+        return queued
     return await _inherited_default_model(
         state.sessions,
         slot,

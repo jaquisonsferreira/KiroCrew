@@ -12,18 +12,18 @@ from __future__ import annotations
 from aiohttp import web
 
 from kiro_crew.dashboard import handlers
-from kiro_crew.dashboard.handlers import event_flows
 from kiro_crew.dashboard.account_limits import ACCOUNT_LIMITS, AccountLimits
 from kiro_crew.dashboard.account_login import LOGINS, Logins
-from kiro_crew.dashboard.handlers.bot_computer import api_bot_computer, api_desktop_live
-from kiro_crew.dashboard.handlers.bot_access import api_bot_permissions
-from kiro_crew.dashboard.handlers.composio import api_composio
+from kiro_crew.dashboard.handlers import event_flows
 from kiro_crew.dashboard.handlers.account_profiles import api_account_limits, api_account_profiles
 from kiro_crew.dashboard.handlers.acp_backend_status import (
     api_acp_backend_recheck,
     api_acp_backend_status,
 )
 from kiro_crew.dashboard.handlers.agent_spec_pins import api_agent_spec_pin_write
+from kiro_crew.dashboard.handlers.bot_access import api_bot_permissions
+from kiro_crew.dashboard.handlers.bot_computer import api_bot_computer, api_desktop_live
+from kiro_crew.dashboard.handlers.composio import api_composio
 from kiro_crew.dashboard.handlers.gateway_footprint import api_mcp_gateway_footprint
 from kiro_crew.dashboard.handlers.mcp_client_secret import (
     api_mcp_client_secret_clear,
@@ -40,6 +40,7 @@ from kiro_crew.dashboard.handlers.mcp_discover import (
     api_mcp_discover_install,
 )
 from kiro_crew.dashboard.handlers.mcp_project_file import api_mcp_project_file
+from kiro_crew.dashboard.handlers.openrouter import api_openrouter
 from kiro_crew.dashboard.handlers.project_mcp_approve import api_mcp_project_server_approve
 
 
@@ -68,6 +69,8 @@ def register(app: web.Application) -> None:
     app.router.add_post("/api/bot-computer", api_bot_computer)
     app.router.add_get("/api/bot-permissions", api_bot_permissions)
     app.router.add_post("/api/bot-permissions", api_bot_permissions)
+    app.router.add_get("/api/openrouter", api_openrouter)
+    app.router.add_post("/api/openrouter", api_openrouter)
     app.router.add_get("/api/composio", api_composio)
     app.router.add_post("/api/composio", api_composio)
     app.router.add_get("/api/acp-backends/{backend}/accounts/limits", api_account_limits)

@@ -7,8 +7,7 @@ model; only memory embeddings can opt into an Ollama server
 [Pi](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent), and
 [goose](https://block.github.io/goose/). Each keeps its own provider
 configuration and credentials. Kiro Crew starts the harness, and the chat model
-picker lists the models that harness advertises. Kiro Crew holds no LM Studio,
-OpenRouter, or Ollama key and needs no setting of its own for any of them;
+picker lists the models that harness advertises. O OpenCode também pode usar uma chave do OpenRouter guardada no cofre do Kiro Crew.
 `agent.provider` stays `"acp"` throughout, and `agent.acp_backend` is the only
 choice that changes.
 
@@ -195,10 +194,62 @@ its server settings
    Inside Pi, `/model` shows the same model; press `Ctrl+S` on it to save it
    as Pi's default for new sessions.
 
+## Prioridade de contas no OpenCode
+
+1. Em **Configurações → Agent Harness → OpenCode**, escolha **Adicionar conta**.
+2. Escolha Xiaomi MiMo, confira a URL base do seu plano, dê um nome à conta e
+   informe a chave. Para o Token Plan, use o endereço da região contratada
+   indicado no [guia da Xiaomi](https://mimo.mi.com/docs/en-US/integration/opencode).
+   Para Singapura, selecione `token-plan-sgp` antes de digitar a chave.
+   A mudança de endereço limpa a chave. Um catálogo indisponível permite
+   escolher uma sugestão da documentação, sem confirmar acesso ao modelo.
+3. Use **Buscar modelos** e selecione um resultado ou informe o ID manualmente.
+   Essa consulta verifica o catálogo. A autorização para gerar respostas depende
+   do modelo e do plano. Salvar uma conta não envia um prompt.
+4. Adicione DeepSeek e OpenRouter na sequência. Para OpenRouter, é possível
+   reutilizar uma chave salva. Use o ID do catálogo, sem o prefixo `openrouter/`.
+5. Use a estrela para escolher a principal e as setas para ordenar as demais.
+   Habilite apenas contas autorizadas a receber o histórico e gerar custos.
+   Abra uma conversa sem modelo fixo para usar a fila. A troca de conta após
+   um limite usa o modelo da próxima conta habilitada.
+
+O painel aceita até 20 contas do OpenCode, inclusive do mesmo provedor.
+URLs externas exigem HTTPS. Para Ollama, LM Studio e servidores compatíveis
+locais, também é possível usar HTTP em loopback. Se nenhuma conta estiver
+habilitada, volta a valer a configuração anterior do OpenCode.
+
 ## 3. OpenRouter
 
 Create a key on the [OpenRouter keys page](https://openrouter.ai/settings/keys)
 first.
+
+### OpenRouter no painel do Kiro Crew sem fila ativa
+
+Em **Configurações → Agent Harness → OpenCode**, adicione um nome e uma chave.
+O painel verifica a chave no OpenRouter antes de salvá-la no cofre. A última
+conta adicionada fica ativa. A troca afeta os novos processos do OpenCode.
+Processos já iniciados mantêm a chave anterior. Antes de remover uma chave,
+confirme o nome da conta no diálogo. Remover a conta ativa deixa a escolha vazia e
+permite que o OpenCode use as próprias credenciais. A remoção local não
+revoga uma chave no provedor.
+
+Use **Explorar modelos** para pesquisar o catálogo público do OpenRouter antes de
+adicionar uma chave. A busca aceita o nome ou o identificador do modelo. A
+lista inclui modelos de texto com ferramentas e identificadores compatíveis
+com o Kiro Crew. A disponibilidade na sua conta depende do provedor.
+
+Com o OpenCode e a conta ativos, selecione o padrão para novas sessões. O Kiro
+Crew registra o modelo escolhido na configuração do processo, sem editar
+`opencode.json`. **Atualizar modelos** consulta o catálogo novamente. Se a
+consulta falhar, o painel identifica a última lista salva. A barra lateral
+mostra o limite restante da chave em dólares. Para chaves sem limite definido,
+mostra o gasto informado pelo provedor.
+
+No macOS, é possível manter o OpenCode 2 no terminal e instalar a versão
+compatível apenas para o Kiro Crew com
+`npm install --prefix "$HOME/.local/share/kirocrew/opencode" opencode-ai@1.19.6`.
+A variável explícita `OPENCODE_BIN` tem prioridade sobre essa instalação.
+Reinicie o gateway se ele já tiver localizado outro binário.
 
 ### Through OpenCode
 

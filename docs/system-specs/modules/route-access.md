@@ -248,3 +248,18 @@ app.router.add_post("/api/widgets/{widget_id}/reset", handlers.api_widget_reset)
 ### Fluxos por evento
 
 `event_flows.manage` identifica o POST em `/api/event-flows` e o WebSocket GET em `/api/event-flows/live`, exclusivos do proprietário do host. `event_flows.receive` identifica o POST externo em `/api/flow-events`, autenticado por assinatura HMAC do corpo bruto e independente de cookies. Só esse método na rota exata dispensa a autenticação e a verificação de origem do painel. A rota de recebimento não concede acesso à configuração dos fluxos.
+
+## OpenRouter
+
+A mesma política de proprietário local protege `?view=providers`. O GET lista
+contas sem chaves e URLs predefinidas. O POST administra a ordem, os dados e
+a ativação ou consulta `/models` com `discover`. Se a consulta falhar, o painel
+recebe HTTP 502 com um código do provedor e `upstreamStatus` quando disponível.
+O corpo remoto e as credenciais ficam fora da resposta. Uma recusa de acesso
+do provedor não encerra a sessão local do painel. O GET `?view=provider-balance`
+aceita `slot` e consulta somente a conta selecionada ou a principal. As
+respostas usam `Cache-Control: no-store`.
+
+O painel usa `GET /api/openrouter` (`openrouter.read`) para consultar contas,
+saldo e catálogo e `POST /api/openrouter` (`openrouter.update`) para adicionar,
+ativar ou remover contas. Ambas as rotas são `UNSTABLE` e exigem o proprietário.

@@ -381,6 +381,28 @@ class TestLiveSessionFollowsDefaultChange:
         assert all(c.kwargs.get("skip_if_busy") is True for c in ours)
 
     @pytest.mark.asyncio
+    async def test_opencode_keeps_live_account_model_over_other_default(
+        self, tmp_path, monkeypatch, _runner_config
+    ):
+        from kiro_crew import opencode_accounts
+
+        cfg = _config(tmp_path, default="native/other")
+        cfg.agent.acp_backend = "opencode"
+        _runner_config(cfg)
+        account = {"id": "1234567890", "model": "sample"}
+        selected = opencode_accounts.pin(account)
+        monkeypatch.setattr(opencode_accounts, "enabled", lambda: [account])
+        state = self._live_state(tmp_path, selected)
+        slot = _slot()
+        slot.backend = "opencode"
+
+        await _drive(state, slot)
+
+        assert "dashboard:chat-cov-1" not in self._reset_keys(state)
+        assert _requested(state) == selected
+        assert not slot.model
+
+    @pytest.mark.asyncio
     async def test_session_already_on_the_default_is_kept(self, tmp_path, _runner_config):
         _runner_config(_config(tmp_path))
         state = self._live_state(tmp_path, GLOBAL_DEFAULT)

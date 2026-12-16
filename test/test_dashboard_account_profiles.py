@@ -84,7 +84,7 @@ async def test_account_access(store, user, status):
 @pytest.mark.asyncio
 async def test_live_chat_skips_spent_accounts_after_reordering_and_unlink(store, monkeypatch):
     from kiro_crew.agent_sdk.capabilities import capabilities_for
-    from kiro_crew.dashboard.chat_turn.account_routing import next_profile
+    from kiro_crew.dashboard.chat_turn.account_routing import next_profile, profile_kwargs
 
     monkeypatch.setattr(registry, "_signed_in", lambda backend, path: True)
 
@@ -102,13 +102,16 @@ async def test_live_chat_skips_spent_accounts_after_reordering_and_unlink(store,
         slot=SimpleNamespace(_account_profiles={("dashboard:test", "codex"): tried}),
         _prompt_depth=0,
     )
+    cfg = SimpleNamespace(agent=SimpleNamespace(member_acp_backend="", acp_backend="codex"))
+    assert profile_kwargs(turn.slot, turn.session_key, cfg, "codex") == {}
+    assert tried == [""]
     tried.append((await next_profile(turn))[1])
     change("up", id=second["id"])
     assert (await next_profile(turn))[1].endswith(second["id"])
     tried.append((await next_profile(turn))[1])
     change("remove", id=second["id"])
     assert (await next_profile(turn))[1].endswith(third["id"])
-    assert tried[0].endswith(first["id"])
+    assert tried[1].endswith(first["id"])
 
 
 @pytest.mark.parametrize(

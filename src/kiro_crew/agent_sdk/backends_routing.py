@@ -103,20 +103,19 @@ from kiro_crew.agent_sdk.backends import (
 #   refused and left no file. No MCP server is mounted, only that built-in ``read``
 #   is named ``fs_read`` (``acp._dispatch.is_strands_side_read``), and every other
 #   call is refused before the gate (``side_read_only_refusal``).
-#
+# * opencode: ``test/fixtures/acp_frames/opencode/side-read-only-live.jsonl``
 # Off this set (and on goose off POSIX) the side turn runs ``REJECT_ALL`` and its
 # footer says tools are unavailable:
 # * codex: no side session is measured to ask for every call it does not run as a
 #   read.
-# * opencode: its calls do ask, but through its own ``permission`` setting; it
-#   reads no kiro agent spec, so the derived spec cannot express a read-only posture.
 # * pi: Crew's gate extension asks about every call but expresses no read-only
 #   posture.
-# * mimocode: for opencode's reason, and one of its own: its ``memory``, ``history``
+# * mimocode: its ``memory``, ``history``
 #   and ``task`` tools run without asking (``ACP_BACKENDS_UNASKED_NATIVE_TOOLS``), so
 #   a side turn could not be confined to reads even if every asked call were.
 ACP_BACKENDS_SIDE_READONLY = frozenset(
     {
+        ACP_BACKEND_OPENCODE,
         ACP_BACKEND_KIRO,
         ACP_BACKEND_KAS,
         ACP_BACKEND_CLAUDE,

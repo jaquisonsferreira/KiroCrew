@@ -451,11 +451,12 @@ async def test_profile_order_exhaustion_and_provider_isolation(tmp_path, monkeyp
         _prompt_depth=0,
         client=SimpleNamespace(capabilities=capabilities_for("codex")),
     )
+    cfg = SimpleNamespace(agent=SimpleNamespace(member_acp_backend="", acp_backend="codex"))
+    assert profile_kwargs(slot, turn.session_key, cfg, "codex") == {}
     for path in (first, second):
         assert await next_profile(turn) == ("codex", str(path))
         slot._account_profiles.setdefault((turn.session_key, "codex"), []).append(str(path))
     assert await next_profile(turn) is None
-    cfg = SimpleNamespace(agent=SimpleNamespace(member_acp_backend="", acp_backend="codex"))
     assert profile_kwargs(slot, turn.session_key, cfg, "claude") == {}
     assert profile_kwargs(slot, "dashboard:two", cfg, "codex") == {}
     assert profile_kwargs(slot, turn.session_key, cfg, None) == {
@@ -464,3 +465,43 @@ async def test_profile_order_exhaustion_and_provider_isolation(tmp_path, monkeyp
     turn.client.capabilities = capabilities_for("claude")
     monkeypatch.delenv("KIROCREW_CLAUDE_BACKUPS", raising=False)
     assert await next_profile(turn) is None
+
+
+@pytest.mark.asyncio
+async def test_opencode_reclaims_until_success(tmp_path, monkeypatch):
+    from kiro_crew import opencode_accounts
+    from kiro_crew.agent_sdk.capabilities import capabilities_for
+    from kiro_crew.dashboard.chat import _run_chat
+    from kiro_crew.providers.base import EVENT_COMPLETE, EVENT_TEXT_CHUNK, LLMEvent
+
+    state = _state(tmp_path, monkeypatch)
+    monkeypatch.setattr(opencode_accounts, "config_dir", lambda: tmp_path)
+    providers = ["mimo", "deepseek", "openrouter"]
+    for name in providers:
+        opencode_accounts.change(
+            dict(action="add", name=name, provider=name, key="sample", model=name + "/example")
+        )
+    calls = []
+
+    async def stream(msg):
+        calls.append(msg)
+        if len(calls) < 3:
+            error = AcpError("spent allowance")
+            error.usage_limit = True
+            raise error
+        yield LLMEvent(kind=EVENT_TEXT_CHUNK, text="finished")
+        yield LLMEvent(kind=EVENT_COMPLETE)
+
+    client = _client(stream)
+    client.capabilities = capabilities_for("opencode")
+    _wire(state, client)
+    slot = state.get_or_create_slot("s1")
+    slot.backend = "opencode"
+    slot._titled = True
+    with patch("asyncio.sleep", new_callable=AsyncMock):
+        await _run_chat(state, slot, "perform once")
+        await _drain(state)
+    assert [c.kwargs["model"] for c in state.sessions.get_or_create.await_args_list] == [
+        opencode_accounts.pin(row) for row in opencode_accounts.enabled()
+    ]
+    assert calls == ["perform once"] * 3

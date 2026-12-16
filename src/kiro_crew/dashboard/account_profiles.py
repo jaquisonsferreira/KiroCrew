@@ -54,18 +54,50 @@ def _read(root: Path) -> list[dict[str, Any]]:
             or not re.fullmatch("[a-f0-9]{32}", row["id"])
             or not isinstance(row.get("label"), str)
             or not isinstance(row.get("enabled"), bool)
+            or not isinstance(row.get("beforePrimary", False), bool)
         ):
             raise ValueError("index")
     return rows
 
 
-def enabled_paths(backend: str) -> list[str]:
+def order(rows: list[dict[str, Any]]) -> list[str]:
+    return (
+        [r["id"] for r in rows if r.get("beforePrimary")]
+        + ["primary"]
+        + [r["id"] for r in rows if not r.get("beforePrimary")]
+    )
+
+
+def _move(rows: list[dict[str, Any]], action: str, uid: object) -> None:
+    ids = order(rows)
+    if not isinstance(uid, str) or uid not in ids:
+        raise ValueError("id")
+    if (
+        action == "first"
+        and uid != "primary"
+        and not any(row["id"] == uid and row["enabled"] for row in rows)
+    ):
+        raise ValueError("disabled")
+    index = ids.index(uid)
+    target = 0 if action == "first" else index + (1 if action == "down" else -1)
+    if not 0 <= target < len(ids):
+        raise ValueError("order")
+    ids.insert(target, ids.pop(index))
+    rows.sort(key=lambda row: ids.index(row["id"]))
+    for row in rows:
+        row["beforePrimary"] = ids.index(row["id"]) < ids.index("primary")
+
+
+def ordered_paths(backend: str) -> list[str]:
     root = _root(backend)
-    return [
-        str(root / row["id"])
-        for row in _read(root)
+    rows = _read(root)
+    paths = {
+        row["id"]: str(root / row["id"])
+        for row in rows
         if row["enabled"] and not (root / row["id"]).is_symlink()
-    ]
+    }
+    paths["primary"] = ""
+    return [paths[key] for key in order(rows) if key in paths]
 
 
 def overridden(backend: str) -> bool:
@@ -137,6 +169,7 @@ def _view(backend: str, root: Path, rows: list[dict[str, Any]]) -> dict[str, Any
     primary = Path(os.environ.get(variable) or Path.home() / default)
     return {
         "accounts": accounts,
+        "order": order(rows),
         "primaryConnected": _signed_in(backend, primary),
         "overridden": overridden(backend),
         "limit": _MAX_PROFILES,
@@ -151,7 +184,9 @@ def profiles(backend: str, update: dict[str, Any] | None = None) -> dict[str, An
     action = update.get("action")
     with open_lock_file(root / "profiles.lock") as fd, file_lock(fd, required=True):
         rows = _read(root)
-        if action == "add":
+        if action in ("up", "down", "first"):
+            _move(rows, action, update.get("id"))
+        elif action == "add":
             label = update.get("label")
             if (
                 not isinstance(label, str)
@@ -177,8 +212,6 @@ def profiles(backend: str, update: dict[str, Any] | None = None) -> dict[str, An
             elif action == "remove":
                 # Unlink only. The CLI owns these files, including its login.
                 rows.remove(row)
-            elif action == "up" and (position := rows.index(row)) > 0:
-                rows[position - 1], rows[position] = row, rows[position - 1]
             else:
                 raise ValueError("action")
         atomic_write(root / "profiles.json", json.dumps(rows), mode=0o600)

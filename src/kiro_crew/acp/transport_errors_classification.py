@@ -525,3 +525,19 @@ def classify_provider_error(haystack: str, *, data: str | None = None) -> Provid
     if match:
         return ProviderErrorClass(PROVIDER_ERROR_HTTP_5XX, True, match.group(0))
     return ProviderErrorClass(PROVIDER_ERROR_UNKNOWN, False)
+
+
+_OPENCODE_QUOTA = re.compile(
+    r"\b(?:insufficient[_ ](?:quota|balance|credits)|quota(?: of (?:the )?token plan)?"
+    r"(?: has been| is)?[_ ](?:exceeded|exhausted)|credit balance is too low|exceeded your current quota)\b",
+    re.IGNORECASE,
+)
+
+
+def usage_limit_reached(backend: str, text: str) -> bool:
+    from kiro_crew.acp_backends import ACP_BACKEND_OPENCODE
+
+    return bool(
+        _RE_USAGE_LIMIT.search(text)
+        or (backend == ACP_BACKEND_OPENCODE and _OPENCODE_QUOTA.search(text))
+    )

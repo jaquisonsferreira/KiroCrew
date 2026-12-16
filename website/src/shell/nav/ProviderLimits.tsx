@@ -1,3 +1,4 @@
+import { OpenRouterMeter } from '../../pages/developer/OpenRouterCard'
 import { useQuery } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -10,7 +11,7 @@ import { OverlayPortal, useCloseWhenCrewHidden, useLocalCrewHidden } from '../..
 import { Btn } from '../../components/ui'
 import { useViewerIsNotOwner } from '../../hooks/sharedCrew/useSharedCrew'
 import { useHoverIntent } from '../../hooks/useHoverIntent'
-import { fmtDateTime, fmtPercent } from '../../i18n/format'
+import { fmtCurrency, fmtDateTime, fmtPercent } from '../../i18n/format'
 import { i18nT } from '../../i18n/t'
 import { useAppSelector } from '../../store'
 
@@ -60,14 +61,14 @@ function Meter({ backend, value, collapsed }: { backend: string; value: number |
   </>
 }
 
-function Profile({ account, index, now }: { account: AccountReading; index: number; now: number }) {
+function Profile({ account, now }: { account: AccountReading; now: number }) {
   const windows = account.windows.filter(w => current(w, now))
   return (
     <div className="space-y-2 border-t border-border py-3 last:pb-0">
       <div className="flex items-center gap-2 text-[13px] font-medium">
         {account.selected && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />}
         <span aria-current={account.selected || undefined} className="break-words [overflow-wrap:anywhere]">
-          {account.primary ? i18nT('providerLimits.primary') : account.label ?? i18nT('providerLimits.backup', { number: index })}
+          {account.primary ? [account.label, i18nT('providerLimits.primary')].filter(Boolean).join(' · ') : account.label ?? i18nT('providerQueue.local')}
         </span>
       </div>
       {!windows.length && <div className="text-[12px] text-muted">{left(null)}</div>}
@@ -147,7 +148,7 @@ function AccountMeter({ backend, collapsed, now }: { backend: AccountBackend; co
           </Btn>
         </div>
         {query.isError ? <p role="alert">{i18nT('pages.sessionsTab.could_not_refresh')}</p>
-          : rows.map((account, index) => <Profile key={index} account={account} index={index} now={now} />)}
+          : rows.map((account, index) => <Profile key={index} account={account} now={now} />)}
       </div>
     </OverlayPortal>}
   </>
@@ -174,9 +175,33 @@ export function ProviderLimits({ collapsed, kiro, onKiro }: {
   return <div className="flex min-w-0 flex-col gap-0.5 empty:hidden" data-testid="provider-limits">
     <AccountMeter backend="codex" collapsed={collapsed} now={now} />
     <AccountMeter backend="claude" collapsed={collapsed} now={now} />
+    <ProviderBalance collapsed={collapsed} />
     {balance !== null && <Btn type="button" className={triggerStyle(collapsed)} onClick={onKiro}
       aria-label={`${acpBackendName({ id: 'kas' })} · ${left(balance)}`}>
       <Meter backend="kas" value={balance} collapsed={collapsed} />
     </Btn>}
+  </div>
+}
+
+function ProviderBalance({ collapsed }: { collapsed: boolean }) {
+  const slot = useAppSelector(state => state.chat.activeSlot) ?? ''
+  const hidden = useLocalCrewHidden()
+  const { data } = useQuery({
+    queryKey: ['opencode', 'balance', slot],
+    queryFn: () => api.openCodeBalance(slot),
+    enabled: !hidden,
+    retry: false,
+    staleTime: 60_000,
+    refetchInterval: 300_000,
+  })
+  if (!data) return null
+  if (!data.name) return <OpenRouterMeter collapsed={collapsed} />
+  const amount = data.remaining ?? data.usage
+  const value = amount == null ? '—' : fmtCurrency(amount, data.currency ?? 'USD', { minimumFractionDigits: 2, maximumFractionDigits: amount > 0 && amount < 0.01 ? 6 : 2 })
+  const text = data.remaining == null && data.usage != null ? i18nT('openRouter.spent', { value }) : value
+  const title = [data.name, data.provider, amount == null ? i18nT('openRouter.unavailable') : text].join(' · ')
+  return <div title={title} className={`flex min-w-0 items-center gap-1 py-1 tabular-nums ${collapsed ? 'flex-col text-[10px]' : 'text-[13px]'}`}>
+    <span className="min-w-0 truncate">{collapsed ? data.name.slice(0, 2) : data.name}</span>
+    <span>{text}</span>
   </div>
 }

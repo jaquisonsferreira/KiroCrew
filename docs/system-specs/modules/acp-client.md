@@ -8181,3 +8181,35 @@ On a backend in `ACP_BACKENDS_COMPACTION_SUMMARY` (claude) a `completed` event's
 title is the compaction's summary, the text the compaction card folds
 (`acp/compaction_summary.py`; claude-code-provider, *A compaction's summary*);
 elsewhere it stays empty.
+
+## Credenciais do OpenRouter no OpenCode
+
+Na fila de contas, o OpenCode registra somente o provedor da tentativa atual
+com `@ai-sdk/openai-compatible`, a URL e o modelo daquela conta antes de
+verificar a configuração. A referência `{env:OPENCODE_PROVIDER_API_KEY}`
+é resolvida no processo filho. Mudar o provedor ou o endereço invalida o
+identificador anterior para que uma inicialização em curso não reutilize a
+nova chave no endereço antigo. Sem uma conta da fila, vale o fluxo anterior.
+
+Cada conta da fila usa diretórios persistentes próprios em
+`opencode-v1/<id>/data` e `opencode-v1/<id>/config` dentro do diretório do
+Kiro Crew. A leitura de permissões e a sessão ACP usam os mesmos valores de
+`XDG_DATA_HOME` e `XDG_CONFIG_HOME` e ignoram o caminho global `OPENCODE_DB`.
+Assim o OpenCode 1.x não tenta migrar o banco de outra versão. As contas
+gerenciadas não herdam os plugins e servidores MCP do diretório global de
+configuração. A aprovação de configurações do projeto continua em vigor.
+
+Em `prepare_spawn_env`, o OpenCode prepara a configuração da sessão e usa o
+`to_thread` protegido do cliente para ler o cofre e aplicar a conta ativa ao
+ambiente do processo filho. Essa leitura ocorre fora do loop de eventos do
+gateway e antes da filtragem das variáveis de ambiente. A chave não faz parte
+do documento de configuração do harness.
+
+## Servidores MCP nativos do OpenCode
+
+A leitura da configuração resolvida mantém todos os nomes em `native_mounts`
+para as verificações de permissões. A cada leitura, `disabled_native_mounts`
+registra apenas as entradas com o booleano `enabled` igual a `false`. No Side
+Chat, a inicialização e a identificação dos servidores na autorização de
+leituras ignoram essas entradas, inclusive quando o nome exige reescrita.
+Os demais servidores continuam sujeitos às verificações de permissões.

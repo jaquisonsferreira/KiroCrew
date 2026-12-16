@@ -518,7 +518,7 @@ Six prompt constants, two lifted from the upstream protocol:
   file's text (goose).
 - `SIDE_BOUNDARY_PROMPT_FILE_READS` — the read-only boundary for a session
   whose one tool reads a file's text by its absolute path, with no shell,
-  search or web tool (strands).
+  search or web tool (strands, opencode).
   `side_boundary_prompt(tools_available=, shell_available=, file_reads_available=,
   searches_available=)` picks one of the five.
 - `SIDE_DEVELOPER_INSTRUCTIONS` — marks the main-thread/side-thread boundary.
@@ -699,7 +699,7 @@ with `base_spec_missing` before a session exists.
 **The allowance is a harness capability, granted by positive membership.**
 Whether a side turn may execute read-only tools at all is
 `ACP_BACKENDS_SIDE_READONLY` (`agent_sdk/backends_routing.py`, harness-parity H6):
-kiro-cli, KAS, claude, goose, deepseek and strands. A harness has its own pre-approval surface
+kiro-cli, KAS, claude, goose, deepseek, opencode and strands. A harness has its own pre-approval surface
 (claude-agent-acp `permissions.allow` / `bypassPermissions`, KAS `permissions`
 rules from its own store, goose's `permission.yaml`) that the host gate cannot see: a call it pre-approves
 would run with no READ_ONLY decision and no SEL row. A member therefore starts
@@ -757,6 +757,22 @@ command included, carries `side_read_only_refusal` and is refused in
 `llm_helpers` before the gate, so the gate's shell classifier never sees it. The
 prompt is `SIDE_BOUNDARY_PROMPT_FILE_READS`: file reads only, no shell, search
 or web. Thread replies take the same posture (`THREAD_BOUNDARY_PROMPT_FILE_READS`).
+
+Com uma fila de contas do OpenCode, o Side Chat e as respostas em threads
+usam a conta selecionada na conversa ou a primeira habilitada. A consulta
+não avança a fila da conversa. A sessão lateral é recriada quando muda a
+conta ou o modelo. Cada resposta em thread já inicia uma sessão própria.
+
+No OpenCode 1.19.6, o Side Chat e as respostas em threads usam apenas leitura de
+arquivos. A sessão omite os servidores MCP do Crew e recusa a inicialização com
+qualquer servidor MCP nativo que não esteja explicitamente desativado com
+`enabled: false` na configuração resolvida. Se todos estiverem desativados, a
+sessão pode iniciar. O pedido de permissão deve identificar
+`read` pelo nome e tipo, com caminho absoluto no evento do mesmo identificador.
+O controle de permissões ainda avalia esse caminho e as restrições do agente.
+A gravação `acp_frames/opencode/side-read-only-live.jsonl` comprova os formatos
+de leitura, escrita e shell.
+
 Another
 harness may have its own pre-approval surface the host gate cannot see. Off the set,
 or with the harness unknown because the config never loaded, `_run_side_turn`
@@ -989,7 +1005,7 @@ runs, under the side key, before this gate's deny floor, governance and classifi
 (`_resolve_permission`'s `spec_floor`; a `REJECT_ALL` turn is rejected before it is
 asked). The derived `<agent>--readonly` spec carries no hooks of its own, so on KAS
 these are the user's `~/.kiro/hooks/*.json` files (`spec_hooks.merge_user_hook_files`);
-goose and strands run the base agent, so they are its hooks. A hook's exit 2, a policy
+goose, opencode and strands run the base agent, so they are its hooks. A hook's exit 2, a policy
 refusal to run it (as where a profile or an LTS build leaves `capabilities.script_hooks`
 off, the same as on the main chat) or a spec that cannot be read refuses the call
 (`mechanism=spec_hook` or `spec_hook_refused`); exit 0 leaves the call to this gate,

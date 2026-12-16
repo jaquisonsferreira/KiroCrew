@@ -22,6 +22,7 @@ from kiro_crew import name_grant, redaction_seams
 from kiro_crew.acp.client import AcpAuthRequired
 from kiro_crew.acp_backends import (
     ACP_BACKEND_GOOSE,
+    ACP_BACKEND_OPENCODE,
     ACP_BACKEND_STRANDS,
     ACP_BACKENDS_SIDE_READONLY,
 )
@@ -671,15 +672,23 @@ async def _run_side_turn(
         tools_available = await _side_read_only_tools(side_backend)
         claude_side = tools_available and is_claude_backend_name(side_backend)
         goose_side = tools_available and side_backend == ACP_BACKEND_GOOSE
-        strands_side = tools_available and side_backend == ACP_BACKEND_STRANDS
-        side_session_kwargs: dict[str, Any] = {}
-        if strands_side:
-            # Strands reads no kiro agent spec. Every call asks through Crew's gate
-            # module; on a ``side_read_only`` session only the harness's own file
-            # read is proven, and every other call is refused before the gate.
+        file_only_side = tools_available and side_backend in (
+            ACP_BACKEND_STRANDS,
+            ACP_BACKEND_OPENCODE,
+        )
+        from kiro_crew.dashboard.chat_turn.account_routing import side_account_kwargs
+
+        side_session_kwargs: dict[str, Any] = await side_account_kwargs(slot, side_backend)
+        if file_only_side:
             side_agent: str | None = kiro_agent or slot_agent
             approval_policy = ToolApprovalPolicy.READ_ONLY
-            binding: tuple[str, ...] = (side_agent or "", project or "", "strands_read_only")
+            binding: tuple[str, ...] = (
+                side_agent or "",
+                project or "",
+                f"{side_backend}_read_only",
+            )
+            if "model" in side_session_kwargs:
+                binding = (*binding, side_session_kwargs["model"])
             side_session_kwargs["side_read_only"] = True
         elif goose_side:
             # goose reads no kiro agent spec either. Its launch starts the side
@@ -819,7 +828,7 @@ async def _run_side_turn(
         # card to fall back to, so the boundary names no shell. The check stats
         # files, so it runs off the loop and only for a turn that sends the
         # boundary.
-        shell_available = not (claude_side or goose_side or strands_side)
+        shell_available = not (claude_side or goose_side or file_only_side)
         if send_envelope and shell_available:
             shell_available = await asyncio.to_thread(name_grant.environment_refusal) is None
         message = build_side_message(
@@ -829,7 +838,7 @@ async def _run_side_turn(
             tools_available=tools_available,
             shell_available=shell_available,
             file_reads_available=not goose_side,
-            searches_available=not strands_side,
+            searches_available=not file_only_side,
             cfg=cfg,
         )
         try:

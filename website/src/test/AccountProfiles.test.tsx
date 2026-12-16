@@ -142,3 +142,11 @@ it('preserves the connected primary account after cancelling a switch', async ()
   expect(await screen.findByText('Connected')).toBeTruthy()
   expect(login).toHaveBeenCalledWith('claude', { action: 'cancel', id: 'primary', loginId: 'switch' })
 })
+
+it('promotes a connected account ahead of the local login', async () => {
+  vi.mocked(api.accountProfiles).mockResolvedValue({ ...empty, accounts: [enabled], order: ['primary', enabled.id] })
+  vi.mocked(api.updateAccountProfile).mockResolvedValue({ ...empty, accounts: [enabled], order: [enabled.id, 'primary'] })
+  show('claude')
+  fireEvent.click(await screen.findByRole('button', { name: 'Make primary' }))
+  await waitFor(() => expect(api.updateAccountProfile).toHaveBeenCalledWith('claude', { action: 'first', id: enabled.id }))
+})
