@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 from kiro_crew.agent_sdk.backends import ACP_BACKEND_CLAUDE, ACP_BACKEND_CODEX
 from kiro_crew.atomic_write import atomic_write
 from kiro_crew.config.paths import config_dir
+from kiro_crew.dashboard import kiro_accounts
 from kiro_crew.owner_only_files import mkdirs_owner_only
 from kiro_crew.platform_lock_compat import file_lock, open_lock_file
 
@@ -31,13 +32,16 @@ PROFILES = {
     ),
     ACP_BACKEND_CODEX: ("CODEX_HOME", ".codex", ("CODEX_API_KEY", "OPENAI_API_KEY")),
 }
+ACCOUNT_BACKENDS = frozenset(PROFILES) | kiro_accounts.KIRO_ACCOUNTS
 _MAX_PROFILES = 12
 
 
 def _root(backend: str) -> Path:
-    if not isinstance(backend, str) or backend not in PROFILES:
+    if not isinstance(backend, str) or backend not in ACCOUNT_BACKENDS:
         raise ValueError("backend")
     root = config_dir() / "account-profiles" / backend
+    if backend == "kas":
+        root = config_dir() / "kas" / "accounts"
     if root.is_symlink() or root.parent.is_symlink():
         raise ValueError("profile")
     return root
@@ -111,10 +115,25 @@ def ordered_paths(backend: str) -> list[str]:
 
 
 def overridden(backend: str) -> bool:
+    if backend in kiro_accounts.KIRO_ACCOUNTS:
+        if os.name == "nt":
+            return True
+        if backend == "kiro":
+            from kiro_crew.acp.kas_route import kiro_cli_api_key_set
+
+            return kiro_cli_api_key_set(os.environ)
+        from kiro_crew import workload_identity
+        from kiro_crew.agent_sdk import kas_machine
+
+        return workload_identity.active() or kas_machine.configured_machine_auth() is not None
     return any(os.environ.get(key) for key in PROFILES[backend][2])
 
 
 def native_order(backend: str) -> list[str]:
+    if backend in kiro_accounts.KIRO_ACCOUNTS:
+        if not (_root(backend) / "profiles.json").is_file() or overridden(backend):
+            return [""]
+        return [p for p in ordered_paths(backend) if not p or Path(p).is_dir()]
     variable, default, _ = PROFILES[backend]
     if overridden(backend):
         return [""]
@@ -166,6 +185,8 @@ def profile_backend(key: str, cfg: KiroCrewConfig, override: str | None) -> str:
 
 
 def _command(backend: str, path: Path) -> str:
+    if backend in kiro_accounts.KIRO_ACCOUNTS:
+        return kiro_accounts.login_command(backend, path)
     variable = PROFILES[backend][0]
     login = "codex login" if backend == ACP_BACKEND_CODEX else "claude auth login"
     if os.name == "nt":
@@ -193,6 +214,8 @@ def _signed_in(backend: str, path: Path) -> bool | None:
         return None
     if not path.is_dir():
         return False
+    if backend in kiro_accounts.KIRO_ACCOUNTS:
+        return kiro_accounts.signed_in(backend, path)
     executable = shutil.which(backend)
     if not executable or not os.path.isabs(executable):
         return None
@@ -226,8 +249,7 @@ def _view(backend: str, root: Path, rows: list[dict[str, Any]]) -> dict[str, Any
                 "command": None if enabled else _command(backend, path),
             }
         )
-    variable, default, _ = PROFILES[backend]
-    primary = Path(os.environ.get(variable) or Path.home() / default)
+    primary = primary_path(backend)
     return {
         "accounts": accounts,
         "order": order(rows),
@@ -277,3 +299,10 @@ def profiles(backend: str, update: dict[str, Any] | None = None) -> dict[str, An
                 raise ValueError("action")
         atomic_write(root / "profiles.json", json.dumps(rows), mode=0o600)
     return _view(backend, root, rows)
+
+
+def primary_path(backend: str) -> Path:
+    if backend in kiro_accounts.KIRO_ACCOUNTS:
+        return kiro_accounts.primary_path(backend)
+    variable, default, _ = PROFILES[backend]
+    return Path(os.environ.get(variable) or Path.home() / default)

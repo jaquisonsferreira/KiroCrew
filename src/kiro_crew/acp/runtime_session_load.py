@@ -1282,6 +1282,7 @@ async def _wait_managed_mcp(
                 # auth can be checked here; kiro-cli owns a cli-owned relay's.
                 if self._kas_host_auth and await sign_in_refused(
                     self._kas_served_token_digest,
+                    home=getattr(self._harness, "execution_vault", None),
                     bundle=bool(getattr(self.kas_spawn_route, "bundle", False)),
                 ):
                     raise AcpAuthRequired(

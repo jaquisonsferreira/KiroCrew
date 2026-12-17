@@ -6,7 +6,7 @@ from aiohttp import web
 
 from kiro_crew.dashboard.account_limits import ACCOUNT_LIMITS
 from kiro_crew.dashboard.account_login import LOGINS
-from kiro_crew.dashboard.account_profiles import PROFILES, profiles
+from kiro_crew.dashboard.account_profiles import ACCOUNT_BACKENDS, PROFILES, profiles
 from kiro_crew.dashboard.chat_utils import effective_session_key
 from kiro_crew.dashboard.error_response import coded_error
 from kiro_crew.dashboard.handlers.acp_backend_status import _deny_non_owner
@@ -31,6 +31,8 @@ async def api_account_profiles(request: web.Request) -> web.Response:
             if not isinstance(update, dict):
                 raise ValueError("body")
         if update and update.get("action") in ("start", "status", "submit", "cancel"):
+            if backend not in PROFILES:
+                raise ValueError("backend")
             data = await request.app[LOGINS].handle(backend, update)
         else:
             data = await asyncio.to_thread(profiles, backend, update)
@@ -60,7 +62,7 @@ async def api_account_limits(request: web.Request) -> web.Response:
         return coded_error("owner_only", status=403)
     backend = request.match_info["backend"]
     key = request.query.get("slot", "")
-    if backend not in PROFILES or len(key) > 512 or (key and not key.isprintable()):
+    if backend not in ACCOUNT_BACKENDS or len(key) > 512 or (key and not key.isprintable()):
         return coded_error("invalid_profile", status=400)
     slot = request.app["state"].get_slot(key) if key else None
     selected = None

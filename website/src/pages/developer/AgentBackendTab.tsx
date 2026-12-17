@@ -1546,7 +1546,7 @@ export function AgentBackendTab() {
                         <KiroAccountStatusLine />
                       </ErrorBoundary>
                     )}
-                    {(value === CLAUDE || value === 'codex') && offered.includes(value) && (
+                    {(value === CLAUDE || value === 'codex' || value === KIRO || value === KAS) && offered.includes(value) && (
                       <AccountProfiles key={`accounts-${value}`} backend={value} />
                     )}
                     {value === 'opencode' && offered.includes(value) && <OpenCodeProviders current={isCurrent} />}

@@ -117,6 +117,10 @@ async def _read_usage(process: asyncio.subprocess.Process, backend: str) -> dict
 
 
 async def probe(backend: str, path: Path) -> list[Window]:
+    from kiro_crew.dashboard import kiro_accounts
+
+    if backend in kiro_accounts.KIRO_ACCOUNTS:
+        return await kiro_accounts.usage_windows(backend, path)
     if not await asyncio.to_thread(account_profiles._signed_in, backend, path):
         return []
     executable = await asyncio.to_thread(shutil.which, backend)
@@ -174,8 +178,9 @@ async def probe(backend: str, path: Path) -> list[Window]:
 def _profiles(backend: str) -> list[tuple[Path, str | None]]:
     if account_profiles.overridden(backend):
         return []
-    variable, default, _ = account_profiles.PROFILES[backend]
-    primary = Path(os.environ.get(variable) or Path.home() / default)
+    primary = account_profiles.primary_path(backend)
+    if backend not in account_profiles.PROFILES and len(account_profiles.native_order(backend)) < 2:
+        return []
     root = account_profiles._root(backend)
     labels = {
         str((root / r["id"]).resolve()): r["label"]
@@ -190,7 +195,7 @@ def _profiles(backend: str) -> list[tuple[Path, str | None]]:
 
 class AccountLimits:
     def __init__(self) -> None:
-        self._locks = {name: asyncio.Lock() for name in account_profiles.PROFILES}
+        self._locks = {name: asyncio.Lock() for name in account_profiles.ACCOUNT_BACKENDS}
         self._workers = asyncio.Semaphore(2)
         self._cache: dict[tuple[str, Path], tuple[float, list[Window]]] = {}
 

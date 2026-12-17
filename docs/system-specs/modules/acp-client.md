@@ -8229,3 +8229,10 @@ registra apenas as entradas com o booleano `enabled` igual a `false`. No Side
 Chat, a inicialização e a identificação dos servidores na autorização de
 leituras ignoram essas entradas, inclusive quando o nome exige reescrita.
 Os demais servidores continuam sujeitos às verificações de permissões.
+
+## Seleção de conta Kiro
+
+O contexto de inicialização inclui a seleção de conta da conversa.
+O harness KAS distingue o perfil nativo do CLI no relay v3 do cofre
+adicional do agente. A decisão de autenticação pertence ao processo.
+Consulte [contas de execução](kas-auth.md#contas-de-execução-do-chat).

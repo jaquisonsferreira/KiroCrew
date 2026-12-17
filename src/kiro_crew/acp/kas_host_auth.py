@@ -45,6 +45,7 @@ import hashlib
 import logging
 import time
 from collections.abc import Mapping
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -151,7 +152,7 @@ async def answer_get_access_token(*, bundle: bool = False) -> dict:
         raise HostAuthCallbackError(str(exc)) from exc
 
 
-async def answer_from_vault() -> dict:
+async def answer_from_vault(home: Path | None = None) -> dict:
     """:func:`answer_get_access_token` from this data home's vault alone.
 
     No workload identity, no environment API key and no host: what the vault
@@ -161,13 +162,14 @@ async def answer_from_vault() -> dict:
     # Deferred: see the module docstring (boot-path and cryptography gates).
     from kiro_crew.auth.bridge import default_token_store, handle_get_access_token
     from kiro_crew.auth.provider import KasAuthProvider, NotAuthenticated
-    from kiro_crew.auth.store import TokenStoreError
+    from kiro_crew.auth.store import TokenStore, TokenStoreError
 
     try:
         # Vault only: an ambient KIRO_API_KEY in the gateway's environment must not
         # stand in for an identity the operator signed out of (and the engine would
         # send it with the wrong token type anyway -- it is not an OIDC bearer).
-        provider = KasAuthProvider(default_token_store(), allow_env_api_key=False)
+        store = TokenStore(home) if home is not None else default_token_store()
+        provider = KasAuthProvider(store, allow_env_api_key=False)
         started = time.monotonic()
         for delay in (*REFRESH_RETRY_DELAYS_SECS, None):
             try:
@@ -203,7 +205,9 @@ async def answer_from_vault() -> dict:
         raise HostAuthCallbackError("refresh failed") from exc
 
 
-async def sign_in_refused(served_digest: str | None, *, bundle: bool = False) -> bool:
+async def sign_in_refused(
+    served_digest: str | None, *, bundle: bool = False, home: Path | None = None
+) -> bool:
     """Whether Crew's sign-in is refused, renewing a token the engine may hold.
 
     Asked when a KAS host on the Crew-owned route fail-closed its governance
@@ -231,10 +235,14 @@ async def sign_in_refused(served_digest: str | None, *, bundle: bool = False) ->
 
     if workload_identity.active():
         return False
+    if home is not None:
+        return await vault_sign_in_refused(served_digest, home=home)
     return await vault_sign_in_refused(served_digest, bundle=bundle)
 
 
-async def vault_sign_in_refused(served_digest: str | None, *, bundle: bool = False) -> bool:
+async def vault_sign_in_refused(
+    served_digest: str | None, *, bundle: bool = False, home: Path | None = None
+) -> bool:
     """:func:`sign_in_refused` for this data home's vault, never a workload identity.
 
     With nothing stored, a bundle engine in a pod given the host's socket asks the
@@ -246,8 +254,9 @@ async def vault_sign_in_refused(served_digest: str | None, *, bundle: bool = Fal
     from kiro_crew.auth.bridge import default_token_store
     from kiro_crew.auth.provider import KasAuthProvider, NotAuthenticated
     from kiro_crew.auth.refresh import RefreshBlocked, RefreshRejected
+    from kiro_crew.auth.store import TokenStore
 
-    store = default_token_store()
+    store = TokenStore(home) if home is not None else default_token_store()
     try:
         stored = await asyncio.to_thread(store.resolve)
         if stored is None:

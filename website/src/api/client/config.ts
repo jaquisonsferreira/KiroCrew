@@ -504,7 +504,7 @@ export interface OptimizerInstructions {
   max_chars: number
 }
 
-export type AccountBackend = 'claude' | 'codex'
+export type AccountBackend = 'claude' | 'codex' | 'kiro' | 'kas'
 
 export interface AccountWindow {
   usedPercent: number

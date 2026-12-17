@@ -9550,3 +9550,18 @@ O botão de atualização força uma consulta. O gateway usa o perfil válido da
 conversa ou o primeiro na ordem configurada. Uma sessão ACP temporária consulta
 os modelos sem enviar um prompt e é encerrada mesmo em caso de falha.
 A resposta inclui o apelido disponível e omite o caminho do perfil.
+
+## Contas do Kiro
+
+Em Configurações → Harness do agente, abra o Kiro CLI ou Kiro Agent e
+adicione uma conta na lista de prioridades. Execute o comando exibido no
+terminal do host do gateway e conclua a autenticação. Verifique o login
+para habilitar a conta. É possível promovê-la, mover, pausar ou desvincular.
+Desvincular preserva os dados locais do perfil.
+
+As rotas de contas e limites exigem o proprietário do host. A barra
+lateral consulta os créditos de cada perfil ativo quando há contas
+adicionais. Sem uma leitura válida, o saldo fica indisponível. A troca
+usa o erro de limite do provedor e a fila daquela conversa. Mantém o
+histórico do Crew, inicia outro processo e evita voltar às contas já
+tentadas. A nova conta pode receber o histórico e gerar cobranças.
