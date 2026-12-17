@@ -24,10 +24,12 @@ import { KiroAccountStatusLine } from './KiroAccountStatusLine'
 import { CrewmateHarnessLine } from './CrewmateHarnessLine'
 import { KasBundleCard, KasEngineDeepLink } from './KasBundleCard'
 import { OrchestratorMemoryDeepLink, OrchestratorMemoryToggle } from './OrchestratorMemoryToggle'
+import { STRANDS_PYTHON_ENV_QUERY_KEY, StrandsPythonEnvCard } from './StrandsPythonEnvCard'
 import { StrandsSetupCard, StrandsSetupDeepLink } from './StrandsSetupCard'
 import { AccountProfiles } from './AccountProfiles'
 import { DeepSeekKeyCard } from './DeepSeekKeyCard'
 import { MCP_SERVERS_HREF } from '../connections/connectionsLinks'
+import { AGENT_SANDBOX_PATH } from '../overview/agentSandboxLink'
 import { KIRO_SIGN_IN_BACKEND } from './kiroSignInLink'
 import { HarnessLogo } from '../../components/HarnessLogo'
 import { harnessList, stable } from '../../components/agentHarness/harnessList'
@@ -502,6 +504,9 @@ export function AgentBackendTab() {
       // row's unread error is not this request's to discard.
       setStripError(prev => (prev && prev.backend === backend.id ? null : prev))
       spliceProbeRow(backend)
+      // The Python environment card reads its own status; a re-check after a
+      // terminal setup must refresh it too.
+      if (backend.id === STRANDS) void qc.invalidateQueries({ queryKey: STRANDS_PYTHON_ENV_QUERY_KEY })
     },
     // Surfaced, unlike a failed probe GET. A failed poll is absent information the
     // user did not ask for; a failed re-check is a button they pressed, and silence
@@ -1022,7 +1027,20 @@ export function AgentBackendTab() {
         </p>
       )
     if (row?.sandbox_refusal)
-      return <p className="text-[13px] leading-relaxed text-text">{sandboxRefusalLine(value)}</p>
+      return (
+        <p className="text-[13px] leading-relaxed text-text">
+          {sandboxRefusalLine(value)}
+          {/* A setting is the cause, so the sentence links to its control. */}
+          {inRouter && row.sandbox_refusal === 'setting' && (
+            <>
+              {' '}
+              <Link to={AGENT_SANDBOX_PATH} className="text-accent hover:underline">
+                {i18nT('pages.settings.securityPanel.ssh_agent_sandbox_link')}
+              </Link>
+            </>
+          )}
+        </p>
+      )
     if (row?.installed === 'missing')
       return (
         <>
@@ -1550,6 +1568,11 @@ export function AgentBackendTab() {
                       <AccountProfiles key={`accounts-${value}`} backend={value} />
                     )}
                     {value === 'opencode' && offered.includes(value) && <OpenCodeProviders current={isCurrent} />}
+                    {value === STRANDS && (
+                      <ErrorBoundary scope="developer-strands-python-env" fallback={null}>
+                        <StrandsPythonEnvCard />
+                      </ErrorBoundary>
+                    )}
                     {value === STRANDS && (
                       <ErrorBoundary scope="developer-strands-setup" fallback={null}>
                         <StrandsSetupCard />

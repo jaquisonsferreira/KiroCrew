@@ -108,7 +108,8 @@
     "resource_unsubscribe": "Unsubscribe from resource",
     "bot_desktop": "Use isolated desktop",
     "composio_apps": "Use connected Composio apps",
-    "aws_access": "Ask for AWS access"
+    "aws_access": "Ask for AWS access",
+    "permissions": "Ask for a Slack role or permission card"
   },
   "kirocrew-dashboard": {
     "chat_folder_tree": "Read folder tree",

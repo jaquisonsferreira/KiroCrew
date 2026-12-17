@@ -116,6 +116,13 @@ THREAD_INSTRUCTIONS = (
     "the way a reply in a chat thread reads."
 )
 
+#: Why the main chat, said with every redirect: without it a user reads the
+#: refusal as a setting they failed to find.
+_MAIN_CHAT_REASON = (
+    " Say why when you do: the thread panel has no approval prompt, so a thread "
+    "can't make changes by design, and no setting turns that on."
+)
+
 THREAD_BOUNDARY_PROMPT = (
     "This thread is read-only: lookups work here, but changes don't. Reading "
     "files, searching, fetching pages and read-only shell commands run without "
@@ -125,7 +132,7 @@ THREAD_BOUNDARY_PROMPT = (
     "shell commands that modify anything, and MCP tools are refused here, even "
     "when the user asks for them. Never claim that a tool is unconfigured or "
     "suggest enabling it. If the user wants a change made, tell them to ask in "
-    "the main chat."
+    "the main chat." + _MAIN_CHAT_REASON
 )
 
 #: The read-only boundary for a thread session with no shell tool (claude, which
@@ -137,7 +144,7 @@ THREAD_BOUNDARY_PROMPT_NO_SHELL = (
     "here. Writing or editing files, running commands, and MCP tools are "
     "refused here, even when the user asks for them. Never claim that a tool is "
     "unconfigured or suggest enabling it. If the user wants a change made, tell "
-    "them to ask in the main chat."
+    "them to ask in the main chat." + _MAIN_CHAT_REASON
 )
 
 #: The read-only boundary for a thread session that can list folders and view
@@ -150,7 +157,7 @@ THREAD_BOUNDARY_PROMPT_LISTING = (
     "files, running commands, and MCP tools are refused here, even when the "
     "user asks for them. Never claim that a tool is unconfigured or suggest "
     "enabling it. If the user wants a change made, tell them to ask in the "
-    "main chat."
+    "main chat." + _MAIN_CHAT_REASON
 )
 
 #: The read-only boundary for a thread session whose one tool reads a file's text
@@ -162,7 +169,7 @@ THREAD_BOUNDARY_PROMPT_FILE_READS = (
     "running commands, fetching pages, and MCP tools are refused here, even when "
     "the user asks for them. Never claim that a tool is unconfigured or suggest "
     "enabling it. If the user wants a change made, tell them to ask in the main "
-    "chat."
+    "chat." + _MAIN_CHAT_REASON
 )
 
 THREAD_BOUNDARY_PROMPT_NO_TOOLS = (
@@ -175,8 +182,8 @@ THREAD_BOUNDARY_PROMPT_NO_TOOLS = (
 #: The visible fallback when the model produced no text -- the same boundary the
 #: prompt states, in the user's vocabulary.
 _NO_TEXT_FALLBACK_TOOLS = (
-    "This thread is read-only: lookups work here, but changes don't. "
-    "Ask in the main chat to take action."
+    "This thread is read-only: lookups work here, but changes don't, because a "
+    "thread has no approval prompt. Ask in the main chat to take action."
 )
 _NO_TEXT_FALLBACK_NO_TOOLS = (
     "This thread can't use tools on this agent backend. Ask in the main chat to take action."
@@ -341,6 +348,35 @@ async def _transcript(state: DashboardState, slot: _ChatSlot) -> list[dict[str, 
         logger.warning("read_messages_chained failed for %s", key, exc_info=True)
         disk = []
     return _visible((disk[:older] if disk else []) + list(slot.messages))
+
+
+async def _lookup_parent(
+    state: DashboardState, slot: _ChatSlot, mid: str
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]]] | None:
+    """:func:`_find_parent` over :func:`_transcript`, then over the rows a size
+    rotation moved into the archive placed before them: slot detail still pages
+    those rows in, so a thread on one opens. The archive is read only on a miss,
+    since a Bot's archive grows for its whole life. ``None`` means the archive
+    could not be read, which the routes answer as unavailable, not as gone.
+    """
+    rows = await _transcript(state, slot)
+    parent, context = _find_parent(rows, mid)
+    log = state.conversation_log
+    if parent is not None or log is None:
+        return parent, context
+    key = slot_history_key(slot)
+    try:
+        rotated = await asyncio.to_thread(log.read_rotated_messages_chained, key)
+    except Exception:
+        logger.warning("read_rotated_messages_chained failed for %s", key, exc_info=True)
+        return None
+    if not rotated:
+        return None, []
+    # shortcut: the archived rows go before the live chain. Slot detail shows them
+    # in that order only when the first chain member rotated; when a later member
+    # rotated, only the context lines before such a parent can differ. Read the
+    # full chained corpus if that context matters.
+    return _find_parent(_visible(rotated) + rows, mid)
 
 
 def _find_parent(
@@ -569,8 +605,10 @@ async def api_chat_thread_detail(request: web.Request) -> web.Response:
     if refused is not None:
         return refused
     assert slot is not None
-    rows = await _transcript(state, slot)
-    parent, _ = _find_parent(rows, mid)
+    found = await _lookup_parent(state, slot, mid)
+    if found is None:
+        return _unavailable()
+    parent, _ = found
     if parent is None:
         return web.json_response(
             {"error": "That message is no longer in this chat.", "code": "parent_not_found"},
@@ -666,8 +704,10 @@ async def api_chat_thread_reply(request: web.Request) -> web.Response:
     # one replaced before it is simply the chat the parent belongs to. Handed
     # to both appends so the crewmate's reply is held to the same transcript.
     identity = await asyncio.to_thread(log.thread_transcript_identity, history_key)
-    rows = await _transcript(state, slot)
-    parent, context_before = _find_parent(rows, mid)
+    found = await _lookup_parent(state, slot, mid)
+    if found is None:
+        return _unavailable()
+    parent, context_before = found
     if parent is None:
         return web.json_response(
             {"error": "That message is no longer in this chat.", "code": "parent_not_found"},
