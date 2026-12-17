@@ -626,6 +626,12 @@ export function createConfigEndpoints({ post, put, j, jfetch: fetch }: ClientTra
     // caller splices it into the list it already holds rather than keeping a second
     // notion of a row. A POST, because it mutates spawn-path state; the GET above can
     // only report the divergence, which is what `restart_required` says.
+    botModelCatalog: (backend: string, slot: string, catalog: 'check' | 'refresh') =>
+      post('/api/acp-backends/recheck', { backend, slot, catalog }).then(j) as Promise<{
+        account: string | null
+        primary: boolean
+        models: { model_name: string; display_name?: string }[]
+      }>,
     acpBackendRecheck: (backend: string) => post('/api/acp-backends/recheck', { backend }).then(j) as Promise<{ backend: AcpBackendProbe }>,
   }
 

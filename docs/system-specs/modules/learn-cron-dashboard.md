@@ -9539,3 +9539,14 @@ Uma nova mensagem ou o cancelamento interrompe a espera. Desligar a opção
 no painel cancela as esperas automáticas e preserva as manuais. Antes de
 retomar, o gateway confere novamente a preferência e a conversa. Uma retomada
 já enviada não pode ser desfeita pelo cancelamento da espera.
+
+## Atualização de modelos dos bots
+
+O POST de proprietário em `/api/acp-backends/recheck` aceita `catalog` com
+`check` ou `refresh` para Claude e Codex permitidos. Ao abrir o seletor, o
+gateway consulta o CLI na primeira leitura, ao mudar de perfil ou quando o
+executável resolvido muda de caminho, inode, tamanho ou data de modificação.
+O botão de atualização força uma consulta. O gateway usa o perfil válido da
+conversa ou o primeiro na ordem configurada. Uma sessão ACP temporária consulta
+os modelos sem enviar um prompt e é encerrada mesmo em caso de falha.
+A resposta inclui o apelido disponível e omite o caminho do perfil.
