@@ -1,3 +1,11 @@
+export type AccountSpend = { credits: number; tokens: number; cost: number }
+export type AccountUsage = {
+  daily: (AccountSpend & { day: string; account: string })[]
+  active: string | null
+  labels: Record<string, string>
+  switches: { ts: number; from: string; to: string; reason: string }[]
+}
+
 /**
  * Local telemetry and usage readouts: crew-log projections, startup
  * telemetry, the per-session context trace and per-turn usage, WakaTime stats
@@ -250,6 +258,8 @@ export function createTelemetryEndpoints({ get, post, j, jfetch: fetch }: Client
      * one refusal is 409 `refresh_in_flight` while a refresh is already running.
      */
     sessionsUsageRefresh: () => post('/api/sessions/usage/refresh').then(j) as Promise<KiroUsageRefreshResponse>,
+    accountUsage: (slot: string) =>
+      fetch(`/api/usage?view=accounts&slot=${encodeURIComponent(slot)}`).then(j) as Promise<AccountUsage>,
     providerUsage: () => fetch('/api/usage').then(j),
   }
 

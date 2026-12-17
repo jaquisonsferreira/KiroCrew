@@ -1000,6 +1000,8 @@ async def _on_complete(turn: _ChatTurn, event) -> Literal[_Flow.BREAK] | None:
     # An unreadable provider still yields `""` and falls through to
     # the `model_source` walk — no worse than the blank it would
     # write anyway.
+    from kiro_crew.dashboard.account_usage import captured
+
     _provider_name = capabilities_of(client).provider_seam
     # A model pick can land on the slot mid-turn: api_chat_slot_model's
     # deferred branch writes slot.model and marks _deferred_model_switch_key
@@ -1159,6 +1161,7 @@ async def _on_complete(turn: _ChatTurn, event) -> Literal[_Flow.BREAK] | None:
                 _record_model,
                 event,
                 provider=_provider_name,
+                account=captured(slot, session_key),
                 # The row stays keyed by its dashboard slot for title
                 # and navigation joins; source follows the session the
                 # turn actually ran on, including linked channel
@@ -1473,6 +1476,8 @@ async def _persist_abnormal_turn_usage(
             usage = provider_last_turn_usage(client, since=since)
         if not usage_has_billing(usage):
             return False
+        from kiro_crew.dashboard.account_usage import captured
+
         _provider_name = capabilities_of(client).provider_seam
         # A pin the session withheld never ran (see ``_on_complete``).
         _pin = "" if slot.model_withheld is True else slot.model
@@ -1483,6 +1488,7 @@ async def _persist_abnormal_turn_usage(
             _record_model,
             _AbnormalTurnEvent(usage, stop_reason),
             provider=_provider_name,
+            account=captured(slot, session_key),
             surface=telemetry_channel_of(session_key),
             agent=read_effective_agent(client) or slot.agent or "",
             context_used=_ctx_used,

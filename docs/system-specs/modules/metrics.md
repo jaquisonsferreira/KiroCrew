@@ -1384,6 +1384,15 @@ on-loop, offloads the append via `asyncio.to_thread`); both are best-effort
 (exceptions swallowed, no fsync). Aggregated for the dashboard by
 `_parse_token_history` (30-day window, shard-fingerprint + 120s-TTL cache).
 
+Os turnos do chat com uma conta identificada na admissão gravam também
+`backend` e `account`, inclusive quando terminam com consumo parcial. O código
+da conta combina o provedor com `primary` ou um resumo SHA-256 truncado da
+identidade de roteamento. Os nomes são resolvidos na leitura. Esses campos
+ficam no histórico local e não são rótulos de métricas. O mesmo arquivo recebe
+eventos separados de tipo `account_switch` com data, provedor, origem, destino
+e motivo `usage_limit` quando o chat enfileira uma nova tentativa. Eles não
+representam gasto nem comprovam que a nova conta respondeu.
+
 Each row (`_build_token_record`) carries:
 
 | field | type | meaning |

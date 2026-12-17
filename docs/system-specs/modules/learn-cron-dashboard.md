@@ -2,6 +2,17 @@
 
 <!-- docs-lint: defines member_mode, sentinel_path_sensitive -->
 
+## Consumo por conta
+
+Em Configurações → Uso, o proprietário pode filtrar o cartão de consumo
+por provedor e conta. `GET /api/usage?view=accounts&slot=…` agrega os últimos
+30 dias desta instalação por dia local. O slot indica apenas a conta da última
+admissão do chat selecionado. Os totais incluem todos os chats e separam
+créditos, dólares e tokens (entrada, saída e cache). Registros sem identificação
+ficam separados mesmo quando há uma única conta. O cartão mostra até 500
+trocas automáticas recentes e inclui as duas pontas no filtro de conta.
+Os filtros não alteram o saldo do plano nem os demais relatórios.
+
 ## Overview
 
 This module covers self-learning from corrections, scheduled cron jobs, and the web dashboard.

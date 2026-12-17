@@ -1543,6 +1543,10 @@ async def _turn_admit(turn: _ChatTurn) -> _Flow | None:
     # Publish the live inner AcpClient onto the slot so a concurrent request
     # (the dashboard steer handler) can reach the running session's client
     # to inject a mid-turn steer. Cleared in _turn_release_handles (chat_turn/turn_entry.py).
+    from kiro_crew.dashboard.account_usage import snapshot
+
+    account_snapshot = snapshot(slot, session_key, client)
+    slot._usage_account = (session_key, account_snapshot) if account_snapshot else None
     slot._acp_client = getattr(client, "client", None)
     # A turn the agent starts on its own between this session's prompts runs on
     # this slot (chat_turn/agent_started.py); set again by every turn, so the

@@ -564,6 +564,7 @@ async def persist_token_record_async(
     elapsed_ms: int = 0,
     app: str = "",
     model_source: object = None,
+    account: tuple[str, str] | None = None,
     emit_metric: bool = True,
     trigger: str = TRIGGER_OTHER,
     origin: str | None = None,
@@ -646,6 +647,8 @@ async def persist_token_record_async(
             tool_calls=read_tool_calls(model_source),
             reasoning_effort=reasoning_effort,
         )
+        if account is not None:
+            record["backend"], record["account"] = account
         # Before the offloaded write: a file-write failure must not cost the
         # latency sample, which needs nothing from disk.
         if emit_metric:
@@ -811,6 +814,10 @@ async def api_kiro_usage(request: web.Request) -> web.Response:
 
 async def api_usage(request: web.Request) -> web.Response:
     """GET /api/usage — usage stats for the kiro-cli (KiroACP) provider."""
+    if request.query.get("view") == "accounts":
+        from kiro_crew.dashboard.account_usage import api_account_usage
+
+        return await api_account_usage(request)
     return await api_kiro_usage(request)
 
 
