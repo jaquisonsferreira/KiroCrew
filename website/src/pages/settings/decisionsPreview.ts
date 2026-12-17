@@ -90,6 +90,7 @@ export const DECISIONS_NUDGE_WAKE_POINT = 'nudge.wake'
  * it sends, so the person can see that a browser op may reach the decision model.
  */
 export const DECISIONS_BROWSER_STEP_POINT = 'browser.step'
+export const DECISIONS_FLOW_POINT = 'flow.route'
 
 /**
  * Config path of the sampling share. One of the six `decisions.*` values the config
@@ -301,6 +302,7 @@ export interface DecisionsView {
    * false and the card draws the switch off.
    */
   nudgeEvidence: boolean
+  flowData: boolean
   /**
    * The two `browser.step` scopes: the page OUTLINE of the agent's tab, and
    * SCREENSHOTS of it. Read as the server reports them: both are reported true when
@@ -341,6 +343,7 @@ const UNSUPPORTED: DecisionsView = {
   compaction: false,
   memoryText: false,
   nudgeEvidence: false,
+  flowData: false,
   browser: false,
   browserImages: false,
   historyBudget: 0,
@@ -396,6 +399,7 @@ export function readConsent(body: unknown): Omit<DecisionsView, 'bucket' | 'poin
       compaction: false,
       memoryText: false,
       nudgeEvidence: false,
+      flowData: false,
       browser: false,
       browserImages: false,
       historyBudget: 0,
@@ -443,6 +447,7 @@ export function readConsent(body: unknown): Omit<DecisionsView, 'bucket' | 'poin
     compaction,
     memoryText,
     nudgeEvidence,
+    flowData: root.flow_data === true,
     browser,
     browserImages,
     historyBudget,

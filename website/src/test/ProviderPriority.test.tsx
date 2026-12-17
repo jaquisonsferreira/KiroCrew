@@ -1,8 +1,9 @@
 import { ApiError } from '../api/apiError'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
+import { captureMockDefaults } from './mockDefaults'
 import { OpenCodeProviders } from '../pages/developer/OpenCodeProviders'
 
 vi.mock('../api/client', () => ({ api: {
@@ -11,6 +12,9 @@ vi.mock('../api/client', () => ({ api: {
   discoverOpenCodeModels: vi.fn(async () => ({ models: ['example'] })),
   changeOpenCodeProvider: vi.fn(async () => ({ accounts: [], presets: {} })),
 } }))
+
+const restoreApi = captureMockDefaults(api)
+beforeEach(restoreApi)
 
 it('fetches models for the selected endpoint and clears credentials on provider change', async () => {
   render(<QueryClientProvider client={new QueryClient()}><OpenCodeProviders current /></QueryClientProvider>)

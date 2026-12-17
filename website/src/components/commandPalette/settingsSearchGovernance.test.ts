@@ -465,6 +465,13 @@ describe('the palette provider honours it', () => {
     expect(withdrawn.some(id => id.includes(DECISIONS_SETTING_ID))).toBe(false)
   })
 
+  it.each(['Plumb', 'hybrid routing', 'decision benchmark'])('finds the decision card for %s only when available', (query) => {
+    const containsDecisions = (access: SettingsSearchGovernance) =>
+      ids(search(access, query)).some(id => id.endsWith(DECISIONS_SETTING_ID))
+    expect(containsDecisions(ON)).toBe(true)
+    expect(containsDecisions(OFF)).toBe(false)
+  })
+
   it('drops it from a tab LISTING too, where nobody typed its name', () => {
     // `developer:` with an empty remainder lists the tab wholesale. This is the path
     // that would surface a withdrawn entry unprompted, and it is a different code

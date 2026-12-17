@@ -662,6 +662,15 @@ async def _wake(request: web.Request) -> web.Response:
     else:
         status = QUEUED if pair.waiting is None else COALESCED
         pair.waiting = wake
+    from kiro_crew.dashboard import flow_wakes
+    from kiro_crew.dashboard.handlers.event_flows import STORE
+
+    flow_store = request.app.get(STORE)
+    if flow_store is not None:
+        try:
+            await asyncio.to_thread(flow_wakes.capture, flow_store, grant_id, bot, ref)
+        except Exception as exc:
+            logger.error("crew_api_wake_flow_capture_failed", extra={"reason": type(exc).__name__})
     wake_id = "wake_" + uuid.uuid4().hex
     await _audit(request, f"wake={wake_id} bot={bot} status={status} grant={grant_id or '-'}")
     return web.json_response(

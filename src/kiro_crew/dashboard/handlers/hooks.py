@@ -49,6 +49,7 @@ from kiro_crew.constants import (
     DENY_CAUSE_POLICY,
     DENY_CAUSE_SURFACE_POLICY,
 )
+from kiro_crew.dashboard import flow_turns
 from kiro_crew.dashboard.body_numbers import body_int
 from kiro_crew.dashboard.handlers.hooks_scripts import _sel
 from kiro_crew.dashboard.handlers.hooks_webhook_intake import (
@@ -940,9 +941,13 @@ async def _run_hook_inner(
             # runs another one, and is not noted.
             running_bot_turns.begin(bot_turn, execution)
     memory_store = await session_store_for_turn(state.context_builder, session_key)
-    client, is_new, resumed = await state.sessions.get_or_create(session_key, agent=agent)
+    settings = await flow_turns.claim_settings(session_key)
+    client, is_new, resumed = await state.sessions.get_or_create(
+        session_key, agent=agent, **settings
+    )
     if on_client is not None:
         on_client(client)
+    await flow_turns.apply_tier(session_key, client)
     if is_new:
         # Nobody can reconnect a slow MCP server by hand in this run, so the
         # first prompt waits (bounded) for the agent spec's servers to report.
@@ -999,8 +1004,10 @@ async def _run_hook_inner(
     # A turn on a live session it adopted, which already holds an earlier turn,
     # can open with the alternation placeholder (``drop_echo``).
     async for event in drop_echo(client.stream(full_message)):
+        flow_turns.observe(session_key, event.kind)
         result_text = refusal.fold(event, result_text)
         if event.kind == EVENT_TEXT_CHUNK:
+            flow_turns.first_visible(session_key, event.text)
             result_text += event.text
         elif event.kind == _EVENT_PERMISSION_REQUEST_KIND:
             # Webhook turns are headless and their payload is untrusted
@@ -1181,7 +1188,11 @@ async def _run_hook_inner(
         elif event.kind == EVENT_COMPLETE:
             _complete_event = event
             break
-    state.sessions.record_success(session_key)  # sync; record_failure is async
+    landed, _complete_event = flow_turns.assess_completion(session_key, _complete_event)
+    if landed:
+        state.sessions.record_success(session_key)
+    else:
+        await state.sessions.record_failure(session_key)
     # Per-interaction telemetry, only for a completion that landed: the loop
     # above also ends on a failed one (e.g. ``error: compaction failed``).
     from kiro_crew.llm_helpers import record_interaction_event
@@ -1202,8 +1213,10 @@ async def _run_hook_inner(
             persist_token_record_async,
             read_context_tokens,
             read_effective_agent,
+            read_turn_model,
         )
 
+        flow_turns.capture_usage(session_key, _complete_event, read_turn_model(client))
         _used, _window = read_context_tokens(client)
         await persist_token_record_async(
             session_key,
@@ -1312,6 +1325,9 @@ async def _run_hook_agent(
             ),
             timeout=timeout_secs,
         )
+        outcome = flow_turns.stream_outcome(session_key, result_text)
+        if outcome == webhooks.OUTCOME_ERROR:
+            detail = "incomplete"
     except TurnRefused as exc:
         outcome = "error"
         result_text = str(exc)
@@ -1341,7 +1357,8 @@ async def _run_hook_agent(
         detail = result_text
         logger.warning("Hook agent %s did not start: %s", session_key, exc)
         await state.sessions.record_failure(session_key)
-    except Exception:
+    except Exception as exc:
+        flow_turns.capture_failure(session_key, exc)
         outcome = "error"
         result_text = f"Hook agent error: internal failure (session {session_key})"
         detail = result_text

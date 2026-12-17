@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { screen, render, fireEvent, act } from '@testing-library/react'
+import { screen, render, fireEvent, act, within } from '@testing-library/react'
 import { Editor, newFlow } from './EventFlows'
 
 vi.mock('../components/SimpleSelect', () => ({
@@ -15,6 +15,17 @@ vi.mock('../components/SimpleSelect', () => ({
     options: string[]
   }) => <button onClick={() => onChange(options[1])}>{optionLabels[options.indexOf(value)]}</button>,
 }))
+it('shows the permission warning in the dialog body and keeps the action visible', async () => {
+  const saved = { ...newFlow('mate'), id: 'saved', revision: '1' }
+  render(<Editor initial={saved} bots={{ mate: 'Mate' }} onBack={vi.fn()} onSave={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Test' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Run now' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(dialog).toHaveAccessibleName('Run now')
+  expect(within(dialog).getByText(/Manual runs ignore filters/)).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+})
+
 it('builds a merge trigger and a second step without enabling the webhook', () => {
   const draft = newFlow('mate')
   render(<Editor initial={draft} bots={{ mate: 'Mate' }} onBack={() => undefined} onSave={async () => undefined} />)
@@ -106,6 +117,18 @@ it('opens the board menu and toggles the interface without stealing text shortcu
   expect(screen.getByRole('searchbox')).toBeTruthy()
 })
 
+it('keeps the board search open inside the panel and dismisses it when the user returns to the canvas', () => {
+  const { container } = render(
+    <Editor initial={newFlow('mate')} bots={{ mate: 'Mate' }} onBack={() => undefined} onSave={async () => undefined} />,
+  )
+  fireEvent.keyDown(document, { ctrlKey: true, key: 'f' })
+  const search = screen.getByRole('searchbox')
+  fireEvent.pointerDown(search)
+  expect(search).toBeInTheDocument()
+  fireEvent.pointerDown(container.querySelector('.react-flow__pane')!)
+  expect(screen.queryByRole('searchbox')).toBeNull()
+})
+
 it('selects all workflow nodes and clears selection on escape', () => {
   const { container } = render(
     <Editor
@@ -117,8 +140,16 @@ it('selects all workflow nodes and clears selection on escape', () => {
   )
   fireEvent.keyDown(document, { metaKey: true, key: 'a' })
   expect(container.querySelectorAll('.react-flow__node.selected')).toHaveLength(3)
-  fireEvent.keyDown(document, { key: 'Escape' })
+  fireEvent.keyDown(document, { ctrlKey: true, key: 'f' })
+  expect(screen.getByRole('searchbox')).toBeInTheDocument()
+  expect(fireEvent.keyDown(document, { key: 'Escape', isComposing: true })).toBe(true)
+  expect(screen.getByRole('searchbox')).toBeInTheDocument()
+  expect(fireEvent.keyDown(document, { key: 'Escape' })).toBe(false)
+  expect(screen.queryByRole('searchbox')).toBeNull()
+  expect(container.querySelectorAll('.react-flow__node.selected')).toHaveLength(3)
+  expect(fireEvent.keyDown(document, { key: 'Escape' })).toBe(false)
   expect(container.querySelectorAll('.react-flow__node.selected')).toHaveLength(0)
+  expect(fireEvent.keyDown(document, { key: 'Escape' })).toBe(true)
 })
 
 it('finds sketch comments and focuses the corresponding item', async () => {
@@ -134,9 +165,19 @@ it('finds sketch comments and focuses the corresponding item', async () => {
   const search = screen.getByRole('searchbox')
   fireEvent.change(search, { target: { value: 'comercial' } })
   expect(screen.getByText(/Review · Aprovação comercial/)).toBeTruthy()
+  fireEvent.change(search, { target: { value: 'aprovacao' } })
+  expect(screen.getByText(/Review · Aprovação comercial/)).toBeTruthy()
+  fireEvent.compositionStart(search)
+  fireEvent.keyDown(search, { key: 'Enter', keyCode: 229 })
+  expect(search).toBeInTheDocument()
+  expect(screen.getByRole('search', { name: 'Search' })).toContainElement(search)
+  expect(container.querySelectorAll('.react-flow__node.selected')).toHaveLength(0)
+  fireEvent(search, Object.assign(new Event('compositionend', { bubbles: true }), { data: '한' }))
   fireEvent.keyDown(search, { key: 'Enter' })
   expect(screen.queryByRole('searchbox')).toBeNull()
   expect(container.querySelectorAll('.react-flow__node.selected')).toHaveLength(1)
+  expect(fireEvent.keyDown(document, { key: 'Escape' })).toBe(false)
+  expect(container.querySelectorAll('.react-flow__node.selected')).toHaveLength(0)
 })
 
 it('targets the clicked step even if the trigger inspector is open', async () => {
@@ -194,6 +235,22 @@ it('shows the roster identity in bot pickers and cards while saving the original
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   })
   expect(save).toHaveBeenCalledWith(expect.objectContaining({ steps: [{ bot: 'mate', prompt: 'Review' }] }), false)
+})
+
+it('leaves composing keys alone and deletes a selected sketch item through the board shortcut', async () => {
+  const { newSketch, createItem } = await import('./sketch')
+  const draft = newSketch('Review')
+  draft.canvas.items = [createItem('note', 'lemon', [{ x: 0, y: 0 }], 'Sample')]
+  const { container } = render(
+    <Editor initial={draft} bots={{ mate: 'Mate' }} onBack={() => undefined} onSave={async () => undefined} />,
+  )
+  fireEvent.keyDown(document, { ctrlKey: true, key: 'f' })
+  fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Enter' })
+  expect(container.querySelectorAll('.react-flow__node.selected')).toHaveLength(1)
+  expect(fireEvent.keyDown(document, { key: 'Backspace', keyCode: 229 })).toBe(true)
+  expect(container.querySelectorAll('.react-flow__node.selected')).toHaveLength(1)
+  expect(fireEvent.keyDown(document, { key: 'Delete' })).toBe(false)
+  expect(container.querySelectorAll('.react-flow__node')).toHaveLength(0)
 })
 
 it('opens saved messages only on demand for the selected run and step', async () => {

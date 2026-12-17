@@ -416,6 +416,7 @@ POST /api/auth/logout
 POST /api/autonudge
 POST /api/autonudge/{loop_id}/fire
 POST /api/aws-access
+POST /api/bot-computer/tool
 POST /api/browser/ask/poll
 POST /api/browser/handback
 POST /api/browser/op
@@ -437,6 +438,7 @@ POST /api/chat/slots/{slot}/question/dismiss
 POST /api/chat/slots/{slot}/question/steer
 POST /api/chat/slots/{slot}/terminal-run
 POST /api/chat/work-items/pull
+POST /api/composio/tool
 POST /api/computer-use/frame
 POST /api/computer-use/invoke
 POST /api/connected-computers/devices/{device_id}/remove
@@ -449,6 +451,7 @@ POST /api/deploy/destroy
 POST /api/deploy/profiles
 POST /api/deploy/recall
 POST /api/deploy/verify
+POST /api/flow-events
 POST /api/gateway/live-target/cutover
 POST /api/gateway/live-target/removal-lease
 POST /api/guide/agent/cancel

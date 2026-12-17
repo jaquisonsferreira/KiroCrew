@@ -427,9 +427,6 @@
       "api.teams.list",
       "api.updateKirocrewAgent"
     ],
-    "src/pages/members/MembersPage.sidePanel.test.tsx": [
-      "api.teams.list"
-    ],
     "src/pages/members/MembersPage.teams.test.tsx": [
       "api.chatSlotDetail",
       "api.memberActivity",
@@ -1013,9 +1010,6 @@
       "kirocrewConfigMock",
       "patchConfigMock",
       "updateKirocrewAgentMock"
-    ],
-    "src/test/ChatPanel.defaultModel.test.tsx": [
-      "patchConfigMock"
     ],
     "src/test/ChatPanel.optimisticPickers.test.tsx": [
       "kirocrewConfigMock"

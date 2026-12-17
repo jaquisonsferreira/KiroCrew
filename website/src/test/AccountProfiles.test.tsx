@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
+import { captureMockDefaults } from './mockDefaults'
 import { ApiError } from '../api/apiError'
 import { AccountProfiles } from '../pages/developer/AccountProfiles'
 import type { ProfileList } from '../api/client/config'
@@ -9,6 +10,9 @@ import type { ProfileList } from '../api/client/config'
 vi.mock('../api/client', () => ({
   api: { accountLogin: vi.fn(), accountProfiles: vi.fn(), updateAccountProfile: vi.fn(), kirocrewConfig: async () => ({}) },
 }))
+
+const restoreApi = captureMockDefaults(api)
+beforeEach(restoreApi)
 
 const empty: ProfileList = { accounts: [], overridden: false, limit: 12 }
 const pending = { id: 'one', label: 'Office', enabled: false, command: 'codex login' }
@@ -64,7 +68,7 @@ it('changes priority and pauses a Claude profile without switching providers', a
 
 it('shows the Codex device code and cancels the matching backup login', async () => {
   vi.mocked(api.accountProfiles).mockResolvedValue({ ...empty, accounts: [pending] })
-  const request = vi.mocked(api.accountLogin).mockReset()
+  const request = vi.mocked(api.accountLogin)
     .mockResolvedValueOnce({ state: 'starting', loginId: 'a' })
     .mockResolvedValueOnce({ state: 'waiting', loginId: 'a', url: 'https://auth.openai.com/codex/device', deviceCode: 'ABCD-12345' })
     .mockResolvedValueOnce({ state: 'cancelled', loginId: 'a' })
@@ -80,7 +84,7 @@ it('shows the Codex device code and cancels the matching backup login', async ()
 
 it('submits a one-time code to the primary Claude flow and clears it on success', async () => {
   vi.mocked(api.accountProfiles).mockResolvedValue(empty)
-  const request = vi.mocked(api.accountLogin).mockReset()
+  const request = vi.mocked(api.accountLogin)
     .mockResolvedValueOnce({ state: 'starting', loginId: 'b' })
     .mockResolvedValueOnce({ state: 'waiting', loginId: 'b', url: 'https://claude.ai/oauth/authorize?state=test' })
     .mockResolvedValueOnce({ state: 'connected', loginId: 'b' })
@@ -97,7 +101,7 @@ it('submits a one-time code to the primary Claude flow and clears it on success'
 
 it('allows another attempt after expiration', async () => {
   vi.mocked(api.accountProfiles).mockResolvedValue(empty)
-  vi.mocked(api.accountLogin).mockReset()
+  vi.mocked(api.accountLogin)
     .mockResolvedValueOnce({ state: 'starting', loginId: 'c' })
     .mockResolvedValueOnce({ state: 'expired', loginId: 'c' })
   show('codex')
@@ -108,7 +112,7 @@ it('allows another attempt after expiration', async () => {
 
 it.each(['claude', 'codex'] as const)('shows an existing primary %s login before opening backups', async backend => {
   vi.mocked(api.accountProfiles).mockResolvedValue({ ...empty, primaryConnected: true })
-  const login = vi.mocked(api.accountLogin).mockReset()
+  const login = vi.mocked(api.accountLogin)
   render(
     <QueryClientProvider client={new QueryClient()}>
       <AccountProfiles backend={backend} />
@@ -131,7 +135,7 @@ it('distinguishes an unavailable primary status from a connected account', async
 
 it('preserves the connected primary account after cancelling a switch', async () => {
   vi.mocked(api.accountProfiles).mockResolvedValue({ ...empty, primaryConnected: true })
-  const login = vi.mocked(api.accountLogin).mockReset()
+  const login = vi.mocked(api.accountLogin)
     .mockResolvedValueOnce({ state: 'starting', loginId: 'switch' })
     .mockResolvedValueOnce({ state: 'waiting', loginId: 'switch', url: 'https://claude.ai/oauth/authorize?state=test' })
     .mockResolvedValueOnce({ state: 'cancelled', loginId: 'switch' })

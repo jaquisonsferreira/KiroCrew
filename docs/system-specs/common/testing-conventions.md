@@ -179,6 +179,7 @@ promise-sleep, `waitForTimeout`); a deliberate one says why with
   adds a `@per_test_guard` reset (`test/conftest_resets_kas_auth.py` clears it through
   `sys.modules.get("kiro_crew.auth.store")` before and after each test) and drops the
   baseline row.
+  O isolamento do painel em `test/conftest_resets_dashboard.py` descarta o catálogo do Composio e as máquinas dos bots antes e depois de cada teste. O descarte cancela os temporizadores de inatividade sem iniciar o desktop nem consultar serviços.
   Never fake a spawn or kill by patching an attribute of a module other code shares
   (a module's `subprocess` alias's `Popen` is `subprocess.Popen` for the whole worker, the
   subprocess pool's helper child included): rebind the name in the module under test
@@ -2492,6 +2493,8 @@ measures, never above.
   dir exceeds Darwin's 104-byte `sun_path` and cannot bind at all. That is a property of the
   host prefix rather than of the code under test, so such a test fails locally while CI
   stays green.
+
+  Os testes de assinatura de recursos MCP usam `daemon.sock` em um `short_sock_dir` exclusivo por caso. O nome fixo deixa espaço para o usuário e o PID no caminho do processo de testes no macOS. No teste de login do pod, o socket é criado diretamente em `short_sock_dir`. O diretório da configuração continua resolvido para conferir o caminho registrado pelo host. Resolver também o caminho de criação do socket trocaria `/tmp` por `/private/tmp` e poderia exceder o limite do macOS.
 
   A run only ever deletes the root it created itself — there is deliberately no sweep of
   other runs' roots, because every signal for "that directory is abandoned" is unsound from

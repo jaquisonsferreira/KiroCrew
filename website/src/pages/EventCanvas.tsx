@@ -1,3 +1,5 @@
+import { Btn } from '../components/ui'
+import { flowLabelKey, simulationLabelKey, sketchKeys } from './flowLabels'
 import ErrorNotice from '../components/ErrorNotice'
 import { Lock } from 'lucide-react'
 import type { NodeActions } from './FlowBoardMenu'
@@ -25,13 +27,15 @@ import {
 import '@xyflow/react/dist/style.css'
 import { Download, LayoutGrid, Maximize, Minus, Plus, Map as MapIcon, Undo2, Redo2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { fmtNumber } from '../i18n/format'
 import type { EventCanvas } from '../api/client/config'
 import { connect, layout } from './eventGraph'
 
-type Block = {
+export type Block = {
   inputs?: number[]
   locked?: boolean
   status?: string
+  simulated?: string
   branch?: string
   title: string
   detail: string
@@ -40,7 +44,7 @@ type Block = {
 }
 type FlowNode = Node<Block & { open: () => void; add?: () => void }, 'block'>
 const control =
-  'grid place-items-center rounded-lg w-8 h-8 hover:bg-accent-subtle hover:text-accent disabled:opacity-35 disabled:cursor-default'
+  'grid place-items-center p-0 border-0 rounded-lg w-8 h-8 hover:bg-accent-subtle hover:text-accent disabled:opacity-35 disabled:cursor-default'
 const toolbar = 'flex items-center gap-1 bg-card p-1 border border-border rounded-xl shadow-sm text-text'
 const fitOptions = { padding: 0.19, maxZoom: 1.1 }
 const width = 236
@@ -49,6 +53,11 @@ const height = 112
 function Card({ id, data, selected }: NodeProps<FlowNode>) {
   const { t } = useTranslation()
   const index = Number(id)
+  const outcome = data.simulated ? t(simulationLabelKey(data.simulated)) : data.status ? t(flowLabelKey(data.status)) : ''
+  const tone = data.status === 'approval' || data.simulated === 'pending' ? 'text-warn-text'
+    : data.status === 'failed' || data.simulated === 'error' ? 'text-danger-text'
+    : data.status === 'completed' ? 'text-ok-text' : 'text-accent'
+
   return (
     <div
       className={
@@ -72,40 +81,40 @@ function Card({ id, data, selected }: NodeProps<FlowNode>) {
           style={{ width: 14, height: 14, background: 'var(--card)', border: '3px solid var(--accent)' }}
         />
       )}
-      <button
+      <Btn
         aria-pressed={selected}
-        aria-label={data.title + ' ' + data.detail}
+        aria-label={[data.title, data.detail, outcome].filter(Boolean).join(' ')}
         onClick={data.open}
-        className="flex flex-col w-full h-full cursor-grab active:cursor-grabbing text-left px-4 py-3 rounded-2xl text-text"
+        className="flex flex-col items-start gap-0 border-0 hover:bg-transparent active:scale-100 w-full h-full cursor-grab active:cursor-grabbing text-left px-4 py-3 rounded-2xl text-text"
       >
-        <span className="flex items-center gap-2 w-full text-[11px] font-semibold tracking-wide text-muted">
+        <span className="flex items-center gap-2 w-full pr-7 text-sm font-medium text-muted">
           <span
             className={
               'p-1.5 rounded-lg ' +
               (index === 0
                 ? 'bg-ok-subtle text-ok-text'
                 : index === 1
-                  ? 'bg-warn-subtle text-warn'
+                  ? 'bg-warn-subtle text-warn-text'
                   : 'bg-accent-subtle text-accent')
             }
           >
             {data.icon}
           </span>
-          {data.locked && <Lock size={13} />} {data.kind}{' '}
-          {data.status && <span className="text-accent truncate">{t('flows.' + data.status)}</span>}
+          {data.locked && <Lock size={13} />}
+          <span className="truncate">{data.kind}</span>
         </span>
         <strong className="truncate max-w-full text-[15px] mt-2">{data.title}</strong>
-        <span className="truncate max-w-full text-[12px] mt-0.5 text-muted">{data.detail}</span>
-      </button>
+        <span className={'truncate max-w-full text-sm mt-0.5 ' + (outcome ? tone : 'text-muted')} title={data.detail}>{outcome || data.detail}</span>
+      </Btn>
       {data.add && (
-        <button
+        <Btn
           className="cursor-pointer absolute top-3 right-3 rounded-lg border border-border bg-bg p-1 hover:border-accent hover:text-accent"
           onClick={data.add}
           title={t('flows.branchAfter', { name: data.title })}
           aria-label={t('flows.branchAfter', { name: data.title })}
         >
           <Plus size={15} />
-        </button>
+        </Btn>
       )}
       <Handle
         id="out"
@@ -151,12 +160,13 @@ function Board({
   promote,
   canAdd,
 }: Props) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const { fitView, zoomIn, zoomOut, getNodes, getNodesBounds, screenToFlowPosition } = useReactFlow<
     FlowNode | ArtNode
   >()
   const { zoom } = useViewport()
   const root = useRef<HTMLDivElement>(null)
+  const panelOpen = selected !== -2 && !hidden
   const [exporting, rendering] = useState(false)
   const [exportError, report] = useState(false)
   const exportBoard = async () => {
@@ -203,10 +213,12 @@ function Board({
     remember([])
     redo([])
     move(undefined)
+  }, [blocks.length, initialFit])
+  useEffect(() => {
     if (!blocks.length && !initialFit) return
     const timer = setTimeout(() => void fitView({ ...fitOptions, duration: 220 }), 90)
     return () => clearTimeout(timer)
-  }, [blocks.length, fitView, initialFit])
+  }, [blocks.length, fitView, initialFit, panelOpen])
   const commit = (next: EventCanvas) => {
     if (next === graph) return
     remember((values) => [...values.slice(-29), graph])
@@ -267,9 +279,9 @@ function Board({
       copy: async () => {
         try {
           await navigator.clipboard.writeText(JSON.stringify(item ?? blockData(index), null, 2))
-          notice('nodeCopied')
+          notice('flows.nodeCopied')
         } catch {
-          notice('nodeCopyFailed')
+          notice('flows.nodeCopyFailed')
         }
       },
       duplicate,
@@ -347,7 +359,7 @@ function Board({
     })),
     ...sketch.nodes.map((n) => ({
       id: n.id,
-      label: [t('flows.' + n.data.item.kind), n.data.item.text, ...n.data.item.comments].filter(Boolean).join(' · '),
+      label: [t(sketchKeys[n.data.item.kind]), n.data.item.text, ...n.data.item.comments].filter(Boolean).join(' · '),
       select: () => {
         sketch.clear()
         if (!hidden) sketch.choose(n.data.item)
@@ -399,16 +411,16 @@ function Board({
       markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--accent)' },
     })),
   )
-  const action = (key: string, icon: ReactNode, fn: () => void, disabled = false) => (
-    <button
+  const action = (key: `flows.${string}`, icon: ReactNode, fn: () => void, disabled = false) => (
+    <Btn
       className={control}
-      aria-label={t('flows.' + key)}
-      title={t('flows.' + key)}
+      aria-label={t(key)}
+      title={t(key)}
       onClick={fn}
       disabled={disabled}
     >
       {icon}
-    </button>
+    </Btn>
   )
   return (
     <FlowBoardMenu
@@ -425,10 +437,14 @@ function Board({
       fit={fit}
       tidy={tidy}
       results={results}
-      escape={() => {
-        if (hidden) toggle()
-        if (all) clear()
-      }}
+      escape={
+        hidden || all || sketch.active
+          ? () => {
+              if (hidden) toggle()
+              if (all || sketch.active) clear()
+            }
+          : undefined
+      }
       selectAll={() => {
         clear()
         selectAll(true)
@@ -503,7 +519,7 @@ function Board({
         {copyStatus && (
           <Panel position="top-center" className={toolbar}>
             <span className="text-sm px-2" role="status">
-              {t('flows.' + copyStatus)}
+              {t(copyStatus)}
             </span>
           </Panel>
         )}
@@ -519,13 +535,13 @@ function Board({
             )}
             <Panel position="top-left" className={toolbar}>
               {action(
-                'exportBoard',
+                'flows.exportBoard',
                 <Download size={16} />,
                 () => void exportBoard(),
                 exporting || (!blocks.length && !sketch.nodes.length),
               )}
               {action(
-                'undo',
+                'flows.undo',
                 <Undo2 size={16} />,
                 () => {
                   change(past[past.length - 1])
@@ -535,7 +551,7 @@ function Board({
                 !past.length,
               )}
               {action(
-                'redo',
+                'flows.redo',
                 <Redo2 size={16} />,
                 () => {
                   change(future[future.length - 1])
@@ -544,26 +560,26 @@ function Board({
                 },
                 !future.length,
               )}
-              {!blank && action('tidy', <LayoutGrid size={16} />, tidy)}
+              {!blank && action('flows.tidy', <LayoutGrid size={16} />, tidy)}
             </Panel>
             <Panel position="top-right">
-              <button
+              <Btn
                 disabled={blocks.length >= 18 || !canAdd}
                 className="inline-flex items-center gap-2 py-2 px-3 rounded-xl bg-card shadow-sm border border-border hover:text-accent disabled:opacity-40"
                 onClick={() => (blank ? promote() : add(selected >= 1 ? selected : blocks.length - 1))}
               >
                 <Plus size={16} />
                 {t(blank ? 'flows.implement' : 'flows.addBot')}
-              </button>
+              </Btn>
             </Panel>
             <Panel position="bottom-left" className={toolbar}>
-              {action('zoomOut', <Minus size={16} />, () => void zoomOut())}
+              {action('flows.zoomOut', <Minus size={16} />, () => void zoomOut())}
               <span className="w-12 text-center text-xs tabular-nums">
-                {zoom.toLocaleString(i18n.language, { style: 'percent' })}
+                {fmtNumber(zoom, { style: 'percent' })}
               </span>
-              {action('zoomIn', <Plus size={16} />, () => void zoomIn())}
-              {action('fit', <Maximize size={16} />, fit)}
-              {action('map', <MapIcon size={16} />, () => toggleMap(!map))}
+              {action('flows.zoomIn', <Plus size={16} />, () => void zoomIn())}
+              {action('flows.fit', <Maximize size={16} />, fit)}
+              {action('flows.map', <MapIcon size={16} />, () => toggleMap(!map))}
             </Panel>
             {map && (
               <MiniMap

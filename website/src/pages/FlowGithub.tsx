@@ -1,3 +1,4 @@
+import { Btn } from '../components/ui'
 import ErrorNotice from '../components/ErrorNotice'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -46,34 +47,36 @@ export function FlowGithub({ flow, update }: { flow: EventFlow; update: (patch: 
       )}
       <p className="text-xs text-muted">{t('flows.appSetup')}</p>
       {config?.url && <code className="text-xs break-all">{config.url}/github</code>}
-      <label>
+      <label className="grid gap-1 min-w-0">
         {t('flows.installation')}
         <input
-          className="border border-border rounded-lg p-2"
+          aria-label={t('flows.installation')}
+          className="min-w-0 w-full border border-border rounded-lg p-2"
           disabled={busy}
           value={flow.installation || ''}
           inputMode="numeric"
           onChange={(e) => {
             more(1)
             set([])
+            filter('')
             update({ installation: e.target.value.trim(), repos: [], active: false })
           }}
         />
       </label>
-      <button
+      <Btn
         disabled={busy || !flow.installation}
-        className="border border-border rounded-lg p-2 disabled:opacity-40"
+        className="justify-center rounded-lg p-2 disabled:opacity-40"
         onClick={load}
       >
         {t(page > 1 ? 'flows.moreRepos' : 'flows.loadRepos')}
-      </button>
+      </Btn>
       {(error || isError) && <ErrorNotice message={t('flows.appError')} />}
       {!!repos.length && (
         <input
-          className="border border-border rounded-lg p-2"
+          className="min-w-0 w-full border border-border rounded-lg p-2"
           type="search"
-          aria-label={t('flows.repos')}
-          placeholder={t('flows.repos')}
+          aria-label={t('flows.searchRepositories')}
+          placeholder={t('flows.searchRepositories')}
           value={search}
           onChange={(e) => filter(e.target.value)}
         />
@@ -82,9 +85,10 @@ export function FlowGithub({ flow, update }: { flow: EventFlow; update: (patch: 
         {Array.from(new Set([...flow.repos, ...repos]))
           .filter((r) => r.toLowerCase().includes(search.toLowerCase()))
           .map((repo) => (
-            <label className="grid-cols-[auto_1fr] py-1 break-all" key={repo}>
+            <label className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 py-1 break-all" key={repo}>
               <input
                 type="checkbox"
+                aria-label={repo}
                 checked={flow.repos.includes(repo)}
                 onChange={(e) =>
                   update({ repos: e.target.checked ? [...flow.repos, repo] : flow.repos.filter((r) => r !== repo) })

@@ -1,14 +1,21 @@
 import { DesktopActivity, DesktopOverlay, useDesktopPreferences } from './DesktopActivity'
 import { useDesktopFeed } from './useDesktopFeed'
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FolderOpen, Globe, Monitor, Terminal } from 'lucide-react'
+import { useImeGuard } from '../../hooks/useImeGuard'
 import { api } from '../../api/client'
 import type { DesktopInput, DesktopSettings, DesktopStatus } from '../../api/client/config'
 import SimpleSelect from '../SimpleSelect'
 import { Btn } from '../ui'
 
-const keys: Record<string, string> = {
+const keys: Readonly<Record<string, string | null>> = {
+  Shift: null,
+  Meta: null,
+  Alt: null,
+  Control: null,
+  Escape: null,
   Enter: 'Return',
   Backspace: 'BackSpace',
   ArrowLeft: 'Left',
@@ -20,25 +27,57 @@ const keys: Record<string, string> = {
   PageUp: 'Page_Up',
 }
 
-export function BotComputer({ name, compact = false }: { name: string; compact?: boolean }) {
+type ComputerProps = { name: string; compact?: boolean }
+type ComputerCommand = Parameters<typeof api.botComputer>[1]
+type Resources = Omit<DesktopSettings, 'context'>
+
+export function BotComputer(props: ComputerProps) {
+  return <Computer key={props.name} {...props} />
+}
+
+function Computer({ name, compact = false }: ComputerProps) {
   const { t } = useTranslation()
-  const [state, setState] = useState<DesktopStatus>()
-  const [context, setContext] = useState('')
-  const [draft, setDraft] = useState<Omit<DesktopSettings, 'context'>>({
-    cpus: 2,
-    memory: 2,
-    idle: 30,
-    auto: false,
-  })
-  const [edited, setEdited] = useState(false)
-  const [saved, setSaved] = useState(false)
-  const [busy, setBusy] = useState(true)
+  const ime = useImeGuard()
+  const client = useQueryClient()
+  const [selected, setContext] = useState<string>()
+  const [edits, setEdits] = useState<Resources>()
   const [failed, setFailed] = useState(false)
+  const queryKey = ['bot-computer', name] as const
+  const command = useMutation({
+    gcTime: 0,
+    retry: false,
+    mutationFn: (action: ComputerCommand) => api.botComputer(name, action),
+    onMutate: () => {
+      setFailed(false)
+      return client.cancelQueries({ queryKey })
+    },
+    onSuccess: (result) => {
+      client.setQueryData(queryKey, result)
+      setContext(undefined)
+      setEdits(undefined)
+    },
+  })
+  const status = useQuery({
+    queryKey,
+    queryFn: () => api.botComputer(name, { op: 'status' }),
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchInterval: ({ state: { data } }) =>
+      data?.settings?.auto && !data.running && !edits && !command.isPending ? 5000 : false,
+  })
+  const state = status.data
+  const busy = status.isPending || command.isPending
+  const manage = command.mutate
+  const context = selected ?? (state?.context || Object.keys(state?.contexts ?? {}).find((key) => state?.contexts[key] === 'local') || '')
+  const { auto, cpus, memory, idle } = state?.settings ?? { auto: false, cpus: 2, memory: 2, idle: 30 }
+  const draft = edits ?? { auto, cpus, memory, idle }
+  const saved = !edits && command.isSuccess && command.variables.op === 'configure'
   const view = useDesktopPreferences(name)
   const sync = useCallback(
     (patch: Pick<DesktopStatus, 'manual' | 'paused' | 'running'>) =>
-      setState((prev) => (prev ? { ...prev, ...patch } : prev)),
-    [],
+      client.setQueryData<DesktopStatus>(['bot-computer', name], (prev) => prev && { ...prev, ...patch }),
+    [client, name],
   )
   const { image, offline, events, area, clock, live, next } = useDesktopFeed(
     name,
@@ -48,56 +87,8 @@ export function BotComputer({ name, compact = false }: { name: string; compact?:
   )
   const queue = useRef(Promise.resolve())
   const panel = useRef<HTMLDivElement>(null)
-  const manage = useCallback(
-    async (action: Parameters<typeof api.botComputer>[1]) => {
-      setBusy(true)
-      setFailed(false)
-      try {
-        const result = await api.botComputer(name, action)
-        setState(result)
-        if (result.settings) {
-          const { auto, cpus, memory, idle } = result.settings
-          setDraft({ auto, cpus, memory, idle })
-        }
-        setEdited(false)
-        setSaved(action.op === 'configure')
-        setContext(
-          result.context || Object.keys(result.contexts).find((key) => result.contexts[key] === 'local') || '',
-        )
-      } catch {
-        setFailed(true)
-      } finally {
-        setBusy(false)
-      }
-    },
-    [name],
-  )
-  useEffect(() => {
-    void manage({ op: 'status' })
-  }, [manage])
-  useEffect(() => {
-    if (state?.running || !state?.settings?.auto || edited || busy) return
-    let valid = true
-    const timer = setInterval(() => {
-      if (!document.hidden)
-        void api
-          .botComputer(name, { op: 'status' })
-          .then((next) => {
-            if (valid && next.running) setState(next)
-          })
-          .catch(() => {
-            if (valid) setFailed(true)
-          })
-    }, 5000)
-    return () => {
-      valid = false
-      clearInterval(timer)
-    }
-  }, [state, name, edited, busy])
-  function change(patch: Partial<typeof draft>) {
-    setDraft({ ...draft, ...patch })
-    setEdited(true)
-    setSaved(false)
+  function change(patch: Partial<Resources>) {
+    setEdits({ ...draft, ...patch })
   }
   function input(data: DesktopInput) {
     if (!state?.manual || busy || !image) return
@@ -116,12 +107,9 @@ export function BotComputer({ name, compact = false }: { name: string; compact?:
     if (x >= 0 && y >= 0 && x < 1280 && y < 800) input({ op, x, y })
   }
   function keyboard(event: KeyboardEvent<HTMLButtonElement>) {
-    if (
-      !state?.manual ||
-      event.nativeEvent.isComposing ||
-      ['Shift', 'Meta', 'Alt', 'Control', 'Escape'].includes(event.key)
-    )
-      return
+    const keyName = Object.hasOwn(keys, event.key) ? keys[event.key] : event.key
+    if (!state?.manual || keyName === null) return
+    if (!ime.claimKey(event)) return
     event.preventDefault()
     if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey)
       input({ op: 'type', text: event.key })
@@ -130,7 +118,7 @@ export function BotComputer({ name, compact = false }: { name: string; compact?:
         (event.ctrlKey || event.metaKey) && 'ctrl',
         event.altKey && 'alt',
         event.shiftKey && 'shift',
-        keys[event.key] ?? event.key,
+        keyName,
       ]
         .filter(Boolean)
         .join('+')
@@ -169,7 +157,7 @@ export function BotComputer({ name, compact = false }: { name: string; compact?:
             }}
             disabled={busy}
           />
-          <Btn primary disabled={!context || busy || edited} onClick={() => void manage({ op: 'start', context })}>
+          <Btn primary disabled={!context || busy || !!edits} onClick={() => void manage({ op: 'start', context })}>
             {t('botDesktop.start')}
           </Btn>
           {state.settings?.auto && <span className="text-xs text-accent">{t('botDesktop.automatic')}</span>}
@@ -233,7 +221,7 @@ export function BotComputer({ name, compact = false }: { name: string; compact?:
           {t('settings.secrets.loading')}
         </span>
       )}
-      {(failed || offline) && (
+      {(failed || offline || status.isError || command.isError) && (
         <div role="alert" className="flex flex-wrap items-center gap-2 text-danger">
           {t('botDesktop.error')}
           <Btn disabled={busy} onClick={() => void manage({ op: 'status' })}>
@@ -294,14 +282,15 @@ export function BotComputer({ name, compact = false }: { name: string; compact?:
               <Btn onClick={() => input({ op: 'down' })}>↓</Btn>
             </div>
           )}
-          <button
+          <Btn
             type="button"
             disabled={!state.manual || !image}
             aria-label={t('botDesktop.isolated')}
-            className="relative mx-auto aspect-[8/5] w-full max-w-[min(1280px,105vh)] overflow-hidden rounded-md bg-bg-hover p-0 focus-visible:ring-2 focus-visible:ring-accent"
+            className="relative grid place-items-center mx-auto border-0 disabled:opacity-100 active:scale-100 aspect-[8/5] w-full max-w-[min(1280px,105vh)] overflow-hidden rounded-md bg-bg-hover p-0 focus-ring-accent"
             onClick={(e) => click(e, 'click')}
             onContextMenu={(e) => click(e, 'right')}
             onLoadCapture={next}
+            {...ime.bindComposition<HTMLButtonElement>()}
             onKeyDown={keyboard}
             onPaste={(e) => {
               e.preventDefault()
@@ -316,7 +305,7 @@ export function BotComputer({ name, compact = false }: { name: string; compact?:
             {!state.manual && !state.paused && image && live && (
               <DesktopOverlay name={name} prefs={view.prefs} events={events} clock={clock} area={area} />
             )}
-          </button>
+          </Btn>
           <DesktopActivity name={name} {...view} events={events} area={area} clock={clock} live={live} />
         </div>
       )}

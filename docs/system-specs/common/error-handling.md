@@ -136,6 +136,12 @@ body remains debt in `test/test_error_code_contract.py`. That guard also checks
 literal code values on computed-status responses and refuses dictionary spreads
 that could replace the code.
 
+As rotas de contas e permissões dos bots, incluindo histórico, agendamento,
+OpenRouter, computador e Composio, preservam o identificador recebido pelos
+clientes em `error` e também o fornecem em `code`. `dashboard.error_response.coded_error`
+monta essa resposta quando os dois campos são iguais, com `Cache-Control: no-store`
+e sem alterar o status HTTP.
+
 ## Dashboard Error Hand-off
 
 `ErrorNotice`'s optional **Ask the agent** action resolves the structured report,

@@ -1730,6 +1730,7 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         CONNECTOR_CONNECT_PATH,
         CREW_OAUTH_CALLBACK_PATH,
         CSRF_EXEMPT_EXACT_METHODS,
+        FLOW_WEBHOOK_PATH,
         LOCAL_AUTH_AUTHORIZE_PATH,
         LOCAL_AUTH_METADATA_PATH,
         LOCAL_AUTH_REVOKE_PATH,

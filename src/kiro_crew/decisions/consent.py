@@ -107,6 +107,9 @@ STATE_KEY_MEMORY_TEXT = "memory_text"
 #: from conversations the owner was not in and from a forge they do not control.
 #: Absent reads as NOT consented, so an install that granted any of the other
 #: three is inert here.
+HOSTED_POINTS = ("flow.route", "model.route", "message.steer", "skills.select")
+STATE_KEY_ROUTES = "decision_routes"
+STATE_KEY_FLOW_DATA = "flow_data"
 STATE_KEY_NUDGE_EVIDENCE = "nudge_evidence"
 
 #: The PAGE-OUTLINE scope ``browser.step`` needs: the outline of the agent's own
@@ -157,6 +160,7 @@ KEEP_MEMORY_TEXT: object = object()
 #: choose, so no boolean can also mean "not asked", and it is resolved inside the
 #: lock so an enabling PUT cannot restore a scope a concurrent revoking PUT just
 #: cleared.
+KEEP_FLOW_DATA: object = object()
 KEEP_NUDGE_EVIDENCE: object = object()
 
 #: "Keep whatever browser scope is recorded" -- one for each of the two browser
@@ -336,6 +340,50 @@ def consented_nudge_evidence(state: "dict | None" = None) -> bool:
     return data.get(STATE_KEY_NUDGE_EVIDENCE) is True
 
 
+def hosted_points(state: dict | None = None) -> list[str]:
+    from kiro_crew.config.sections import DECISION_PROVIDER_ENDPOINT_DEFAULT
+
+    data = load_state() if state is None else state
+    record = data.get(STATE_KEY_ROUTES)
+    if not is_enabled(data) or not isinstance(record, dict):
+        return []
+    points = record.get("points")
+    if (
+        record.get("hosted") != DECISION_PROVIDER_ENDPOINT_DEFAULT
+        or record.get("endpoint") != consented_endpoint(data)
+        or not isinstance(points, list)
+        or not all(point in HOSTED_POINTS for point in points)
+        or len(set(points)) != len(points)
+    ):
+        return []
+    return list(points)
+
+
+def save_hosted_points(endpoint: str, hosted: str, points: list[str]) -> None:
+    from kiro_crew.config.sections import DECISION_PROVIDER_ENDPOINT_DEFAULT
+
+    if (
+        not isinstance(points, list)
+        or not all(point in HOSTED_POINTS for point in points)
+        or len(points) != len(set(points))
+    ):
+        raise ValueError("invalid routing points")
+    with _SAVE_LOCK:
+        data = dict(read_state_strict())
+        if hosted != DECISION_PROVIDER_ENDPOINT_DEFAULT or not permits(endpoint, data):
+            raise ConsentEndpointMovedError(consented_endpoint(data))
+        if points:
+            data[STATE_KEY_ROUTES] = {"endpoint": endpoint, "hosted": hosted, "points": points}
+        else:
+            data.pop(STATE_KEY_ROUTES, None)
+        rewrite_in_place(consent_path(), json.dumps(data, indent=2) + "\n")
+
+
+def consented_flow_data(state: "dict | None" = None) -> bool:
+    data = load_state() if state is None else state
+    return data.get(STATE_KEY_FLOW_DATA) is True
+
+
 def consented_browser(state: "dict | None" = None) -> bool:
     """Whether page outlines may be sent while consent stands. Absent reads TRUE.
 
@@ -419,6 +467,7 @@ def save_enabled(
     compaction: object = False,
     memory_text: object = False,
     nudge_evidence: object = False,
+    flow_data: object = KEEP_FLOW_DATA,
     browser: object = KEEP_BROWSER,
     browser_images: object = KEEP_BROWSER_IMAGES,
 ) -> dict:
@@ -525,6 +574,7 @@ def save_enabled(
     if not keep_nudge and not isinstance(nudge_evidence, bool):
         raise ValueError("nudge_evidence must be a bool")
     for name, value, sentinel in (
+        ("flow_data", flow_data, KEEP_FLOW_DATA),
         ("browser", browser, KEEP_BROWSER),
         ("browser_images", browser_images, KEEP_BROWSER_IMAGES),
     ):
@@ -564,6 +614,14 @@ def save_enabled(
             memory_text = consented_memory_text(state)
         if keep_nudge:
             nudge_evidence = consented_nudge_evidence(state)
+        if not enabled or target != consented_endpoint(state):
+            state.pop(STATE_KEY_ROUTES, None)
+        if flow_data is KEEP_FLOW_DATA:
+            flow_data = target == consented_endpoint(state) and consented_flow_data(state)
+        if enabled and flow_data is True:
+            state[STATE_KEY_FLOW_DATA] = True
+        else:
+            state.pop(STATE_KEY_FLOW_DATA, None)
         state[STATE_KEY_ENABLED] = enabled
         state[STATE_KEY_ENDPOINT] = target if enabled else ""
         state[STATE_KEY_HISTORY_BUDGET] = history_budget_chars if enabled else 0
@@ -596,7 +654,7 @@ def rebind_if_enabled(endpoint: str) -> bool:
     The check and the write happen under :data:`_SAVE_LOCK`, the lock every consent
     write holds, so a revoking PUT that lands between a caller's read and this write
     cannot be undone: a keystone found off here stays off and nothing is written.
-    Only the address changes; every scope and ceiling is left exactly as recorded.
+    The address changes and the endpoint-bound flow grant is cleared.
     Raises :class:`ConsentCorruptError` rather than clobbering a corrupt file.
     """
     target = normalize_endpoint(endpoint)
@@ -606,6 +664,9 @@ def rebind_if_enabled(endpoint: str) -> bool:
         state: dict[str, Any] = dict(read_state_strict())
         if not is_enabled(state):
             return False
+        if target != consented_endpoint(state):
+            state.pop(STATE_KEY_FLOW_DATA, None)
+            state.pop(STATE_KEY_ROUTES, None)
         state[STATE_KEY_ENDPOINT] = target
         rewrite_in_place(consent_path(), json.dumps(state, indent=2) + "\n")
     return True

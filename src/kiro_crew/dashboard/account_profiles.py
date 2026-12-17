@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shlex
@@ -10,12 +11,17 @@ import shutil
 import subprocess
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from kiro_crew.agent_sdk.backends import ACP_BACKEND_CLAUDE, ACP_BACKEND_CODEX
 from kiro_crew.atomic_write import atomic_write
 from kiro_crew.config.paths import config_dir
+from kiro_crew.owner_only_files import mkdirs_owner_only
 from kiro_crew.platform_lock_compat import file_lock, open_lock_file
+
+if TYPE_CHECKING:
+    from kiro_crew.config.loader import KiroCrewConfig
+
 
 PROFILES = {
     ACP_BACKEND_CLAUDE: (
@@ -88,6 +94,10 @@ def _move(rows: list[dict[str, Any]], action: str, uid: object) -> None:
         row["beforePrimary"] = ids.index(row["id"]) < ids.index("primary")
 
 
+def enabled_labels(backend: str) -> dict[str, str]:
+    return {row["id"]: row["label"] for row in _read(_root(backend)) if row["enabled"]}
+
+
 def ordered_paths(backend: str) -> list[str]:
     root = _root(backend)
     rows = _read(root)
@@ -102,6 +112,57 @@ def ordered_paths(backend: str) -> list[str]:
 
 def overridden(backend: str) -> bool:
     return any(os.environ.get(key) for key in PROFILES[backend][2])
+
+
+def native_order(backend: str) -> list[str]:
+    variable, default, _ = PROFILES[backend]
+    if overridden(backend):
+        return [""]
+    primary = Path(os.environ.get(variable) or Path.home() / default).resolve()
+    seen = {primary}
+    result = []
+    external = [
+        path
+        for path in os.environ.get(f"KIROCREW_{backend.upper()}_BACKUPS", "").split(os.pathsep)
+        if path
+    ]
+    try:
+        configured = ordered_paths(backend)
+    except (OSError, ValueError) as exc:
+        logging.getLogger(__name__).warning(
+            "Account list unavailable", extra={"backend": backend, "reason": type(exc).__name__}
+        )
+        configured = [""]
+    if configured[0]:
+        configured.extend(external)
+    else:
+        configured[1:1] = external
+    for item in configured:
+        if not item:
+            result.append("")
+            continue
+        path = Path(item)
+        if not path.is_absolute() or not path.is_dir():
+            continue
+        path = path.resolve()
+        if path not in seen:
+            result.append(str(path))
+            seen.add(path)
+    return result
+
+
+def profile_backend(key: str, cfg: KiroCrewConfig, override: str | None) -> str:
+    from kiro_crew.crewmate_harness import crewmate_backend_pin
+    from kiro_crew.members import select_provider_backend
+
+    return select_provider_backend(
+        key,
+        cfg.agent.member_acp_backend,
+        cfg.agent.acp_backend,
+        backend_override=override,
+        crew_backend=crewmate_backend_pin(cfg, key) if override is None else None,
+        required_pick=None,
+    )
 
 
 def _command(backend: str, path: Path) -> str:
@@ -180,7 +241,7 @@ def profiles(backend: str, update: dict[str, Any] | None = None) -> dict[str, An
     root = _root(backend)
     if update is None:
         return _view(backend, root, _read(root))
-    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    mkdirs_owner_only(root)
     action = update.get("action")
     with open_lock_file(root / "profiles.lock") as fd, file_lock(fd, required=True):
         rows = _read(root)

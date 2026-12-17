@@ -988,14 +988,3 @@ def validate_acp_failover(value: object) -> dict:
     if unusable:
         raise ValueError(f"chain names {unusable}, which cannot be selected here")
     return dict(value)
-
-
-def _chat_runtime_sharing_harness_defaults() -> dict:
-    """``{harness: default}`` for ``agent.chat_runtime_sharing_harnesses``.
-
-    Imported here rather than at module level so this owner binds no new imported
-    name the sections facade would have to bind too.
-    """
-    from kiro_crew.acp_backends import CHAT_RUNTIME_SHARING_HARNESSES
-
-    return dict(CHAT_RUNTIME_SHARING_HARNESSES)

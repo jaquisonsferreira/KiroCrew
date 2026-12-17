@@ -4,7 +4,7 @@
  * and point rows, and the stub for the gateway reads every case starts from.
  */
 import { vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { api, type DecisionsConsentData } from '../api/client'
@@ -42,6 +42,7 @@ export const pointsOf = (
   judgeProvider = 'auto',
   nudgeEvidence = false,
   browser = true,
+  flowData = false,
 ) => {
   const granted: Record<string, boolean> = {
     tool_args: toolArgs,
@@ -49,6 +50,7 @@ export const pointsOf = (
     memory_text: memoryText,
     nudge_evidence: nudgeEvidence,
     browser,
+    flow_data: flowData,
   }
   const status = (scope: string | null) =>
     !enabled ? 'off' : scope && !granted[scope] ? 'needs_scope' : 'active'
@@ -82,6 +84,7 @@ export const pointsOf = (
     // The browser point. Its outline scope is the one the gateway reports granted when
     // the keystone does not mention it, so the fixture's default is `true`.
     { id: 'browser.step', needs_scope: 'browser', status: status('browser') },
+    { id: 'flow.route', needs_scope: 'flow_data', status: status('flow_data') },
   ]
 }
 
@@ -111,9 +114,10 @@ export const consentOf = (enabled: boolean, overrides: Partial<DecisionsConsentD
     overrides.tool_args === true,
     overrides.compaction === true,
     overrides.memory_text === true,
+    'auto',
     overrides.nudge_evidence === true,
-    false,
     overrides.browser !== false,
+    overrides.flow_data === true,
   ),
   ...overrides,
 })
@@ -125,7 +129,7 @@ export const pointRow = (name: string) =>
   })
 
 /** Open a point's own panel. Highlighting is not selection: nothing else moves. */
-export const openPoint = (name: string) => pointRow(name).click()
+export const openPoint = (name: string) => fireEvent.click(pointRow(name))
 
 /** The accessible name of each scope's consent switch, as the card labels it. */
 export const SCOPE_SWITCH: Record<string, string> = {
@@ -135,6 +139,7 @@ export const SCOPE_SWITCH: Record<string, string> = {
     'Also send snippets of recalled memories so the decision model can drop the ones that do not help',
   nudge_evidence: 'Also send what a watching loop has found so the decision model can skip a turn',
   browser: "Send outlines of the agent's browser tab",
+  flow_data: 'Selected flow data',
   browser_images: "Also send screenshots of the agent's browser tab",
 }
 

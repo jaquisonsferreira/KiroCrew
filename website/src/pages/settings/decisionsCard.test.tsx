@@ -458,6 +458,7 @@ describe('Decisions preview card', () => {
       expect.stringContaining('Which recalled memories reach the prompt'),
       expect.stringContaining('Quiet check-ins: wake or skip'),
       expect.stringContaining('Browser steps: pick and check'),
+      expect.stringContaining('Smart decision'),
     ])
     expect(screen.getByText(/what the decision model decides while this is on/i)).toBeInTheDocument()
   })
@@ -622,10 +623,8 @@ describe('Decisions preview card', () => {
 
     // End and Home are the ends of the PROJECTED list, whatever the gateway sent.
     fireEvent.keyDown(pointRow('Automatic skill choice'), { key: 'End' })
-    await waitFor(() => expect(panel()).toContain('browser.step'))
-    fireEvent.keyDown(pointRow('Browser steps: pick and check'), {
-      key: 'Home',
-    })
+    await waitFor(() => expect(panel()).toContain('flow.route'))
+    fireEvent.keyDown(pointRow('Smart decision'), { key: 'Home' })
     await waitFor(() => expect(panel()).toContain('skills.select'))
 
     // ArrowRight/ArrowLeft are the same move: a horizontal list is what some platforms

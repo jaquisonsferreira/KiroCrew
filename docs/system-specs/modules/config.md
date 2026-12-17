@@ -5926,6 +5926,10 @@ section's key) fails too.
 
 ## Preferências de modelo por harness
 
+Quando a configuração antiga só informa `agent.model`, a mudança de modelo
+altera também `agent.harness_defaults.<harness>.model` na leitura do observador.
+Se um aplicador falhar, apenas ele recebe novamente os campos pendentes.
+
 A prioridade de contas é independente de `agent.harness_defaults`. No painel,
 `beforePrimary` nos perfis do Codex e Claude Code posiciona cada conta antes
 do login local. Arquivos antigos preservam o login local em primeiro lugar.

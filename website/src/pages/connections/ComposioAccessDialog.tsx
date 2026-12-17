@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api/client'
 import type {
@@ -115,32 +116,19 @@ export function ComposioAccessDialog({ row, account, targets, initial, botOnly, 
   const { t } = useTranslation()
   const labels = useAccessLabels()
   const [alias, setAlias] = useState(account.alias)
-  const [tools, setTools] = useState<ComposioTool[]>()
-  const [error, setError] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [draft, setDraft] = useState<Record<string, AppPermission>>(
-    (): Record<string, AppPermission> =>
-      initial && 'owner' in targets && Object.keys(targets).every((who) => modeFor(account, who) === 'off')
-        ? { owner: { mode: 'read', default: false } }
-        : {},
-  )
-  useEffect(() => {
-    let live = true
-    api
-      .composioAccess(row.app)
-      .then((result) => {
-        if (!live) return
-        setTools(result.tools)
-        if (!result.tools.some((tool) => tool.level === 'read'))
-          setDraft((previous) => (previous.owner?.mode === 'read' ? {} : previous))
-      })
-      .catch(() => {
-        if (live) setError(true)
-      })
-    return () => {
-      live = false
-    }
-  }, [row.app])
+  const catalog = useQuery({
+    queryKey: ['composio-access', row.app],
+    queryFn: () => api.composioAccess(row.app),
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: false,
+  })
+  const tools = catalog.isError ? undefined : catalog.data?.tools
+  const [changes, setDraft] = useState<Record<string, AppPermission>>()
+  const suggestOwner = initial && 'owner' in targets &&
+    Object.keys(targets).every((who) => modeFor(account, who) === 'off') &&
+    tools?.some((tool) => tool.level === 'read')
+  const draft: Record<string, AppPermission> = changes ?? (suggestOwner ? { owner: { mode: 'read', default: false } } : {})
   const duplicate = row.accounts?.some(
     (item) => item.id !== account.id && item.alias.toLowerCase() === alias.trim().toLowerCase(),
   )
@@ -154,22 +142,20 @@ export function ComposioAccessDialog({ row, account, targets, initial, botOnly, 
           ? !chosen?.length || chosen.some((slug) => !tools.some((item) => item.slug === slug))
           : !actions(tools, mode).length)),
   )
-  const save = async () => {
-    setBusy(true)
-    try {
-      await api.composioChange({
-        action: 'access',
-        app: row.app,
-        account: account.id,
-        permissions: draft,
-        ...(renamed ? { alias: alias.trim() } : {}),
-      })
-      saved()
-    } catch {
-      setError(true)
-      setBusy(false)
-    }
-  }
+  const save = useMutation({
+    gcTime: 0,
+    retry: false,
+    mutationFn: () => api.composioChange({
+      action: 'access',
+      app: row.app,
+      account: account.id,
+      permissions: draft,
+      ...(renamed ? { alias: alias.trim() } : {}),
+    }),
+    onSuccess: saved,
+  })
+  const busy = save.isPending
+  const error = save.isError || catalog.isError
   return (
     <Dialog
       open
@@ -216,7 +202,7 @@ export function ComposioAccessDialog({ row, account, targets, initial, botOnly, 
               current?.tools ??
               (mode === 'off' ? [] : !current || current.mode === 'keep' ? original : actions(tools ?? [], mode))
             const isDefault = current?.default ?? account.defaults.includes(who)
-            const update = (value: AppPermission) => setDraft((prev) => ({ ...prev, [who]: value }))
+            const update = (value: AppPermission) => setDraft((prev) => ({ ...(prev ?? draft), [who]: value }))
             const options = modes.filter(
               (key) =>
                 key === mode || key === 'off' || (tools && (key === 'custom' || actions(tools, key).length)),
@@ -282,7 +268,7 @@ export function ComposioAccessDialog({ row, account, targets, initial, botOnly, 
             type="button"
             primary
             disabled={busy || !alias.trim() || duplicate || invalid || (!renamed && !Object.keys(draft).length)}
-            onClick={() => void save()}
+            onClick={() => save.mutate()}
           >
             {t('settings.secrets.save')}
           </Btn>

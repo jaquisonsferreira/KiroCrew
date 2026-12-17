@@ -17,6 +17,11 @@ it.each(['how long models think', 'think before answering', 'thinking time'])(
   },
 )
 
+it.each(['quota reset', 'auto continue', 'resume after limit'])('finds the chat recovery switch for %s', (query) => {
+  const matches = SETTINGS_REGISTRY.filter(entry => scoreSettingEntry(query, entry) !== null)
+  expect(matches.map(entry => entry.id)).toContain('chat.resume-after-a-usage-limit')
+})
+
 describe('settingsKeywords integrity', () => {
   it('every SETTINGS_KEYWORDS key maps to a real SETTINGS_REGISTRY id', () => {
     const registryIds = new Set(SETTINGS_REGISTRY.map(e => e.id))

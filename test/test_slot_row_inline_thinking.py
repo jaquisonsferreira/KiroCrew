@@ -11,13 +11,16 @@ and an ``[OPTIONS:]`` line the model only planned inside it is no ask.
 
 from __future__ import annotations
 
-from typing import Any
+from datetime import datetime
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 
+from kiro_crew.dashboard import slot_projection
 from kiro_crew.dashboard.state import DashboardState
 from kiro_crew.session_map import SessionMap
+from kiro_crew.testing.clock import ManualClock
 
 _TS = [f"2026-12-09T10:00:0{i}+00:00" for i in range(6)]
 
@@ -42,7 +45,9 @@ _REAL_ASK = (
 
 
 @pytest.fixture(name="state")
-def _state(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> DashboardState:
+def _state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> DashboardState:
+    clock = ManualClock(start=datetime.fromisoformat(_TS[-1]).timestamp())
+    clock.install(monkeypatch, slot_projection)
     monkeypatch.setattr("kiro_crew.dashboard.state.config_dir", lambda: tmp_path)
     monkeypatch.setattr("kiro_crew.session_map.config_dir", lambda: tmp_path)
     sessions = MagicMock(count=0)

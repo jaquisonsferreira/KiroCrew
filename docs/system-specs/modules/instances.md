@@ -998,6 +998,8 @@ it. A refresh also refuses to START while the reconfiguration barrier is up,
 since the coordinates it would read are about to move; the caller reports "no
 token" and the client retries after the edit.
 
+O painel remoto mantém os controles de contas, permissões, computador do bot, Composio, decisões e fluxos no painel do proprietário. A lista de operações que gerenciam credenciais inclui o login de contas, o OpenRouter, a autorização do Composio e a criação de segredos de webhook. A classificação das consultas de estado e dos canais ao vivo é própria do painel remoto. As duas rotas internas de ferramentas e o webhook assinado ficam fora do painel.
+
 ### 6.1 Why a transport edit tears the tunnel down instead of answering `409`
 
 The obvious cheaper contract is to REFUSE a transport edit while a tunnel is live

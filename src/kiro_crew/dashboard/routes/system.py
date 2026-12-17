@@ -20,7 +20,7 @@ from kiro_crew.apps.builtins import BUILTIN_NAMES
 from kiro_crew.apps.routes import register_app_routes
 from kiro_crew.constants import env_flag_enabled
 from kiro_crew.dashboard import handlers
-from kiro_crew.dashboard.handlers import agent_plugins_list
+from kiro_crew.dashboard.handlers import agent_plugins_list, decision_routing, event_flows
 from kiro_crew.dashboard.handlers import gateway_cutover as gateway_cutover_handlers
 from kiro_crew.dashboard.handlers import redaction as redaction_handlers
 from kiro_crew.dashboard.handlers import restart_gate as restart_gate_handlers
@@ -36,7 +36,7 @@ from kiro_crew.dashboard.handlers.soft_confirm_rows import (
     api_soft_confirm_toggle,
 )
 from kiro_crew.dashboard.handlers.tunnel import api_tunnel_status
-from kiro_crew.dashboard.token_auth_paths import AGENT_HOOK_STATUS_PATH
+from kiro_crew.dashboard.token_auth_paths import AGENT_HOOK_STATUS_PATH, FLOW_WEBHOOK_PATH
 from kiro_crew.edition_locks import local_enable_locked
 
 _log = logging.getLogger(__name__)
@@ -279,6 +279,7 @@ def register(app: web.Application) -> None:
     # authorization the agent must not be able to grant itself.
     app.router.add_get("/api/decisions/consent", handlers.api_decisions_consent_get)
     app.router.add_put("/api/decisions/consent", handlers.api_decisions_consent_put)
+    app.router.add_post("/api/decisions/routing", decision_routing.api_decision_routing)
     # Which System One server the seam asks: hosted Jev, a local preset or a SageMaker
     # endpoint. Owner-gated in the handler and the only dashboard writer of
     # `decisions.provider.*`.
@@ -335,6 +336,7 @@ def register(app: web.Application) -> None:
 
     # Webhook hooks (external triggers)
     app.router.add_post("/api/hooks/agent", handlers.api_hooks_agent)
+    app.router.add_post(FLOW_WEBHOOK_PATH, event_flows.receive)
     app.router.add_get(AGENT_HOOK_STATUS_PATH, handlers.api_hooks_agent_status)
 
     # App Platform

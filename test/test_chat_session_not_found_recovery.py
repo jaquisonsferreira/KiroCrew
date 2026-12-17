@@ -434,7 +434,7 @@ async def test_profile_order_exhaustion_and_provider_isolation(tmp_path, monkeyp
     from types import SimpleNamespace
 
     from kiro_crew.agent_sdk.capabilities import capabilities_for
-    from kiro_crew.dashboard.chat_turn.account_routing import next_profile, profile_kwargs
+    from kiro_crew.dashboard.chat_runner import next_profile, profile_kwargs
 
     for key in ("OPENAI_API_KEY", "CODEX_API_KEY"):
         monkeypatch.delenv(key, raising=False)

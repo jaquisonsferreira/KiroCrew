@@ -1750,6 +1750,8 @@ same-origin`.
 
 ### The tool
 
+O catálogo MCP reúne as operações na descrição de `browser`, com uma entrada por ação ou grupo de ações. A lista de operações, os limites das etapas e os papéis da confirmação vêm do validador. O limite de tamanho do catálogo é medido na requisição ao modelo.
+
 `browser` is one MCP tool in the `kirocrew-core` shim whose ops are
 `browser_harness.ops.OPS`, not a tool namespace. The shim runs two gates before
 anything leaves the process: `capabilities.browse` governance (a denial refuses

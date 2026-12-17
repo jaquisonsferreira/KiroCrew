@@ -1,4 +1,18 @@
+import { useIsNarrowViewport } from '../hooks/useIsMobile'
+import { pinchZoomed, useVisualViewport } from '../hooks/useVisualViewport'
+import { fmtDateTimeNumeric, fmtNumber, fmtUnit } from '../i18n/format'
+import { FlowEditorFrame, FlowOutline, StepPicker } from './FlowOutline'
+import { createStep, type StepKind } from './flowStepFactory'
+import { FlowAnalytics } from './FlowAnalytics'
+import { fieldOptions, quickPaths } from './flowCompletion'
+import { FlowEventSource } from './FlowVariableField'
+import { EventShape, FlowSimulator } from './FlowSimulator'
+import { FlowOperations } from './FlowOperations'
+import { FlowRunSummary } from './FlowRunSummary'
+import { Btn } from '../components/ui'
+import { RouteFields, BudgetFields, validRouting } from './FlowRouting'
 import { useFlowList } from './useFlowList'
+import { flowLabelKey } from './flowLabels'
 import { withBase } from '../lib/basePath'
 import ErrorNotice from '../components/ErrorNotice'
 import { useQuery } from '@tanstack/react-query'
@@ -8,7 +22,9 @@ import { crewDisplayName } from '../components/AgentSelector'
 import CrewAvatar from '../components/CrewAvatar'
 import { TriggerFields } from './FlowForm'
 import { FlowGithub } from './FlowGithub'
+import { branchesFor, branchName, stepKey } from './FlowNodes'
 import { StepFields, validStep, RunSteps } from './FlowSteps'
+import { WakeFields } from './FlowWake'
 import { BotComputer } from '../components/crew/BotComputer'
 import { Clock, GitBranch, ShieldCheck, Blocks, Sparkles } from 'lucide-react'
 import { newSketch, implement } from './sketch'
@@ -16,10 +32,13 @@ import EventBoard from './EventCanvas'
 import { appendBot, connect, layout, removeBot } from './eventGraph'
 import SimpleSelect from '../components/SimpleSelect'
 import { useConfirm } from '../components/ConfirmDialog'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   ArrowLeft,
+  CalendarClock,
+  List,
+  Plug,
   PencilRuler,
   Check,
   X,
@@ -35,7 +54,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { api } from '../api/client'
-import type { EventFlow as Flow, EventFlowResponse } from '../api/client/config'
+import type { EventFlow as Flow, EventFlowResponse, FlowExamples } from '../api/client/config'
 
 const events = [
   'pr.opened',
@@ -51,10 +70,9 @@ const events = [
   'ci.failed',
 ]
 const field = 'rounded-lg bg-bg border border-border px-3 py-2 w-full text-sm focus:border-accent'
-const button =
-  'inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 font-medium hover:bg-accent-subtle disabled:opacity-40 cursor-pointer disabled:cursor-default'
-const primary = button + ' bg-accent text-accent-fg hover:bg-accent-hover'
-const eventKey = (key: string) => 'flows.' + key.replace('.', '_')
+const actionSize = 'justify-center gap-2 rounded-lg px-3 py-2 font-medium'
+const createAction = ' flex-auto min-w-0 px-2 gap-1 sm:px-3 sm:gap-2'
+const button = actionSize + ' border-transparent hover:bg-accent-subtle disabled:opacity-40'
 const parseList = (s: string) =>
   s
     .split(',')
@@ -78,13 +96,31 @@ export function newFlow(bot: string): Flow {
   }
 }
 
+const sourceIcons = {
+  wake: Zap,
+  sketch: PencilRuler,
+  manual: Play,
+  webhook: Webhook,
+  schedule: CalendarClock,
+  composio: Plug,
+  github: GitPullRequest,
+  githubApp: GitPullRequest,
+  poll: GitPullRequest,
+} satisfies Record<Flow['source'], typeof Play>
+
 function Source({ source }: { source: Flow['source'] }) {
-  const Icon =
-    source === 'sketch' ? PencilRuler : source === 'manual' ? Play : source === 'webhook' ? Webhook : GitPullRequest
+  const Icon = sourceIcons[source]
   return <Icon size={18} />
 }
 
 function example(flow: Flow) {
+  if (flow.source === 'composio') return {
+    type: 'composio.trigger.message',
+    metadata: { trigger_slug: flow.event, connected_account_id: 'sample-account' },
+    data: {},
+  }
+  if (flow.source === 'wake') return { bot: flow.wakeBot, ref: 'sample-1' }
+  if (flow.source === 'schedule') return { scheduled_at: Math.floor(Date.now() / 1000) }
   const repo = { full_name: flow.repos[0] || 'org/repo' }
   const user = { type: 'User' }
   const labels = flow.labels.map((name) => ({ name }))
@@ -100,7 +136,7 @@ function example(flow: Flow) {
         'issue.labeled': 'labeled',
       } as Record<string, string>
     )[flow.event] || 'opened'
-  const item = { number: 42, user, labels }
+  const item = { number: 42, title: flow.name || flow.event, user, labels }
   const base = { repository: repo, sender: user, action }
   if (flow.source === 'webhook' || flow.source === 'manual') return { type: flow.event, id: 'sample-1', data: {} }
   if (flow.event === 'ci.failed')
@@ -135,7 +171,7 @@ function Clipboard({ value }: { value: string }) {
         value={value}
         onFocus={(e) => e.target.select()}
       />
-      <button
+      <Btn
         className={button}
         aria-label={t('flows.copy')}
         onClick={async () => {
@@ -148,7 +184,7 @@ function Clipboard({ value }: { value: string }) {
         }}
       >
         {status === 'ok' ? <Check size={16} /> : <Copy size={16} />}
-      </button>
+      </Btn>
       {status === 'error' && <ErrorNotice message={t('flows.error')} />}
     </div>
   )
@@ -181,17 +217,38 @@ export function Editor({
   refresh?: () => Promise<void>
   bots: Record<string, string>
   onBack: () => void
-  onSave: (flow: Flow, rotate: boolean) => Promise<EventFlowResponse | undefined>
+  onSave: (flow: Flow, rotate: boolean, authorizeAutonomy?: boolean) => Promise<EventFlowResponse | undefined>
 }) {
   const { t } = useTranslation()
   const { confirm, confirmDialog } = useConfirm()
-  const sources = ['github', 'poll', 'webhook', 'manual', 'composio', 'githubApp', 'schedule']
+  const sources = ['github', 'poll', 'webhook', 'manual', 'composio', 'githubApp', 'schedule', 'wake']
   const [flow, set] = useState(initial)
   const edits = useRef(0)
   const choices = events.slice(0, flow.source === 'poll' ? 2 : undefined)
   const sketch = flow.source === 'sketch'
-  const [node, select] = useState(initial.id || initial.source === 'sketch' ? -2 : 0)
-  const [sample, input] = useState('')
+  const narrow = useIsNarrowViewport()
+  const [node, setNode] = useState(narrow || initial.id || initial.source === 'sketch' ? -2 : 0)
+  const [returnStep, setReturnStep] = useState<number>()
+  const select = (next: number) => {
+    setReturnStep(undefined)
+    setNode(next)
+  }
+  const [outlineChoice, chooseOutline] = useState<boolean>()
+  const outline = !sketch && (outlineChoice ?? narrow)
+  const [after, insertAfter] = useState(1)
+  const [sample, setSample] = useState<string>()
+  const [examples, setExamples] = useState<FlowExamples>({})
+  const [simulation, report] = useState<EventFlowResponse>()
+  const scenario = useRef(0)
+  const invalidate = () => {
+    scenario.current++
+    report(undefined)
+    notify('')
+  }
+  const input = (text?: string) => {
+    invalidate()
+    setSample(text)
+  }
   const [feedback, notify] = useState('')
   const [busy, lock] = useState(false)
   const [secret, reveal] = useState('')
@@ -201,6 +258,10 @@ export function Editor({
   const accounts = data?.accounts || []
   const uniqueAccounts = [...new Map(accounts.map((a) => [a.id, a])).values()]
   const runs = data?.runs.filter((r) => r.flow === flow.id && r.revision === flow.revision) || []
+  const saved = data?.flows.find((item) => item.id === flow.id && item.revision === flow.revision)
+  const eventRun = saved && saved.source === flow.source && saved.event === flow.event &&
+    saved.triggerAccount === flow.triggerAccount && saved.wakeBot === flow.wakeBot &&
+    runs.find((run) => run.nodes && Object.keys(run.nodes).length)
   const latest =
     runs.find((r) => ['approval', 'waiting', 'running', 'failed', 'interrupted'].includes(r.status)) ||
     runs.find((r) => r.nodes && Object.keys(r.nodes).length)
@@ -217,16 +278,19 @@ export function Editor({
       if (s.kind === 'join') s = { ...s, inputs: s.inputs?.filter((n) => n !== (next.canvas?.parents[i] ?? i + 1)) }
       const parent = next.canvas?.parents[i] ?? i + 1
       const { branch, ...rest } = s
-      if (next.steps[parent - 2]?.kind !== 'condition') return rest
-      return {
-        ...rest,
-        branch:
-          branch ||
-          (next.canvas?.parents.some((p, j) => p === parent && j !== i && next.steps[j]?.branch === 'yes')
-            ? 'no'
-            : 'yes'),
-      }
+      const options = branchesFor(next.steps[parent - 2])
+      if (!options.length) return rest
+      if (branch && options.includes(branch)) return s
+      const free = options.find((id) => !next.steps.some((other, j) =>
+        j !== i && (next.canvas?.parents[j] ?? j + 1) === parent && other.branch === id))
+      return { ...rest, branch: free ?? options[0] }
     })
+    if (next.botRoutes) {
+      next.botRoutes = Object.fromEntries(Object.entries(next.botRoutes).filter(([id]) =>
+        next.steps.some((step) => step.bot === id)))
+    }
+    invalidate()
+    if (patch.steps || patch.source) setExamples({})
     edits.current++
     set(next)
     mark(true)
@@ -245,19 +309,57 @@ export function Editor({
     optionIcons: botNames.map((id) => botAvatar(id, 20)),
   }
   const canSave =
-    flow.name.trim() &&
+    flow.name.trim() && validRouting(flow) &&
     (!github || flow.repos.length) &&
+    (flow.source !== 'wake' || (flow.wakeBot && bots[flow.wakeBot] && flow.wakeCaller)) &&
     (flow.source !== 'composio' || (flow.event.trim() && flow.triggerAccount)) &&
-    flow.steps.every((s) => validStep(s, bots, accounts))
+    flow.steps.every((s, index) => validStep(s, bots, accounts) && (!s.onError || flow.steps.some((child, j) =>
+      (flow.canvas?.parents[j] ?? j + 1) === index + 2 && child.branch === 'failure')))
   const stepChange = (replacement: Flow['steps'][number]) =>
     update({ steps: flow.steps.map((s, i) => (i === node - 2 ? replacement : s)) })
   const graph = flow.canvas ?? layout(flow.steps.map((_, i) => i + 1))
+  const childrenFlows = (data?.flows || []).filter(
+    (f) => f.id !== flow.id && f.source === 'manual' && !f.steps.some((s) => s.kind === 'subflow'),
+  )
+  const others = flow.steps.map((_, i) => i + 2).filter((id) => id !== after)
+  const permitted = (kind: StepKind) => {
+    if (['bot', 'each', 'desktop'].includes(kind)) return !!botNames.length
+    if (kind === 'composio') return !!accounts.length
+    if (kind === 'join') return !!others.length
+    if (kind === 'subflow') return !!childrenFlows.length
+    return true
+  }
+  const sampleValue = sample ?? JSON.stringify(example(flow), null, 2)
+  const fields = useMemo(() => fieldOptions(sampleValue), [sampleValue])
+  const shortcuts = useMemo(() => quickPaths(fields), [fields])
+  const append = (kind: StepKind) => {
+    if (flow.steps.length >= 16 || !permitted(kind) || !graph.positions[after]) return
+    const added = createStep(kind, {
+      eventPath: shortcuts[0] ?? '',
+      bot: botNames[0] || '', parent: flow.steps[after - 2], extra: others, child: childrenFlows[0], account: accounts[0],
+    }, t)
+    update({ steps: [...flow.steps, added], canvas: appendBot(graph, after) })
+    select(flow.steps.length + 2)
+  }
+  const paths = branchesFor(step).filter((branch) => !flow.steps.some((s, index) =>
+    graph.parents[index] === node && s.branch === branch))
+  const addBranches = () => {
+    let canvas = graph
+    const steps = [...flow.steps]
+    for (const branch of paths) {
+      const name = branchName(step, branch, t)
+      const bot = botNames.find((id) => profiles.get(id)?.name === name) || botNames[0]
+      canvas = appendBot(canvas, node)
+      steps.push(bot ? { bot, prompt: '', branch } : { kind: 'approval', prompt: name, branch })
+    }
+    update({ canvas, steps })
+  }
   const blocks = [
     {
       kind: t('flows.trigger'),
-      title: t(eventKey(flow.source)),
+      title: t(flowLabelKey(flow.source)),
       icon: <Source source={flow.source} />,
-      detail: github ? t(eventKey(flow.event)) : flow.event || t('flows.trigger'),
+      detail: flow.source === 'wake' ? bots[flow.wakeBot ?? ''] : github ? t(flowLabelKey(flow.event)) : flow.event || t('flows.trigger'),
     },
     {
       kind: t('flows.filters'),
@@ -270,15 +372,15 @@ export function Editor({
     },
     ...flow.steps.map((s, i) => ({
       inputs: s.inputs,
-      kind: t('flows.step') + ' ' + (i + 1),
+      kind: t('flows.step') + ' ' + fmtNumber(i + 1),
       title:
-        s.kind && s.kind !== 'bot' ? t('flows.kind_' + s.kind) : profiles.get(s.bot || '')?.name || t('flows.botName'),
+        s.kind && s.kind !== 'bot' ? t(stepKey(s.kind)) : profiles.get(s.bot || '')?.name || t('flows.botName'),
       icon:
         s.bot && bots[s.bot] ? (
           botAvatar(s.bot, 20)
         ) : s.kind === 'wait' ? (
           <Clock size={18} />
-        ) : s.kind === 'condition' ? (
+        ) : s.kind === 'condition' || s.kind === 'decision' ? (
           <GitBranch size={18} />
         ) : s.kind === 'approval' ? (
           <ShieldCheck size={18} />
@@ -288,21 +390,35 @@ export function Editor({
           <Workflow size={18} />
         ),
       detail:
-        s.kind === 'join'
+        s.kind === 'kas' ? s.source?.split('/').pop() || t('flowOps.recipe') : s.kind === 'join'
           ? String(1 + (s.inputs?.length || 0)) + ' · ' + t('flows.inputData')
           : s.kind === 'subflow'
             ? data?.flows.find((f) => f.id === s.flow)?.name || t('flows.childFlow')
             : s.kind === 'wait'
-              ? s.seconds + ' s'
+              ? fmtUnit(s.seconds ?? 0, 'second')
               : s.kind === 'condition'
                 ? s.path + ' = ' + s.value
                 : s.kind === 'composio'
                   ? s.tool || t('flows.action')
-                  : s.prompt || t('flows.instructions'),
-      branch: s.branch ? t('flows.' + s.branch) : undefined,
-      status: dirty ? undefined : latest?.nodes?.[String(i + 2)]?.status,
+                  : s.key || s.arguments || s.prompt || t('flows.instructions'),
+      branch: s.branch ? branchName(flow.steps[graph.parents[i] - 2], s.branch, t) : undefined,
+      status: dirty || (node === -1 && simulation) ? undefined : latest?.nodes?.[String(i + 2)]?.status,
+      simulated: node === -1 ? simulation?.trace?.find((entry) => entry.node === i + 2)?.status : undefined,
     })),
   ]
+  const fullPanel = narrow && outline && !hidden && node !== -2
+  const viewport = useVisualViewport()
+  const editing = narrow && !hidden && node !== -2
+  const compact = editing && viewport.height < 640 && !pinchZoomed()
+  const pickStep = () => {
+    insertAfter(node >= 1 ? node : blocks.length - 1)
+    select(-5)
+  }
+  const addStep = (
+    <Btn disabled={flow.steps.length >= 16} onClick={pickStep} className="py-2">
+      <Plus size={15} />{t('flowOps.addStep')}
+    </Btn>
+  )
   const inputs = blocks.flatMap((_, i) =>
     i > 0 && (graph.parents[node - 2] === i || connect(graph, i, node) !== graph) ? [String(i)] : [],
   )
@@ -312,7 +428,24 @@ export function Editor({
     try {
       if (op === 'save' || op === 'rotate') {
         const submitted = edits.current
-        const result = await onSave(flow, op === 'rotate')
+        const automatic = flow.steps.filter((step) => step.automatic)
+        if (automatic.length && !(await confirm({
+          title: t('flowOps.authorize'),
+          body: <div className="grid gap-2">
+            <p>{t('flowOps.reviewAuto')}</p>
+            {automatic.map((s, i) => (
+              <div key={i} className="rounded-lg bg-bg p-3 text-sm break-all">
+                <strong>{s.bot && bots[s.bot]} · {accounts.find((a) => a.id === s.account && a.bot === s.bot)?.alias}</strong>
+                <p>{s.tool}</p>
+                <pre className="max-h-40 overflow-auto whitespace-pre-wrap">{s.arguments}</pre>
+              </div>
+            ))}
+            <p>{t('flowOps.autoScope')}</p>
+          </div>,
+          confirmLabel: t('flowOps.authorize'), primary: true, danger: false,
+        }))) return
+        if (submitted !== edits.current) return
+        const result = automatic.length ? await onSave(flow, op === 'rotate', true) : await onSave(flow, op === 'rotate')
         if (result?.flow) {
           const saved = result.flow
           const changed = submitted !== edits.current
@@ -325,7 +458,8 @@ export function Editor({
           if (result.secret) select(0)
         }
       } else {
-        const payload: unknown = JSON.parse(sample || JSON.stringify(example(flow)))
+        const version = scenario.current
+        const payload: unknown = JSON.parse(sample ?? JSON.stringify(example(flow)))
         const result = await api.eventFlows({
           op,
           flow,
@@ -333,7 +467,12 @@ export function Editor({
           revision: flow.revision,
           kind: kindFor(flow),
           sample: payload,
+          ...(op === 'preview' ? { examples } : {}),
         })
+        if (op === 'preview') {
+          if (scenario.current !== version) return
+          report(result)
+        }
         if (op === 'run') void refresh?.()
         notify(op === 'preview' && result.status === 'queued' ? 'matched' : result.status || 'error')
       }
@@ -358,25 +497,24 @@ export function Editor({
   const requestRun = async () => {
     hide(false)
     select(-1)
-    if (!busy && !dirty && (await confirm({ title: t('flows.runHelp'), confirmLabel: t('flows.run') })))
+    if (!busy && !dirty && (await confirm({ title: t('flows.run'), body: t('flows.runHelp'), confirmLabel: t('flows.run') })))
       void activate('run')
   }
-  const sampleValue = sample || JSON.stringify(example(flow), null, 2)
   return (
-    <div className="flex flex-col h-full min-h-0 text-sm">
+    <FlowEditorFrame editing={editing} compact={compact}>
       {confirmDialog}
       {!hidden && (
         <>
           <header className="flex items-center gap-2 flex-wrap p-3 border-b border-border">
-            <button
+            <Btn
               aria-label={t('flows.back')}
               className={button}
               onClick={async () => {
-                if (!dirty || (await confirm({ title: t('flows.discard'), confirmLabel: t('flows.back') }))) onBack()
+                if (!dirty || (await confirm({ title: t('flows.back'), body: t('flows.discard'), confirmLabel: t('flows.back') }))) onBack()
               }}
             >
               <ArrowLeft size={18} />
-            </button>
+            </Btn>
             <input
               aria-label={t('flows.name')}
               className="font-semibold text-base px-2 flex-1 min-w-32"
@@ -398,7 +536,7 @@ export function Editor({
               </label>
             )}
             {flow.id && (
-              <button
+              <Btn
                 className={button}
                 disabled={busy || dirty}
                 onClick={async () => {
@@ -413,49 +551,65 @@ export function Editor({
                 }}
               >
                 {t('flows.versions')}
-              </button>
+              </Btn>
             )}
+            {!sketch && (
+              <Btn
+                className="gap-1.5 py-2"
+                onClick={() => {
+                  if (node === -5) select(-2)
+                  chooseOutline(!outline)
+                }}
+              >
+                {outline ? <Workflow size={15} /> : <List size={15} />}
+                {t(outline ? 'flowOps.showBoard' : 'flowOps.showSteps')}
+              </Btn>
+            )}
+            {!sketch && !outline && addStep}
             {botNames.length > 0 && (
-              <button
+              <Btn
                 className={button}
                 aria-label={t('flows.suggest')}
                 title={t('flows.suggest')}
                 onClick={() => select(-3)}
               >
                 <Sparkles size={16} />
-              </button>
+              </Btn>
             )}
             {!sketch && (
-              <button className={button} onClick={() => select(-1)}>
+              <Btn className={button} onClick={() => select(-1)}>
                 <Play size={15} />
                 {t('flows.test')}
-              </button>
+              </Btn>
             )}
-            <button disabled={!canSave || busy} className={primary} onClick={() => void activate('save')}>
+            <Btn disabled={!canSave || busy} primary className={actionSize} onClick={() => void activate('save')}>
               {t(proposal ? 'flows.acceptProposal' : 'flows.save')}
-            </button>
+            </Btn>
           </header>
           {latest && !dirty && refresh && (
             <details key={latest.id} className="px-5 py-2 max-h-64 overflow-auto border-b border-border shrink-0">
               <summary className="cursor-pointer text-accent">
-                #{latest.id} · {t(eventKey(latest.status))}
+                #{latest.id} · {t(flowLabelKey(latest.status))}
               </summary>
               <RunSteps run={latest} refresh={refresh} />
             </details>
           )}
           {feedback === 'error' || feedback === 'invalidJson' ? (
-            <ErrorNotice message={t(eventKey(feedback))} />
+            <ErrorNotice message={t(flowLabelKey(feedback))} />
           ) : (
             feedback && (
               <div className="px-5 py-2 bg-accent-subtle" role="status">
-                {t(eventKey(feedback))}
+                {t(flowLabelKey(feedback))}
               </div>
             )
           )}
         </>
       )}
-      <div className="flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden">
-        <div className="min-w-0 flex-1 min-h-0 relative">
+      <div className={compact ? 'min-w-0' : 'flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden'}>
+        <div hidden={fullPanel} className={compact ? 'relative h-64' : 'min-w-0 flex-1 min-h-0 relative'}>
+          {outline ? (
+            <FlowOutline blocks={blocks} parents={graph.parents} selected={node} open={select} add={pickStep} />
+          ) : (
           <EventBoard
             runTrigger={requestRun}
             removeStep={removeStep}
@@ -498,20 +652,37 @@ export function Editor({
               select(flow.steps.length + 2)
             }}
           />
+          )}
         </div>
         {!hidden && node !== -2 && (
           <aside
             key={node}
-            className="relative border-t md:border-t-0 md:border-l border-border p-5 overflow-auto bg-card md:w-[340px] max-h-[44%] md:max-h-none shrink-0"
+            className={'relative min-h-0 border-border bg-card ' + (compact
+              ? 'w-full px-3 pb-5' + (fullPanel ? '' : ' border-t pt-5')
+              : fullPanel
+                ? 'overflow-auto flex-1 w-full px-3 pb-5'
+                : 'overflow-auto border-t md:border-t-0 md:border-l p-5 md:w-[clamp(340px,31vw,448px)] max-h-[55%] md:max-h-none shrink-0')}
           >
-            <button
-              className="absolute top-3 right-3 p-2 rounded-lg hover:bg-bg-hover"
-              aria-label={t('flows.closePanel')}
-              onClick={() => select(-2)}
-            >
-              <X size={16} />
-            </button>
+            {fullPanel ? (
+              <div className={'bg-card py-2 flex flex-wrap gap-2 justify-between items-center border-b border-border mb-3' + (compact ? '' : ' sticky top-0 z-10')}>
+                <Btn className="py-2 border-transparent" onClick={() => select(-2)}>
+                  <ArrowLeft size={16} />{t('flowOps.showSteps')}
+                </Btn>
+                {node >= 1 && addStep}
+              </div>
+            ) : (
+              <Btn
+                className="absolute top-3 right-3 p-2 rounded-lg border-transparent"
+                aria-label={t('flows.closePanel')}
+                onClick={() => select(-2)}
+              >
+                <X size={16} />
+              </Btn>
+            )}
             <div className="grid gap-4 [&_label]:grid [&_label]:gap-2">
+              {node === -5 && (
+                <StepPicker parent={blocks[after]?.kind} choose={append} permitted={permitted} />
+              )}
               {node === -4 && (
                 <>
                   <h2>{t('flows.versions')}</h2>
@@ -519,11 +690,13 @@ export function Editor({
                   {versions?.map((version, i) => (
                     <div className="border-b border-border py-2 grid gap-1" key={i}>
                       <strong>{version.flow.name}</strong>
-                      {new Date(version.created * 1000).toLocaleString()}
-                      <button
+                      {fmtDateTimeNumeric(version.created * 1000)}
+                      <Btn
                         className={button}
                         onClick={() => {
                           edits.current++
+                          invalidate()
+                          setExamples({})
                           set({ ...version.flow, revision: flow.revision, active: false })
                           mark(true)
                           review(true)
@@ -532,7 +705,7 @@ export function Editor({
                         }}
                       >
                         {t('flows.restore')}
-                      </button>
+                      </Btn>
                     </div>
                   ))}
                 </>
@@ -557,13 +730,13 @@ export function Editor({
                     </div>
                   ))}
                   {!!history.length && (
-                    <button className={button} onClick={() => talk([])}>
+                    <Btn className={button} onClick={() => talk([])}>
                       {t('flows.clearTalk')}
-                    </button>
+                    </Btn>
                   )}
                   <label>
                     {t('flows.suggestRequest')}
-                    <textarea
+                    <textarea aria-label={t('flows.suggestRequest')}
                       className={field}
                       rows={4}
                       maxLength={3000}
@@ -573,9 +746,10 @@ export function Editor({
                   </label>
                   <div className="flex gap-2">
                     {['discuss', 'propose'].map((op) => (
-                      <button
+                      <Btn
                         key={op}
-                        className={op === 'discuss' ? button : primary}
+                        primary={op === 'propose'}
+                        className={op === 'discuss' ? button : actionSize}
                         disabled={busy || !request.trim() || (op === 'propose' && github && !flow.repos.length)}
                         onClick={async () => {
                           lock(true)
@@ -607,7 +781,7 @@ export function Editor({
                         }}
                       >
                         {t(op === 'discuss' ? 'flows.discuss' : 'flows.makePlan')}
-                      </button>
+                      </Btn>
                     ))}
                   </div>
                 </>
@@ -620,12 +794,14 @@ export function Editor({
                     <SimpleSelect
                       aria-label={t('flows.source')}
                       options={sources}
-                      optionLabels={sources.map((x) => t(eventKey(x)))}
+                      optionLabels={sources.map((x) => t(flowLabelKey(x)))}
                       value={flow.source}
                       onChange={(value) => {
                         const source = value as Flow['source']
                         update({
                           source,
+                          wakeBot: source === 'wake' ? botNames[0] : undefined,
+                          wakeCaller: source === 'wake' ? 'owner' : undefined,
                           minutes: source === 'schedule' ? 60 : undefined,
                           triggerAccount: source === 'composio' ? uniqueAccounts[0]?.id : undefined,
                           installation: source === 'githubApp' ? '' : undefined,
@@ -635,14 +811,20 @@ export function Editor({
                           branch: '',
                           labels: [],
                         })
-                        input('')
+                        input()
                       }}
                     />
                   </label>
+                  {flow.source === 'wake' && (
+                    <WakeFields bot={flow.wakeBot ?? ''} caller={flow.wakeCaller ?? ''} bots={bots} update={(patch) => {
+                      update(patch)
+                      input()
+                    }} />
+                  )}
                   {flow.source === 'schedule' && (
                     <label>
                       {t('flows.interval')}
-                      <input
+                      <input aria-label={t('flows.interval')}
                         className={field}
                         type="number"
                         min={1}
@@ -673,11 +855,11 @@ export function Editor({
                         <SimpleSelect
                           aria-label={t('flows.eventName')}
                           options={choices}
-                          optionLabels={choices.map((x) => t(eventKey(x)))}
+                          optionLabels={choices.map((x) => t(flowLabelKey(x)))}
                           value={flow.event}
                           onChange={(value) => {
                             update({ event: value, branch: '', labels: [] })
-                            input('')
+                            input()
                           }}
                         />
                       </label>
@@ -733,22 +915,22 @@ export function Editor({
                             <>
                               <strong>{t('flows.secret')}</strong>
                               <Clipboard value={secret} />
-                              <button className={button} onClick={() => reveal('')}>
+                              <Btn className={button} onClick={() => reveal('')}>
                                 {t('flows.hide')}
-                              </button>
+                              </Btn>
                             </>
                           )}
                           {flow.source !== 'composio' && (
-                            <button
+                            <Btn
                               className={button}
                               disabled={busy}
                               onClick={async () => {
-                                if (await confirm({ title: t('flows.rotateConfirm'), confirmLabel: t('flows.rotate') }))
+                                if (await confirm({ title: t('flows.rotate'), body: t('flows.rotateConfirm'), confirmLabel: t('flows.rotate') }))
                                   void activate('rotate')
                               }}
                             >
                               {t('flows.rotate')}
-                            </button>
+                            </Btn>
                           )}
                         </>
                       ) : (
@@ -756,6 +938,8 @@ export function Editor({
                       )}
                     </div>
                   )}
+                  <RouteFields value={flow.routing} onChange={(routing) => update({ routing })} />
+                  <BudgetFields value={flow.budget} onChange={(budget) => update({ budget })} />
                 </>
               )}
               {node === 1 && (
@@ -831,7 +1015,7 @@ export function Editor({
               {step && (
                 <>
                   <h2 className="font-semibold text-base">
-                    {t('flows.step')} {node - 1}
+                    {t('flows.step')} {fmtNumber(node - 1)}
                   </h2>
                   <label>
                     {t('flows.inputFrom')}
@@ -847,59 +1031,82 @@ export function Editor({
                       onChange={(value) => update({ canvas: connect(graph, Number(value), node) })}
                     />
                   </label>
-                  <StepFields
-                    extra={inputs.map(Number).filter((i) => i > 1 && i !== graph.parents[node - 2])}
-                    childrenFlows={(data?.flows || []).filter(
-                      (f) => f.id !== flow.id && f.source === 'manual' && !f.steps.some((s) => s.kind === 'subflow'),
-                    )}
-                    step={step}
-                    botOptions={botOptions}
-                    accounts={accounts}
-                    change={stepChange}
-                  />
+                  <FlowEventSource key={node} compact={compact} fields={fields} edit={() => {
+                    setReturnStep(node)
+                    setNode(-1)
+                  }}>
+                    <StepFields
+                      shortcuts={shortcuts}
+                      parent={flow.steps[graph.parents[node - 2] - 2]}
+                      addBranches={paths.length && paths.length + flow.steps.length <= 16 ? addBranches : undefined}
+                      extra={inputs.map(Number).filter((i) => i > 1 && i !== graph.parents[node - 2])}
+                      childrenFlows={childrenFlows}
+                      step={step}
+                      botOptions={botOptions}
+                      accounts={accounts}
+                      change={stepChange}
+                    />
+                  </FlowEventSource>
+                  {step.bot && (!step.kind || ['bot', 'each', 'desktop'].includes(step.kind)) && (
+                    <RouteFields value={flow.botRoutes?.[step.bot]} bot={bots[step.bot]} onChange={(policy) => {
+                      if (!step.bot) return
+                      const botRoutes = { ...flow.botRoutes }
+                      if (policy) botRoutes[step.bot] = policy
+                      else delete botRoutes[step.bot]
+                      update({ botRoutes })
+                    }} />
+                  )}
                   {step.bot && bots[step.bot] && (
                     <>
-                      <button className={button} onClick={() => watch(!desktop)}>
+                      <Btn className={button} onClick={() => watch(!desktop)}>
                         {t('botDesktop.tab')}
-                      </button>
+                      </Btn>
                       {desktop && <BotComputer key={step.bot} name={bots[step.bot]} compact />}
                     </>
                   )}
                   <div className="flex gap-2">
-                    <button
+                    <Btn
                       disabled={flow.steps.length === 1 || graph.locked?.includes(String(node))}
                       className={button}
                       onClick={() => removeStep(node)}
                     >
                       <Trash2 size={15} />
                       {t('flows.remove')}
-                    </button>
+                    </Btn>
                   </div>
                 </>
               )}
               {node === -1 && (
                 <>
+                  {returnStep !== undefined && flow.steps[returnStep - 2] && (
+                    <Btn className="justify-self-start" onClick={() => select(returnStep)}>
+                      {t('flowOps.backStep', { step: fmtNumber(returnStep - 1) })}
+                    </Btn>
+                  )}
                   <label>
                     {t('flows.sample')}
                     <textarea
                       aria-label={t('flows.sample')}
-                      rows={13}
-                      className={field + ' font-mono text-xs'}
+                      rows={6}
+                      className={field + ' font-mono'}
                       value={sampleValue}
                       onChange={(e) => input(e.target.value)}
                     />
                   </label>
-                  <button className={button} onClick={() => input('')}>
+                  <Btn className={button} onClick={() => input()}>
                     {t('flows.reset')}
-                  </button>
-                  <button className={primary} disabled={busy || !canSave} onClick={() => void activate('preview')}>
-                    {t('flows.preview')}
-                  </button>
-                  <p className="text-xs text-muted">{t('flows.runHelp')}</p>
-                  <button className={button + ' border border-border'} disabled={busy || dirty} onClick={requestRun}>
+                  </Btn>
+                  {eventRun && <EventShape key={eventRun.id} run={eventRun.id} apply={input} />}
+                  <FlowSimulator flow={flow} examples={examples} report={simulation} disabled={busy || !canSave}
+                    change={(values) => {
+                      invalidate()
+                      setExamples(values)
+                    }} run={() => void activate('preview')} />
+                  <p className="border-t border-border pt-4 text-sm text-muted">{t('flows.runHelp')}</p>
+                  <Btn className={button + ' border border-border'} disabled={busy || dirty} onClick={requestRun}>
                     <Play size={15} />
                     {t('flows.run')}
-                  </button>
+                  </Btn>
                 </>
               )}
               {!botNames.length && <p>{t('flows.noBot')}</p>}
@@ -907,17 +1114,18 @@ export function Editor({
           </aside>
         )}
       </div>
-    </div>
+    </FlowEditorFrame>
   )
 }
 
 export default function EventFlows() {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const { confirm, confirmDialog } = useConfirm()
   const { data: roster = [] } = useQuery(membersRosterQuery)
   const { data, isError, refresh: invalidate } = useFlowList()
   const [draft, edit] = useState<Flow>()
-  const [history, view] = useState(false)
+  const [section, view] = useState(new URLSearchParams(window.location.search).has('operations') ? 'operations' : 'library')
+  const [initialBot] = useState(() => new URLSearchParams(window.location.search).get('operations') || '')
   const [error, fail] = useState(false)
   const refresh = async () => {
     fail(false)
@@ -943,55 +1151,69 @@ export default function EventFlows() {
         data={data}
         refresh={refresh}
         onBack={() => edit(undefined)}
-        onSave={async (flow, rotate) => api.eventFlows({ op: rotate ? 'rotate' : 'save', flow })}
+        onSave={async (flow, rotate, authorizeAutonomy) => api.eventFlows({ op: rotate ? 'rotate' : 'save', flow, authorizeAutonomy })}
       />
     )
   return (
     <div className="h-full overflow-auto text-sm">
-      <div className="max-w-5xl mx-auto p-5 md:p-8 grid gap-5">
+      <div className="max-w-5xl mx-auto p-3 sm:p-5 md:p-8 grid grid-cols-1 gap-5 [overflow-wrap:anywhere]">
         {confirmDialog}
         <header className="flex items-center justify-between gap-3 flex-wrap">
-          <h1 className="flex gap-3 items-center text-xl font-semibold">
+          <h1 className="flex gap-3 items-center min-w-0 flex-1 text-xl font-semibold">
             <Workflow className="text-accent" />
             {t('pages.capabilitiesPage.workflows_label')}
           </h1>
-          <button
-            className={button + ' ml-auto border border-border'}
-            disabled={!data}
-            onClick={() => edit(newSketch(t('flows.untitled')))}
-          >
-            <PencilRuler size={16} />
-            {t('flows.blank')}
-          </button>
-          <button
-            className={primary}
-            disabled={!data}
-            onClick={() => edit(newFlow(Object.keys(data?.bots || {})[0] || ''))}
-          >
-            <Plus size={16} />
-            {t('flows.new')}
-          </button>
+          <Btn className={button + ' ml-auto sm:ml-0 sm:order-last'} aria-label={t('flows.refresh')} onClick={() => void refresh()}>
+            <RefreshCw size={15} />
+          </Btn>
+          <div className="flex w-full gap-2 sm:w-auto">
+            <Btn
+              className={button + createAction + ' border border-border'}
+              disabled={!data}
+              onClick={() => edit(newSketch(t('flows.untitled')))}
+            >
+              <PencilRuler className="shrink-0" size={16} />
+              {t('flows.blank')}
+            </Btn>
+            <Btn
+              primary
+              className={actionSize + createAction}
+              disabled={!data}
+              onClick={() => edit(newFlow(Object.keys(data?.bots || {})[0] || ''))}
+            >
+              <Plus className="shrink-0" size={16} />
+              {t('flows.new')}
+            </Btn>
+          </div>
         </header>
-        <nav className="flex gap-1 border-b border-border pb-2">
-          {[false, true].map((v) => (
-            <button
-              key={String(v)}
-              className={button + (history === v ? ' bg-accent-subtle text-accent' : ' text-muted')}
+        <nav
+          aria-label={t('pages.capabilitiesPage.workflows_label')}
+          className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1 border-b border-border pb-2"
+        >
+          {([
+            ['library', 'flows.library'],
+            ['operations', 'flowOps.operations'],
+            ['analytics', 'flowOps.analytics'],
+            ['history', 'flows.history'],
+          ] as const).map(([v, label]) => (
+            <Btn
+              key={v}
+              aria-pressed={section === v}
+              className={button + ' min-w-0 px-1.5 sm:px-3' + (section === v ? ' bg-accent-subtle text-accent' : ' text-muted')}
               onClick={() => view(v)}
             >
-              {t(v ? 'flows.history' : 'flows.library')}
-            </button>
+              {t(label)}
+            </Btn>
           ))}
-          <button className={button + ' ml-auto'} aria-label={t('flows.refresh')} onClick={() => void refresh()}>
-            <RefreshCw size={15} />
-          </button>
         </nav>
         {(error || isError) && <ErrorNotice message={t('flows.error')} askAgent />}
         {data && !data.enabled && <p>{t('flows.off')}</p>}
-        {data && !history && !flows.length && (
+        {data && section === 'analytics' && <FlowAnalytics data={data} edit={edit} />}
+        {data && section === 'operations' && <FlowOperations data={data} initialBot={initialBot} edit={edit} refresh={refresh} />}
+        {data && section === 'library' && !flows.length && (
           <div className="grid sm:grid-cols-3 gap-3">
             {['pr.opened', 'pr.merged', 'webhook'].map((e) => (
-              <button
+              <Btn
                 key={e}
                 className="grid gap-3 rounded-xl border border-border bg-card p-5 hover:border-accent text-left"
                 onClick={() =>
@@ -999,41 +1221,45 @@ export default function EventFlows() {
                     ...newFlow(Object.keys(data.bots)[0] || ''),
                     source: e === 'webhook' ? 'webhook' : 'github',
                     event: e === 'webhook' ? '' : e,
-                    name: t(eventKey(e)),
+                    name: t(flowLabelKey(e)),
                   })
                 }
               >
                 <span className="text-accent">{e === 'webhook' ? <Webhook /> : <GitPullRequest />}</span>
-                <strong>{t(eventKey(e))}</strong>
+                <strong>{t(flowLabelKey(e))}</strong>
                 <span className="text-xs text-muted">{t('flows.template')}</span>
-              </button>
+              </Btn>
             ))}
           </div>
         )}
         {data &&
-          !history &&
+          section === 'library' &&
           flows.map((f) => (
-            <div key={f.id} className="flex items-center gap-3 border-b border-border pb-4">
+            <div
+              key={f.id}
+              className="grid grid-cols-[auto_minmax(0,1fr)_auto] sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 border-b border-border pb-4"
+            >
               <Source source={f.source} />
-              <button className="text-left flex-1 min-w-0" onClick={() => edit(f)}>
-                <strong className="block truncate">{f.name}</strong>
+              <Btn className="block text-left min-w-0 p-0 border-0 hover:bg-transparent hover:text-accent" onClick={() => edit(f)}>
+                <strong id={'flow-name-' + f.id} className="line-clamp-2 sm:block sm:truncate">{f.name}</strong>
                 <span className="text-muted block truncate mt-1">
                   {f.source === 'sketch' ? (
                     t('flows.sketch')
                   ) : (
                     <>
-                      {f.source === 'github' || f.source === 'poll' ? t(eventKey(f.event)) : t(eventKey(f.source))} →{' '}
+                      {f.source !== 'manual' && (
+                        (f.source === 'github' || f.source === 'poll' ? t(flowLabelKey(f.event)) : t(flowLabelKey(f.source))) + ' → '
+                      )}
                       {f.steps
                         .map((s) =>
-                          s.bot ? profiles.get(s.bot)?.name || t('flows.botName') : t('flows.kind_' + s.kind),
+                          s.bot ? profiles.get(s.bot)?.name || t('flows.botName') : t(stepKey(s.kind || 'bot')),
                         )
                         .join(' → ')}
                     </>
                   )}
                 </span>
-              </button>
-              {f.id && data.errors[f.id] && <ErrorNotice message={t('flows.pollError')} askAgent />}
-              <span className={f.active ? 'text-ok-text' : 'text-muted'}>
+              </Btn>
+              <span className={'col-start-2 row-start-2 text-xs sm:col-start-auto sm:row-start-auto sm:text-sm ' + (f.active ? 'text-ok-text' : 'text-muted')}>
                 {t(
                   f.source === 'sketch'
                     ? 'flows.draftBoard'
@@ -1044,11 +1270,16 @@ export default function EventFlows() {
                         : 'flows.paused',
                 )}
               </span>
-              <button
+              <Btn
                 className={button}
                 aria-label={t('flows.remove')}
+                aria-describedby={'flow-name-' + f.id}
                 onClick={async () => {
-                  if (await confirm({ title: t('flows.deleteConfirm'), confirmLabel: t('flows.remove') })) {
+                  if (await confirm({
+                    title: t('flows.remove'),
+                    body: <><p>{t('flows.deleteConfirm')}</p><strong className="block mt-2 [overflow-wrap:anywhere]">{f.name}</strong></>,
+                    confirmLabel: t('flows.remove'),
+                  })) {
                     try {
                       await api.eventFlows({ op: 'remove', id: f.id, revision: f.revision })
                       await refresh()
@@ -1059,32 +1290,25 @@ export default function EventFlows() {
                 }}
               >
                 <Trash2 size={16} />
-              </button>
+              </Btn>
+              {f.id && data.errors[f.id] && (
+                <div className="col-span-full"><ErrorNotice message={t('flows.pollError')} askAgent /></div>
+              )}
             </div>
           ))}
-        {data && history && !data.runs.length && <p className="text-muted">{t('flows.empty')}</p>}
+        {data && section === 'history' && !data.runs.length && <p className="text-muted">{t('flows.empty')}</p>}
         {data &&
-          history &&
+          section === 'history' &&
           data.runs.map((r) => (
-            <details key={r.id} className="pb-3 border-b border-border">
-              <summary className="cursor-pointer">
-                <span className="inline-flex gap-2 flex-wrap items-center">
-                  <Zap size={14} className="text-accent" />
-                  <strong>{flows.find((f) => f.id === r.flow)?.name}</strong>
-                  {r.ref === 'manual' ? t('flows.manual') : r.ref}
-                  <span className="text-muted">{new Date(r.created * 1000).toLocaleString(i18n.language)}</span>
-                  <span className={r.status === 'completed' ? 'text-ok-text' : 'text-accent'}>
-                    {t(eventKey(r.status))}
-                  </span>
-                </span>
-              </summary>
+            <details key={r.id} className="group/run pb-3 border-b border-border">
+              <FlowRunSummary run={r} name={flows.find((f) => f.id === r.flow)?.name} />
               <p className="mt-3 whitespace-pre-wrap break-words">
                 {r.step > 0 && (
                   <strong>
-                    {t('flows.step')} {r.step} ·{' '}
+                    {t('flows.step')} {fmtNumber(r.step)} ·{' '}
                   </strong>
                 )}
-                {r.result || t(eventKey(r.status))}
+                {r.result || t(flowLabelKey(r.status))}
               </p>
               <RunSteps run={r} refresh={refresh} askAgent />
             </details>

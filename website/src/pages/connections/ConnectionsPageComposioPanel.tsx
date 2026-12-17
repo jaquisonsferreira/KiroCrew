@@ -110,10 +110,10 @@ function AppCard(props: CardProps) {
         <img src={row.logo} alt="" aria-hidden="true" width={20} height={20} loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} /> :
         <span className="rounded bg-bg-hover px-1.5 text-xs">{name[0]}</span>}
       <h3 className="min-w-0 flex-1 text-[14px] font-semibold text-text-strong">
-        <button type="button" className="inline-flex max-w-full items-center gap-1 hover:text-accent"
+        <Btn type="button" className="max-w-full gap-1 p-0 border-0 text-inherit text-sm hover:text-accent hover:bg-transparent"
           aria-expanded={open} onClick={() => setExpanded(!open)}>
           <span className="truncate">{name}</span><ChevronDown className={`size-3.5 shrink-0 ${open ? 'rotate-180' : ''}`} />
-        </button>
+        </Btn>
       </h3>
       <span className="rounded-md bg-accent-subtle px-2 py-0.5 text-[11px] font-medium text-accent">{t('composio.source')}</span>
       {!!row.accounts?.length && <span className="text-xs text-muted">{row.accounts.length}</span>}
@@ -287,10 +287,10 @@ export function useComposioGallery(enabled: boolean, search: string, hash = '') 
     </>}
     {data && !data.configured && <span className="text-muted">{t('composio.setup')}{' '}<a className="underline" href="/settings/secrets">{t('settings.tabs.secrets.label')}</a></span>}
     {error && <span role="alert" className="text-danger">{t('composio.error')}</span>}
-    <button type="button" className="ml-auto rounded p-1 text-muted hover:text-accent" disabled={busy}
+    <Btn type="button" className="ml-auto rounded border-transparent p-1 text-muted hover:text-accent" disabled={busy}
       aria-label={t('composio.refresh')} title={t('composio.refresh')} onClick={() => void refresh(undefined,true)}>
       <RefreshCw className={`size-4 ${busy ? 'animate-spin' : ''}`} />
-    </button>
+    </Btn>
   </div>
   return {toolbar, count: rows.length, hideNative: enabled && !!data?.configured && filter !== 'all',
     busy, connected: active.map(card), cards: available.slice(0,limit).map(card),

@@ -48,7 +48,10 @@ beforeEach(() => {
 // fake the clock with no finally of their own, and a case that times out never
 // reaches its finally, so the next case would otherwise inherit fake timers (or
 // React Query's microtask scheduler).
-afterEach(realCreateClock)
+afterEach(() => {
+  realCreateClock()
+  vi.resetAllMocks()
+})
 
 describe('MembersPage side panel (Dashboard / Work log / Notes / Schedules) and edit jump', () => {
   it('a starred:true frame flips the Starred filter count and membership at page level without a roster refetch', async () => {
@@ -429,13 +432,13 @@ describe('MembersPage side panel (Dashboard / Work log / Notes / Schedules) and 
     expect(classes()).not.toContain('md:flex')
   })
 
-  it('the side panel has Dashboard, Sessions, Desktop and Workspace as its standing tabs', async () => {
+  it('the side panel has Dashboard, Sessions, Desktop, Workflows and Workspace as its standing tabs', async () => {
     await renderPage([row({ bound: true, slot_key: 'member-oncall' })])
     fireEvent.click(await rosterRow('oncall'))
     await screen.findByTestId('member-dashboard')
 
     const leading = within(screen.getByTestId('side-panel-leading-tabs')).getAllByRole('tab')
-    expect(leading.map((t) => t.getAttribute('aria-label'))).toEqual(['Dashboard', 'Sessions', 'Desktop'])
+    expect(leading.map((t) => t.getAttribute('aria-label'))).toEqual(['Dashboard', 'Sessions', 'Desktop', 'Workflows'])
     // Dashboard stays first and is the tab the panel opens on.
     expect(leading[0]).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tab', { name: 'Workspace' })).toBeInTheDocument()
@@ -444,6 +447,54 @@ describe('MembersPage side panel (Dashboard / Work log / Notes / Schedules) and 
     expect(screen.queryByRole('tab', { name: 'Schedules' })).toBeNull()
     // Side Chat remains dynamic rather than standing.
     expect(screen.queryByRole('tab', { name: 'Side Chat' })).toBeNull()
+  })
+
+  it.each(['Workflows', 'Sessions', 'Desktop'])('keeps %s selected when the first thread confirms after a click', async (name) => {
+    vi.mocked(api.eventFlows).mockResolvedValue({ bots: { oncall: 'oncall' }, flows: [], errors: {}, runs: [], enabled: true })
+    vi.mocked(api.botComputer).mockResolvedValue({ running: false, manual: false, contexts: { local: 'local' } })
+    type Thread = Awaited<ReturnType<typeof api.memberThread>>
+    let confirm!: (thread: Thread) => void
+    const pending = new Promise<Thread>((resolve) => { confirm = resolve })
+    await renderPage([row({ bound: true, slot_key: 'member-oncall' })])
+    vi.mocked(api.memberThread).mockReturnValue(pending)
+    fireEvent.click(await rosterRow('oncall'))
+    fireEvent.click(await screen.findByRole('tab', { name }))
+    expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('tab', { name: 'Workspace' })).toBeNull()
+    await act(async () => { confirm({ slot_key: 'member-oncall', slug: 'oncall', member: 'oncall' }) })
+    await screen.findByRole('tab', { name: 'Workspace' })
+    expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('never shows another bot’s early workflow choice while its own thread is opening', async () => {
+    vi.mocked(api.eventFlows).mockResolvedValue({ bots: { oncall: 'oncall', research: 'research' }, flows: [], errors: {}, runs: [], enabled: true })
+    localStorage.setItem(ROSTER_KEEP_OPEN_KEY, '1')
+    await renderPage([
+      row({ name: 'oncall', slug: 'oncall', bound: true, slot_key: 'member-oncall' }),
+      row({ name: 'research', slug: 'research', bound: true, slot_key: 'member-research' }),
+    ])
+    vi.mocked(api.memberThread).mockImplementation(() => new Promise(() => undefined))
+    fireEvent.click(await rosterRow('oncall'))
+    fireEvent.click(await screen.findByRole('tab', { name: 'Workflows' }))
+    expect(await screen.findByRole('link', { name: 'Operations' })).toHaveAttribute('href', '/event-flows?operations=oncall')
+    fireEvent.click(await rosterRow('research'))
+    await waitFor(() => expect(screen.getByTestId('member-identity-pill')).toHaveTextContent('research'))
+    expect(screen.getByRole('tab', { name: 'Dashboard' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('link', { name: 'Operations' })).toBeNull()
+  })
+
+  it('loads bot workflows on demand and opens operations scoped to that bot', async () => {
+    const list = vi.mocked(api.eventFlows).mockResolvedValue({
+      bots: { 'id/1': 'oncall' }, flows: [], errors: {}, runs: [], enabled: true,
+    })
+    await renderPage([row({ bound: true, slot_key: 'member-oncall' })])
+    fireEvent.click(await rosterRow('oncall'))
+    await screen.findByTestId('member-dashboard')
+    expect(list).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('tab', { name: 'Workflows' }))
+    expect(await screen.findByRole('link', { name: 'Operations' })).toHaveAttribute('href', '/event-flows?operations=id%2F1')
+    expect(list).toHaveBeenCalledExactlyOnceWith({ op: 'list' })
+    expect(screen.getByRole('link', { name: /New workflow/ })).toHaveAttribute('href', '/event-flows?bot=id%2F1')
   })
 
   it('opens the active bot desktop on demand and leaves it running on tab change', async () => {
@@ -1191,7 +1242,7 @@ describe('MembersPage side panel (Dashboard / Work log / Notes / Schedules) and 
     expect(navigateSpy).not.toHaveBeenCalled()
   })
 
-  it('withholds the unfed views, Command Center, Artifacts, Subagents, Workflows, Git and diagnostics: Dashboard + Workspace stand', async () => {
+  it('keeps bot workflows in the strip and withholds the chat workflow and diagnostic views from the menu', async () => {
     // The set is the contract: every view fed by ChatPage-owned transcript
     // indexes plus the session Summary (MEMBERS_UNFED_VIEWS), the chat page's
     // Command Center (the Dashboard tab is the one dashboard entrance here),
@@ -1213,7 +1264,7 @@ describe('MembersPage side panel (Dashboard / Work log / Notes / Schedules) and 
       [...(Object.keys(VIEW_DATA_SOURCE) as string[]), 'terminal', 'app'].sort(),
     )
     expect(MEMBERS_UNCONFIRMED_WITHHELD_VIEWS).toEqual(expect.arrayContaining([...MEMBERS_WITHHELD_VIEWS]))
-    expect(CREW_PANEL_TAB_IDS).toEqual([CREW_DASHBOARD_TAB_ID, CREW_SESSIONS_TAB_ID, 'crew-desktop'])
+    expect(CREW_PANEL_TAB_IDS).toEqual([CREW_DASHBOARD_TAB_ID, CREW_SESSIONS_TAB_ID, 'crew-desktop', 'crew-flows'])
 
     const { store } = await renderPage([row({ bound: true, slot_key: 'member-oncall' })])
     fireEvent.click(await rosterRow('oncall'))
@@ -1224,7 +1275,7 @@ describe('MembersPage side panel (Dashboard / Work log / Notes / Schedules) and 
     })
     // Standing tabs: Dashboard and Sessions (leading) + Files (pinned, labelled
     // Workspace here) — no Artifacts, no Changes.
-    expect(screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label'))).toEqual(['Dashboard', 'Sessions', 'Desktop', 'Workspace'])
+    expect(screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label'))).toEqual(['Dashboard', 'Sessions', 'Desktop', 'Workflows', 'Workspace'])
     fireEvent.pointerDown(
       screen.getByRole('button', { name: 'Open side panel tab' }),
       { button: 0, ctrlKey: false, pointerType: 'mouse' },

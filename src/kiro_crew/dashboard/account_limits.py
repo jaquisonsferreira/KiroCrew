@@ -182,9 +182,10 @@ def _profiles(backend: str) -> list[tuple[Path, str | None]]:
         for r in account_profiles._read(root)
         if r["enabled"]
     }
-    from kiro_crew.dashboard.chat_turn.account_routing import native_order
-
-    return [(Path(p), labels.get(p)) if p else (primary, None) for p in native_order(backend)]
+    return [
+        (Path(p), labels.get(p)) if p else (primary, None)
+        for p in account_profiles.native_order(backend)
+    ]
 
 
 class AccountLimits:

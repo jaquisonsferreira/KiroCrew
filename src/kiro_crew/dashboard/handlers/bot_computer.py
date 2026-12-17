@@ -6,9 +6,11 @@ import time
 
 from aiohttp import web
 
-from kiro_crew import bot_desktop as desk, bot_permissions, desktop_feed
+from kiro_crew import bot_desktop as desk
+from kiro_crew import bot_permissions, desktop_feed
 from kiro_crew.composio_apps import Refused
 from kiro_crew.computer_use.enable_state import locked_by_policy
+from kiro_crew.dashboard.error_response import coded_error
 from kiro_crew.dashboard.handlers._shared import read_bounded_json
 from kiro_crew.dashboard.handlers.acp_backend_status import _deny_non_owner
 from kiro_crew.dashboard.handlers.composio import target
@@ -30,13 +32,13 @@ async def api_desktop_tool(request: web.Request) -> web.Response:
         or not key
         or not await asyncio.to_thread(session_key_is_attested, request, key)
     ):
-        return web.json_response({"error": "session_unattested"}, status=403)
+        return coded_error("session_unattested", status=403)
     try:
         who = await asyncio.to_thread(target, request.app["state"], key)
     except Refused:
         who = ""
     if not who.startswith("bot:"):
-        return web.json_response({"error": "bot_required"}, status=403)
+        return coded_error("bot_required", status=403)
     return await _respond(request, who[4:])
 
 
@@ -45,7 +47,7 @@ async def api_bot_computer(request: web.Request) -> web.Response:
     if denial is not None:
         return denial
     if not is_host_owner_dashboard_request(request):
-        return web.json_response({"error": "owner_only"}, status=403)
+        return coded_error("owner_only", status=403)
     return await _respond(request)
 
 
@@ -54,7 +56,7 @@ async def _respond(request: web.Request, bot: str = "") -> web.Response:
     if error is not None:
         return error
     if not isinstance(body, dict) or not isinstance(body.get("op"), str):
-        return web.json_response({"error": "invalid_operation"}, status=400)
+        return coded_error("invalid_operation", status=400)
     owner = not bot
     try:
         if owner:
@@ -69,27 +71,28 @@ async def _respond(request: web.Request, bot: str = "") -> web.Response:
             raise desk.Denied
         machine = _machines.setdefault(bot, desk.Desktop())
         result = await asyncio.to_thread(machine.handle, bot, body, owner)
+        from kiro_crew.dashboard import flow_desktop
+
+        flow_desktop.observe(
+            request.app,
+            bot,
+            "" if owner else request.headers.get("X-Session-Key", "").strip(),
+            body["op"],
+            owner,
+        )
         if body["op"] in ("start", "stop", "take", "release", "pause", "resume"):
-            logger.info(
-                "bot_desktop_changed", extra={"bot_id": bot, "operation": body["op"]}
-            )
+            logger.info("bot_desktop_changed", extra={"bot_id": bot, "operation": body["op"]})
         return web.json_response(result, headers={"Cache-Control": "no-store"})
     except desk.Denied:
-        return web.json_response(
-            {"error": "desktop_unavailable_or_under_manual_control"}, status=403
-        )
+        return coded_error("desktop_unavailable_or_under_manual_control", status=403)
     except desk.Invalid:
-        return web.json_response({"error": "invalid_desktop_request"}, status=400)
+        return coded_error("invalid_desktop_request", status=400)
     except (desk.Unavailable, OSError, ValueError):
-        logger.warning(
-            "bot_desktop_unavailable", extra={"bot_id": bot, "operation": body["op"]}
-        )
-        return web.json_response({"error": "desktop_unavailable"}, status=503)
+        logger.warning("bot_desktop_unavailable", extra={"bot_id": bot, "operation": body["op"]})
+        return coded_error("desktop_unavailable", status=503)
 
 
-async def _watch_actions(
-    ws: web.WebSocketResponse, machine: desk.Desktop, container: str
-) -> None:
+async def _watch_actions(ws: web.WebSocketResponse, machine: desk.Desktop, container: str) -> None:
     previous = None
     while not ws.closed and machine.container == container:
         marker = (machine.sequence, machine.manual, machine.paused)
@@ -126,28 +129,24 @@ async def _watch_frames(
 
 async def api_desktop_live(request: web.Request) -> web.StreamResponse:
     if not check_origin(request, require=True):
-        return web.json_response({"error": "invalid_origin"}, status=403)
+        return coded_error("invalid_origin", status=403)
     denial = await _deny_non_owner(request, operation="bot_computer_live")
     if denial is not None:
         return denial
-    if not is_host_owner_dashboard_request(request) or await asyncio.to_thread(
-        locked_by_policy
-    ):
-        return web.json_response({"error": "owner_only"}, status=403)
+    if not is_host_owner_dashboard_request(request) or await asyncio.to_thread(locked_by_policy):
+        return coded_error("owner_only", status=403)
     bots, _ = await asyncio.to_thread(bot_permissions.catalog)
-    bot = next(
-        (slug for slug, label in bots.items() if label == request.query.get("name")), ""
-    )
+    bot = next((slug for slug, label in bots.items() if label == request.query.get("name")), "")
     machine = _machines.get(bot)
     quality = request.query.get("quality", "auto")
     if not machine or not machine.container or quality not in ("auto", "smooth", "eco"):
-        return web.json_response({"error": "desktop_unavailable"}, status=409)
+        return coded_error("desktop_unavailable", status=409)
     container = machine.container
     ws = web.WebSocketResponse(heartbeat=20, max_msg_size=64, compress=False)
     try:
         await asyncio.to_thread(machine.attach_viewer, container)
     except (desk.Denied, desk.Unavailable):
-        return web.json_response({"error": "desktop_unavailable"}, status=409)
+        return coded_error("desktop_unavailable", status=409)
     try:
         await ws.prepare(request)
     except BaseException:
@@ -156,9 +155,7 @@ async def api_desktop_live(request: web.Request) -> web.StreamResponse:
     actions = asyncio.create_task(_watch_actions(ws, machine, container))
     frames = asyncio.create_task(_watch_frames(ws, machine, container, quality))
     try:
-        done, _ = await asyncio.wait(
-            {actions, frames}, return_when=asyncio.FIRST_COMPLETED
-        )
+        done, _ = await asyncio.wait({actions, frames}, return_when=asyncio.FIRST_COMPLETED)
         for task in done:
             task.result()
     except (OSError, asyncio.TimeoutError, ValueError, desk.Unavailable) as exc:

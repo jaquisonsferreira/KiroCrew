@@ -4,7 +4,17 @@ How MCP (Model Context Protocol) servers are configured, merged, probed and
 loaded, plus the two invariants every new Kiro Crew MCP tool must satisfy: it
 ships as an MCP tool (not only a CLI command), and it holds no per-caller state.
 
-A ferramenta `bot_desktop` do servidor principal encaminha as operações com a chave estrita da sessão. O gateway mantém o vínculo com o [desktop isolado](../system-specs/modules/computer-use.md#desktop-isolado-do-bot). A captura retorna uma imagem de 1280 × 800. A ferramenta aceita entrada por coordenadas, teclado, rolagem e abertura de aplicativos definidos pelo servidor.
+`bot_desktop` e `composio_apps` exigem uma chave de sessão verificada antes de encaminhar operações ao gateway. Os dois módulos constam em `mcp_core.REFLEXIVE_TOOL_MODULES`. Em uma sessão com ambiente remoto, `composio_apps` continua disponível. As ações usam a identidade verificada e as permissões da conexão no gateway. Os argumentos enviados à integração não abrem arquivos nem executam comandos na máquina do gateway.
+
+Os módulos `mcp_tools/bot_desktop.py` e `mcp_tools/composio.py` expõem `schemas`, `HANDLERS` e a função que executa cada ferramenta. O registro compara os nomes dos esquemas aos das operações em `test/test_mcp_tool_registry.py`.
+
+Os catálogos de `bot_desktop`, `composio_apps` e `browser` descrevem cada argumento de forma concisa. O teste `test_crew_tool_specs_on_a_request_stay_under_the_ceiling` mede os bytes que os adaptadores enviam ao modelo, incluindo as descrições. No desktop, as coordenadas em pixels partem do canto superior esquerdo. No Composio, consulte o acesso com `app` isolado e o esquema com `tool` e, se necessário, `account`. Incluir `arguments` executa a ação, mesmo quando o objeto está vazio.
+
+O catálogo de títulos identifica a ferramenta `bot_desktop` como **Use isolated desktop**.
+
+O nome `bot_desktop` faz parte de `LOCAL_ONLY_CORE_TOOLS`. O servidor filtra as permissões de sessões com ambiente remoto e verifica novamente a restrição ao receber a chamada.
+
+Para `bot_desktop`, o gateway mantém o vínculo com o [desktop isolado](../system-specs/modules/computer-use.md#desktop-isolado-do-bot). A captura retorna uma imagem de 1280 × 800. A ferramenta aceita entrada por coordenadas, teclado, rolagem e abertura de aplicativos definidos pelo servidor.
 
 Async spawn receipts declare supported parent-work delivery
 (`dashboard/handlers/messaging.py::parent_work_supported`). See the
@@ -6253,6 +6263,8 @@ the setting's palette list. Such a word skips the word-run rule (Theme's
 still apply. So
 give each setting at least one phrase that passes those rules;
 `test_every_setting_has_english_search_words` fails when none survives.
+
+A consulta `Plumb` leva ao painel de modelos de decisão. O termo consta na lista de busca do painel e em `GUIDE_ONE_WORD_TERMS`. A retomada do chat após o limite do provedor usa as expressões `quota reset` e `auto continue`.
 
 Then run `npm run gen:ui` and commit the regenerated index. The label is read
 from the site, never written in the descriptor: visible text minus nested

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
+import { captureMockDefaults } from './mockDefaults'
 import { ProviderLimits, remaining } from '../shell/nav/ProviderLimits'
 
 vi.mock('../api/client', () => ({ api: { openCodeBalance: vi.fn(async () => ({ name: "Lab", provider: "deepseek", remaining: 3.5, currency: "USD" })), accountLimits: vi.fn() } }))
@@ -12,6 +13,9 @@ const now = Date.parse('2026-12-13T18:00:00Z')
 const hour = { usedPercent: 8, minutes: 300, resetsAt: now / 1000 + 7200 }
 const week = { usedPercent: 59, minutes: 10080, resetsAt: now / 1000 + 86400 }
 
+const restoreApi = captureMockDefaults(api)
+beforeEach(restoreApi)
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(now)
@@ -19,7 +23,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
-  vi.clearAllMocks()
 })
 
 it('selects the tightest unexpired window and never reports a negative balance', () => {

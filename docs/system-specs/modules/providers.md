@@ -173,6 +173,8 @@ tool local-only (`task_run` and `workflow_run`, which start agents here) or
 reviewed remote-safe. `deploy_artifact` refuses only `local_dir`; the
 computer-use refusal is about placement, not governance.
 
+Em sessões com ambiente remoto, o gateway também exclui `bot_desktop` das permissões individuais e coletivas. O desktop é o contêiner do bot selecionado no gateway, com ciclo de vida próprio. O ambiente de trabalho remoto pode estar em outra máquina. As operações de `composio_apps` continuam sujeitas à verificação da sessão e às permissões da conexão.
+
 ### Transport
 
 Git from a remote workspace to GitHub, GitLab, Bitbucket and Azure DevOps is

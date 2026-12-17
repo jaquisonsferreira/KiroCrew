@@ -1815,9 +1815,8 @@ def _en_us_say_voice(listing: str) -> str | None:
         fields = line.split("#", 1)[0].split()
         if len(fields) >= 2 and fields[-1] == "en_US":
             voices.append(" ".join(fields[:-1]))
-    if _PREFERRED_SAY_VOICE in voices:
-        return _PREFERRED_SAY_VOICE
-    return voices[0] if voices else None
+    preferred = (name for name in voices if name.partition(" (")[0] == _PREFERRED_SAY_VOICE)
+    return next(preferred, voices[0] if voices else None)
 
 
 async def _say_voice_args() -> list[str]:
@@ -1847,8 +1846,9 @@ class TestEnUsSayVoice:
         "Samantha            en_US    # Hello! My name is Samantha.\n"
     )
 
-    def test_prefers_samantha(self):
-        assert _en_us_say_voice(self.LISTING) == "Samantha"
+    @pytest.mark.parametrize("name", ["Samantha", "Samantha (English (US))"])
+    def test_prefers_samantha(self, name):
+        assert _en_us_say_voice(self.LISTING.replace("Samantha", name)) == name
 
     def test_falls_back_to_first_en_us_voice(self):
         listing = self.LISTING.replace("Samantha ", "Zoe      ")

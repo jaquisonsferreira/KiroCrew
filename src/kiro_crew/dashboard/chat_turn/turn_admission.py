@@ -68,6 +68,7 @@ if TYPE_CHECKING:
         telemetry_channel_of,
         warm_project_agent_names,
     )
+    from kiro_crew.dashboard.chat_turn.account_routing import profile_kwargs
     from kiro_crew.dashboard.chat_turn.agent_started import _watch_agent_turns
     from kiro_crew.dashboard.chat_turn.app_agent_binding import (
         _app_agent_host_allowed,
@@ -959,8 +960,6 @@ async def _turn_admit(turn: _ChatTurn) -> _Flow | None:
     # which records the choice.
     _requested_model = slot.model or agent_model or ""
     _overlay_mark = effort_overlay_clear_kwargs(slot)
-    from kiro_crew.dashboard.chat_turn.account_routing import profile_kwargs
-
     backend_kwargs = _slot_backend_allocation_kwargs(slot)
     account = await asyncio.to_thread(
         profile_kwargs,

@@ -181,11 +181,8 @@ _BYPASS_EXACT = {
 #: check in ``server``), and a hand-copied second spelling is how one control
 #: ends up pointed at a route the other is not.
 TEAMS_WEBHOOK_PATH = "/api/messaging/teams"
+FLOW_WEBHOOK_PATH = "/api/flow-events"
 
-#: The inbound agent webhook route, named once for exactly the same reason
-#: :data:`TEAMS_WEBHOOK_PATH` is: the same two independent middleware exemptions
-#: target it, and one of them keying off a re-typed literal is how a route ends
-#: up exempt from one control and not the other.
 AGENT_HOOK_PATH = "/api/hooks/agent"
 
 #: Method scope shared by every self-authenticating external webhook entry: POST
@@ -272,7 +269,7 @@ _BYPASS_EXACT_METHODS: dict[str, frozenset[str]] = {
     CREW_OAUTH_CALLBACK_PATH: frozenset({"GET"}),
     RELAY_VIEWER_TOKEN_PATH: frozenset({"POST"}),
     TEAMS_WEBHOOK_PATH: _SELF_AUTH_WEBHOOK_METHODS,
-    "/api/flow-events": _SELF_AUTH_WEBHOOK_METHODS,
+    FLOW_WEBHOOK_PATH: _SELF_AUTH_WEBHOOK_METHODS,
     UPDATE_REVALIDATE_PATH: _SELF_AUTH_WEBHOOK_METHODS,
 }
 
@@ -302,13 +299,6 @@ def _exact_method_bypass(path: str, method: str) -> bool:
 # cookie gate and skipping the Origin check are two different grants, and a route
 # may need one without the other.
 #
-# ONE entry, and adding a second is a security review rather than a copy of this
-# line. `/api/hooks/agent` shares the shape -- self-authenticating, cookie-less,
-# server-to-server -- and is in the token-auth bypass above, but it is NOT here:
-# no reported failure named it, its own proxy topologies already work, and a
-# perimeter exemption is far harder to withdraw once a caller depends on it than
-# it is to add later with its own cause.
-#
 # WHY dropping the Origin check is sound for the Teams route: CSRF exists to stop
 # a BROWSER making a cross-origin state-changing request that the browser then
 # decorates with the victim's cookies. ``api_teams_activity`` reads no cookie at
@@ -333,7 +323,7 @@ def _exact_method_bypass(path: str, method: str) -> bool:
 # their wildcard.
 CSRF_EXEMPT_EXACT_METHODS: dict[str, frozenset[str]] = {
     TEAMS_WEBHOOK_PATH: _SELF_AUTH_WEBHOOK_METHODS,
-    "/api/flow-events": _SELF_AUTH_WEBHOOK_METHODS,
+    FLOW_WEBHOOK_PATH: _SELF_AUTH_WEBHOOK_METHODS,
 }
 
 

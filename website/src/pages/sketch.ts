@@ -1,16 +1,17 @@
 import type { EventCanvas, EventFlow, SketchItem, SketchKind, SketchColor } from '../api/client/config'
+import { sketchTone } from '../components/canvas/canvasPaint'
 import { appendBot, layout } from './eventGraph'
 
 export type Point = { x: number; y: number }
 export const strokes: SketchKind[] = ['arrow', 'line', 'marker', 'pen']
 export const shapes: SketchKind[] = ['rectangle', 'circle', 'ellipse', 'diamond', 'triangle', 'inverted', 'star']
 export const tones: Record<SketchColor, [string, string]> = {
-  lemon: ['#fff1a8', '#af7306'],
-  peach: ['#ffdbbb', '#d85b20'],
-  rose: ['#ffd4e5', '#cf3665'],
-  violet: ['#e7dcff', '#8852dd'],
-  sky: ['#cceaff', '#237bd5'],
-  mint: ['#c7f5df', '#16835e'],
+  lemon: sketchTone('var(--warn)'),
+  peach: sketchTone('var(--warn)', 'var(--danger)'),
+  rose: sketchTone('var(--danger)'),
+  violet: sketchTone('var(--aim)'),
+  sky: sketchTone('var(--info)'),
+  mint: sketchTone('var(--ok)'),
   ink: ['var(--card)', 'var(--text)'],
 }
 export function newSketch(name: string): EventFlow & { canvas: EventCanvas } {

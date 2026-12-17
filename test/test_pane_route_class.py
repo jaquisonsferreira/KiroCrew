@@ -131,6 +131,43 @@ async def test_every_registered_route_is_classified_allow_or_denied(
     )
 
 
+@pytest.mark.asyncio
+async def test_automation_and_account_controls_stay_on_the_owners_dashboard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from test_dashboard_server_startup_coverage import _dashboard
+
+    from kiro_crew.dashboard.instance_pane_route_class import PaneRouteClass, classify
+
+    monkeypatch.delenv("KIROCREW_DEV_MODE", raising=False)
+    async with _dashboard(tmp_path, monkeypatch) as (runner, _state, _spies):
+        router = runner.app.router
+        for path in (
+            "/api/acp-backends/kiro/accounts",
+            "/api/bot-computer",
+            "/api/bot-permissions",
+            "/api/composio",
+            "/api/decisions/routing",
+            "/api/event-flows",
+            "/api/openrouter",
+        ):
+            assert classify(router, "POST", path) is PaneRouteClass.DENY_CREDENTIAL, path
+        for path in (
+            "/api/acp-backends/kiro/accounts",
+            "/api/acp-backends/kiro/accounts/limits",
+            "/api/bot-computer/live",
+            "/api/bot-permissions",
+            "/api/composio",
+            "/api/event-flows/live",
+            "/api/openrouter",
+        ):
+            for method in ("GET", "HEAD"):
+                assert classify(router, method, path) is PaneRouteClass.DENY_CREDENTIAL, path
+        for path in ("/api/bot-computer/tool", "/api/composio/tool", "/api/flow-events"):
+            assert ("POST", path) in _read_baseline()
+            assert classify(router, "POST", path) is PaneRouteClass.DENY_OTHER, path
+
+
 def test_the_deny_credential_set_names_the_minting_routes() -> None:
     assert _DENY_CREDENTIAL, "the credential-minting deny set must not be empty"
     # Every route that mints, returns, or manages a credential/secret/invite/OAuth
@@ -140,6 +177,10 @@ def test_the_deny_credential_set_names_the_minting_routes() -> None:
     # classifier exists to close). Listed explicitly so a regression that drops one
     # back into ALLOW fails here, by name.
     for entry in (
+        ("POST", "/api/acp-backends/{backend}/accounts"),
+        ("POST", "/api/composio"),
+        ("POST", "/api/event-flows"),
+        ("POST", "/api/openrouter"),
         ("POST", "/api/auth/mobile-link"),
         ("POST", "/api/tailnet/mobile/qr"),
         ("POST", "/api/instances/{id}/connect"),

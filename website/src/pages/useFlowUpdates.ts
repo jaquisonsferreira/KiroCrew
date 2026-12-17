@@ -1,11 +1,14 @@
 import { useEffect } from 'react'
 
-export function useFlowUpdates(refresh: () => Promise<void>) {
+export const offlinePollMs = 5000
+
+export function useFlowUpdates(refresh: (initial: boolean) => Promise<void>) {
   useEffect(() => {
     let disposed = false
     let busy = false
     let pending = false
     let online = false
+    let connectedBefore = false
     let delay = 1000
     let socket: WebSocket | undefined
     let reconnect: number | undefined
@@ -19,15 +22,16 @@ export function useFlowUpdates(refresh: () => Promise<void>) {
       window.clearTimeout(timer)
       timer = window.setTimeout(update, ms)
     }
-    async function update() {
+    async function update(initial = false) {
       if (disposed) return
       pending = false
       busy = true
+      const startedOnline = online
       try {
-        await refresh()
+        await refresh(initial)
       } finally {
         busy = false
-        schedule(pending ? 100 : online ? 60000 : 5000)
+        schedule(pending ? 100 : startedOnline && online ? 60000 : offlinePollMs)
         pending = false
       }
     }
@@ -42,18 +46,19 @@ export function useFlowUpdates(refresh: () => Promise<void>) {
       socket.onopen = () => {
         online = true
         delay = 1000
-        schedule(50)
+        if (connectedBefore) schedule(50)
+        connectedBefore = true
       }
       socket.onmessage = changed
       socket.onclose = () => {
         if (disposed) return
+        if (online) schedule(100)
         online = false
-        schedule(100)
         reconnect = window.setTimeout(connect, delay)
         delay = Math.min(30000, delay * 2)
       }
     }
-    void update()
+    void update(true)
     connect()
     return () => {
       disposed = true

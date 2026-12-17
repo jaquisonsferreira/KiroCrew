@@ -40,16 +40,12 @@ def relay(path: Path, token: str, secret: str) -> web.Application:
     app = web.Application(client_max_size=LIMIT + 1)
 
     async def receive(request: web.Request) -> web.Response:
-        if request.content_type != "application/json" or request.headers.get(
-            "Content-Encoding"
-        ):
+        if request.content_type != "application/json" or request.headers.get("Content-Encoding"):
             raise web.HTTPBadRequest()
         raw = await request.read()
         target = request.match_info.get("target", "")
         key = os.environ.get("FLOW_HOOK_" + target, "") if target else secret
-        signature = request.headers.get(
-            "X-Kiro-Signature" if target else "X-Hub-Signature-256", ""
-        )
+        signature = request.headers.get("X-Kiro-Signature" if target else "X-Hub-Signature-256", "")
         if not key or not verify(key, raw, signature):
             raise web.HTTPUnauthorized()
         try:
@@ -57,16 +53,8 @@ def relay(path: Path, token: str, secret: str) -> web.Application:
         except (ValueError, RecursionError) as exc:
             raise web.HTTPBadRequest() from exc
         kind = "" if target else request.headers.get("X-GitHub-Event", "")
-        delivery = (
-            obj(body).get("id")
-            if target
-            else request.headers.get("X-GitHub-Delivery", "")
-        )
-        if (
-            not isinstance(body, dict)
-            or not bounded(delivery, 160, True)
-            or not bounded(kind, 80)
-        ):
+        delivery = obj(body).get("id") if target else request.headers.get("X-GitHub-Delivery", "")
+        if not isinstance(body, dict) or not bounded(delivery, 160, True) or not bounded(kind, 80):
             raise web.HTTPBadRequest()
         data = json.dumps(
             dict(
@@ -98,9 +86,7 @@ def relay(path: Path, token: str, secret: str) -> web.Application:
             if request.method == "DELETE":
                 db.execute("DELETE FROM queue WHERE id=?", (request.match_info["id"],))
             else:
-                row = db.execute(
-                    "SELECT id,data FROM queue ORDER BY id LIMIT 1"
-                ).fetchone()
+                row = db.execute("SELECT id,data FROM queue ORDER BY id LIMIT 1").fetchone()
                 if row:
                     return web.json_response(
                         json.loads(row[1]) | {"id": row[0]},
@@ -133,16 +119,17 @@ def dispatch(db: Flows, envelope: dict, secret: str) -> None:
         raise Invalid
     if not verify(secret, raw, envelope["signature"]):
         if target:
-            logger.warning(
-                "workflow_relay_hook_signature_rejected", extra={"flow_id": target}
-            )
+            logger.warning("workflow_relay_hook_signature_rejected", extra={"flow_id": target})
             return
         raise Invalid
     body = json.loads(raw)
     if not isinstance(body, dict):
         raise Invalid
     if target:
-        db.enqueue(target, body, "", body.get("id"), flow["revision"])
+        delivery_id = body.get("id")
+        if not isinstance(delivery_id, str):
+            raise Invalid
+        db.enqueue(target, body, "", delivery_id, flow["revision"])
         return
     installation = str(obj(body.get("installation")).get("id"))
     repo = obj(body.get("repository")).get("full_name")
@@ -179,9 +166,11 @@ def config() -> dict:
     slug = setting("FLOW_GITHUB_SLUG")
     return dict(
         url=url,
-        install="https://github.com/apps/" + slug + "/installations/new"
-        if re.fullmatch("[a-zA-Z0-9-]+", slug)
-        else "",
+        install=(
+            "https://github.com/apps/" + slug + "/installations/new"
+            if re.fullmatch("[a-zA-Z0-9-]+", slug)
+            else ""
+        ),
     )
 
 
@@ -231,9 +220,7 @@ async def watch(db: Flows) -> None:
         try:
             delay = await poll_relay(db) if await asyncio.to_thread(enabled) else 15
         except Exception as exc:
-            logger.warning(
-                "workflow_relay_unavailable", extra={"reason": type(exc).__name__}
-            )
+            logger.warning("workflow_relay_unavailable", extra={"reason": type(exc).__name__})
             delay = 30
         await asyncio.sleep(delay)
 
@@ -246,9 +233,7 @@ def app_token() -> str:
     key = setting("FLOW_GITHUB_PRIVATE_KEY")
     if not issuer or not key:
         raise Invalid
-    return jwt.encode(
-        {"iat": now - 60, "exp": now + 480, "iss": issuer}, key, algorithm="RS256"
-    )
+    return jwt.encode({"iat": now - 60, "exp": now + 480, "iss": issuer}, key, algorithm="RS256")
 
 
 async def repositories(installation: object, page: object) -> dict:
@@ -262,9 +247,7 @@ async def repositories(installation: object, page: object) -> dict:
     token = await asyncio.to_thread(app_token)
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20)) as client:
         async with client.post(
-            "https://api.github.com/app/installations/"
-            + installation
-            + "/access_tokens",
+            "https://api.github.com/app/installations/" + installation + "/access_tokens",
             headers={"Authorization": "Bearer " + token},
             json={"permissions": {"metadata": "read"}},
             allow_redirects=False,

@@ -277,6 +277,7 @@ async def api_cron_tools(request: web.Request) -> web.Response:
         return error
     assert body is not None
     from kiro_crew import mcp_cron
+    from kiro_crew.dashboard.error_response import coded_error
     from kiro_crew.dashboard.session_control import (
         helper_bot_thread_key,
         is_person_tab,
@@ -304,9 +305,9 @@ async def api_cron_tools(request: web.Request) -> web.Response:
     try:
         policy = await asyncio.to_thread(bot_permissions.for_session, actual)
     except (ValueError, OSError):
-        return web.json_response({"error": "bot_permissions_unavailable"}, status=403)
+        return coded_error("bot_permissions_unavailable", status=403)
     if not bot_permissions.allows(policy, name):
-        return web.json_response({"error": "bot_schedule_denied"}, status=403)
+        return coded_error("bot_schedule_denied", status=403)
     from kiro_crew.dashboard.card_send import card_turn_cron_tool_refusal
 
     card_refusal = card_turn_cron_tool_refusal(request, actual, name)

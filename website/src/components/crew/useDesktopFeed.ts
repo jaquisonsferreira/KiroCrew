@@ -1,4 +1,5 @@
-import { useEffect, useState, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useState, useRef } from 'react'
 import { api } from '../../api/client'
 import type { DesktopStatus } from '../../api/client/config'
 
@@ -15,6 +16,14 @@ export function useDesktopFeed(
   quality: Quality,
   sync: (status: Pick<DesktopStatus, 'manual' | 'paused' | 'running'>) => void,
 ) {
+  const client = useQueryClient()
+  const snapshot = useCallback(() => client.fetchQuery({
+    queryKey: ['bot-screen', name],
+    queryFn: () => api.botScreen(name),
+    gcTime: 0,
+    staleTime: 0,
+    retry: false,
+  }), [client, name])
   const channel = useRef<WebSocket | null>(null)
   const [image, setImage] = useState('')
   const [offline, setOffline] = useState(false)
@@ -87,7 +96,7 @@ export function useDesktopFeed(
         async function fallback() {
           if (id !== generation) return
           try {
-            const frame = await api.botScreen(name)
+            const frame = await snapshot()
             if (id !== generation) return
             setImage('data:image/png;base64,' + frame.image)
             setOffline(false)
@@ -110,7 +119,7 @@ export function useDesktopFeed(
       clearInterval(ticker)
       document.removeEventListener('visibilitychange', connect)
     }
-  }, [name, running, quality, sync])
+  }, [name, running, quality, sync, snapshot])
   function next() {
     if (image.startsWith('blob:') && channel.current?.readyState === WebSocket.OPEN) channel.current.send('next')
   }

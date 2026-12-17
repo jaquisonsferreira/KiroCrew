@@ -217,6 +217,7 @@ export const SETTINGS_KEYWORDS: Record<string, string[]> = {
   'chat.response-verbosity': ['shorter answers', 'longer answers', 'concise replies', 'verbose replies', 'detailed answers', 'reply length', 'too wordy', 'brief answers'],
   'chat.restore-sessions': ['reopen chats on restart', 'restore open tabs', 'remember open sessions'],
   'chat.restore-window': ['remember window size', 'window position', 'reopen window where it was'],
+  'chat.resume-after-a-usage-limit': ['quota reset', 'auto continue', 'resume after limit'],
   'chat.selectable-models': ['model picker list', 'hide models', 'which models show', 'model menu'],
   'chat.send-follow-ups-with-one-click': ['one click follow up', 'click a suggestion to send', 'follow up chips send'],
   'chat.send-shortcut': ['shift enter', 'cmd enter', 'ctrl enter', 'newline instead of send', 'enter sends message'],
@@ -295,7 +296,7 @@ export const SETTINGS_KEYWORDS: Record<string, string[]> = {
   'developer.automatic-cards-for-all-sessions': ['session cards', 'all dashboards', 'auto cards', 'next steps cards'],
   'developer.chat-on-a-crew': ['remote crew chat', 'chat on another machine', 'connected crew'],
   'developer.connected-computers': ['my laptop folder', 'work on my computer', 'local folder from server', 'remote computer'],
-  'developer.decisions': ['decision model', 'jev', 'auto decisions'],
+  'developer.decisions': ['decision model', 'jev', 'auto decisions', 'plumb', 'hybrid routing', 'decision benchmark'],
   'developer.let-dev-fleet-test-machines-use-this-computer-s-sign-in': ['dev fleet pod login', 'dev fleet sign in', 'pod kiro account', 'kiro account for pods', 'pod login', 'pod sign in', 'test pod sign in', 'pod uses host login', 'pod kas login', 'borrow my sign in'],
   'developer.earlier-conversation-one-decision-may-carry-in-characters': ['decision context size', 'jev context characters', 'how much conversation jev sees'],
   'developer.explore': ['explore menu', 'try features', 'experimental features', 'explore in top bar'],
@@ -508,5 +509,6 @@ export const SETTINGS_KEYWORDS: Record<string, string[]> = {
  * otherwise, and on an unknown id); the other find_ui filters still apply.
  */
 export const GUIDE_ONE_WORD_TERMS: Record<string, string[]> = {
+  'developer.decisions': ['plumb'],
   'display.theme': ['colors', 'colours', 'appearance'],
 }

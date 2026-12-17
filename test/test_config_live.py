@@ -21,6 +21,7 @@ from config_live_helpers import (  # noqa: F401 -- fixtures are used by name
     cfg_file_fixture,
 )
 
+from kiro_crew.acp_backends import DEFAULT_ACP_BACKEND, backend_to_stored
 from kiro_crew.config import live
 from kiro_crew.config.live import (
     ConfigChange,
@@ -579,6 +580,10 @@ class TestFingerprintChangeDetection:
 
 
 class TestDispatchOrderAndScope:
+    model_paths = frozenset(
+        {"agent.model", f"agent.harness_defaults.{backend_to_stored(DEFAULT_ACP_BACKEND)}.model"}
+    )
+
     @pytest.mark.asyncio
     async def test_dispatch_follows_registration_order(self, cfg_file: Path) -> None:
         """Order of dispatch is order of registration -- appliers are allowed to
@@ -706,7 +711,7 @@ class TestDispatchOrderAndScope:
         fail["on"] = False
         _write(cfg_file, {"agent": {"model": "model-b", "log_level": "DEBUG"}})
         assert await w.refresh_now() is not None
-        assert other_seen[-1] == frozenset({"agent.model"}), "no leaked agent.log_level"
+        assert other_seen[-1] == self.model_paths, "no leaked agent.log_level"
 
     @pytest.mark.asyncio
     async def test_a_later_change_folds_in_what_the_applier_missed(self, cfg_file: Path) -> None:
@@ -727,7 +732,7 @@ class TestDispatchOrderAndScope:
         _write(cfg_file, {"agent": {"model": "model-b", "log_level": "DEBUG"}})
         assert await w.refresh_now() is not None
         # One dispatch carries both the new edit and the path missed before it.
-        assert seen == [frozenset({"agent.model", "agent.log_level"})]
+        assert seen == [self.model_paths | {"agent.log_level"}]
 
     @pytest.mark.asyncio
     async def test_only_changed_paths_are_logged_never_values(self, cfg_file: Path, caplog) -> None:

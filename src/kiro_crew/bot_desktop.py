@@ -16,6 +16,7 @@ from kiro_crew import desktop_power
 from kiro_crew.atomic_write import atomic_write
 from kiro_crew.config.paths import config_dir
 from kiro_crew.member_records import MEMBER_RECORDS_LEAF
+from kiro_crew.owner_only_files import mkdirs_owner_only
 from kiro_crew.secrets import SecretVault
 
 DOCKERFILE = """FROM public.ecr.aws/debian/debian:bookworm-slim
@@ -42,10 +43,7 @@ class Unavailable(Exception):
 
 
 def identity(bot: str) -> str:
-    return (
-        "kirocrew-desktop-"
-        + hashlib.sha256(f"{config_dir()}:{bot}".encode()).hexdigest()[:24]
-    )
+    return "kirocrew-desktop-" + hashlib.sha256(f"{config_dir()}:{bot}".encode()).hexdigest()[:24]
 
 
 def launch(name: str) -> list[str]:
@@ -192,14 +190,42 @@ def start(context: str, name: str) -> str:
     return container
 
 
+_DESKTOP_INPUT = """
+set -eu
+IFS= read -r program
+set --
+while :; do
+    IFS= read -r argument
+    [ -n "$argument" ] || break
+    set -- "$@" "$argument"
+done
+case "$program" in
+    scrot|xdotool) exec "$program" "$@" ;;
+    xterm|pcmanfm|firefox-esr)
+        if [ "$program" = firefox-esr ]; then
+            for window in $(xdotool search --class '^firefox-esr$'); do
+                case "$(xprop -id "$window" WM_WINDOW_ROLE 2>/dev/null)" in
+                    *'"browser"')
+                        timeout 10 xdotool windowactivate --sync "$window" key --clearmodifiers ctrl+n
+                        exit 0
+                        ;;
+                esac
+            done
+        fi
+        command -v "$program" >/dev/null
+        nohup "$program" "$@" </dev/null >/dev/null 2>&1 &
+        ;;
+    *) exit 64 ;;
+esac
+"""
+
+
 def execute(context: str, container: str, data: dict) -> dict:
-    args = command(data)
-    flags = ["-d"] if data["op"] in ("browser", "terminal", "files") else []
-    stdin = b""
+    header = "\n".join(command(data)) + "\n\n"
+    payload = header.encode()
     if data["op"] == "type":
-        flags = ["-i"]
-        stdin = data["text"].encode()
-    output = docker(context, "exec", *flags, container, *args, stdin=stdin)
+        payload += data["text"].encode()
+    output = docker(context, "exec", "-i", container, "sh", "-c", _DESKTOP_INPUT, stdin=payload)
     if data["op"] == "screen":
         if not output.startswith(b"\x89PNG") or len(output) > 5000000:
             raise Unavailable
@@ -209,9 +235,7 @@ def execute(context: str, container: str, data: dict) -> dict:
 
 def _signature(bot: str, context: str, container: str) -> str:
     key = SecretVault(config_dir()).derive_subkey("bot-desktop-v1")
-    return hmac.digest(
-        key, json.dumps([bot, context, container]).encode(), "sha256"
-    ).hex()
+    return hmac.digest(key, json.dumps([bot, context, container]).encode(), "sha256").hex()
 
 
 @dataclass
@@ -240,7 +264,7 @@ class Desktop:
 
     def _remember(self, bot: str) -> None:
         root = config_dir() / MEMBER_RECORDS_LEAF
-        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        mkdirs_owner_only(root)
         path = root / (identity(bot) + ".json")
         if not self.container:
             path.unlink(missing_ok=True)
@@ -259,15 +283,12 @@ class Desktop:
         except FileNotFoundError:
             return
         if not isinstance(record, dict) or not all(
-            isinstance(record.get(key), str)
-            for key in ("context", "container", "signature")
+            isinstance(record.get(key), str) for key in ("context", "container", "signature")
         ):
             raise Denied
         context = record["context"]
         container = record["container"]
-        if not hmac.compare_digest(
-            record["signature"], _signature(bot, context, container)
-        ):
+        if not hmac.compare_digest(record["signature"], _signature(bot, context, container)):
             raise Denied
         if context in choices:
             self.context = context
@@ -291,15 +312,8 @@ class Desktop:
         if self.timer:
             self.timer.cancel()
             self.timer = None
-        if (
-            self.container
-            and self.settings
-            and self.settings["idle"]
-            and not self.suspended
-        ):
-            delay = max(
-                15, self.settings["idle"] * 60 - (time.monotonic() - self.active_at)
-            )
+        if self.container and self.settings and self.settings["idle"] and not self.suspended:
+            delay = max(15, self.settings["idle"] * 60 - (time.monotonic() - self.active_at))
             self.timer = threading.Timer(delay, self.suspend_if_idle)
             self.timer.daemon = True
             self.timer.start()
@@ -318,12 +332,7 @@ class Desktop:
 
     def suspend_if_idle(self) -> None:
         with self.lock:
-            if (
-                self.container
-                and self.settings
-                and self.settings["idle"]
-                and not self.suspended
-            ):
+            if self.container and self.settings and self.settings["idle"] and not self.suspended:
                 if (
                     not self.viewers
                     and time.monotonic() - self.active_at >= self.settings["idle"] * 60
@@ -369,16 +378,11 @@ class Desktop:
                     raise Denied
                 choices = contexts()
                 settings = {k: v for k, v in data.items() if k != "op"}
-                if (
-                    not desktop_power.validate(settings)
-                    or settings["context"] not in choices
-                ):
+                if not desktop_power.validate(settings) or settings["context"] not in choices:
                     raise Invalid
                 if (
                     self.container
-                    or (
-                        config_dir() / MEMBER_RECORDS_LEAF / (identity(bot) + ".json")
-                    ).exists()
+                    or (config_dir() / MEMBER_RECORDS_LEAF / (identity(bot) + ".json")).exists()
                 ):
                     raise Denied
                 desktop_power.save(config_dir(), identity(bot), settings)
@@ -427,11 +431,7 @@ class Desktop:
                     self.wake()
                 if op == "start":
                     context = data["context"]
-                    if (
-                        self.container
-                        or not isinstance(context, str)
-                        or context not in choices
-                    ):
+                    if self.container or not isinstance(context, str) or context not in choices:
                         raise Invalid
                     if self.settings and self.settings["context"] != context:
                         raise Invalid

@@ -5,6 +5,7 @@ import json
 import pytest
 
 from kiro_crew.event_flows import Flows, Invalid, classify, plan, verify
+from kiro_crew.testing.wait import await_until
 
 
 def flow(**changes):
@@ -49,17 +50,12 @@ def test_filters():
     assert classify(merged, payload("closed"), "pull_request")[0] == "event"
     assert classify(merged, payload("closed", True), "pull_request")[0] == "queued"
     assert classify(flow(branch="dev"), payload(), "pull_request")[0] == "branch"
-    assert (
-        classify(flow(), payload() | {"sender": {"type": "Bot"}}, "pull_request")[0]
-        == "bot"
-    )
+    assert classify(flow(), payload() | {"sender": {"type": "Bot"}}, "pull_request")[0] == "bot"
     assert classify(flow(labels=["qa"]), payload(), "pull_request")[0] == "label"
     assert classify(flow(repos=["a/b"]), payload(), "pull_request")[0] == "repository"
     assert classify(flow(), payload(), "ping")[0] == "ping"
     custom = flow(source="webhook", event="order", path="data.plan", equals="plus")
-    assert (
-        classify(custom, {"type": "order", "data": {"plan": "plus"}}, "")[0] == "queued"
-    )
+    assert classify(custom, {"type": "order", "data": {"plan": "plus"}}, "")[0] == "queued"
     assert classify(custom, {"type": "order"}, "")[0] == "condition"
 
 
@@ -86,10 +82,7 @@ def test_queue(tmp_path):
     assert db.snapshot()["runs"][1]["result"] == "ok"
     assert db.enqueue(key, payload(), "pull_request", "3") == "duplicate"
     paused = db.save(item | {"active": False}, {"mate"})
-    assert (
-        db.enqueue(key, payload() | {"action": "synchronize"}, "pull_request", "4")
-        == "paused"
-    )
+    assert db.enqueue(key, payload() | {"action": "synchronize"}, "pull_request", "4") == "paused"
     with pytest.raises(Invalid):
         db.save(item, {"mate"})
     assert not paused["active"]
@@ -112,8 +105,9 @@ def test_rejects_invalid(tmp_path, changes):
 
 
 def test_poll(tmp_path):
-    from kiro_crew.dashboard.handlers.event_flows import poll
     from datetime import datetime, timezone
+
+    from kiro_crew.dashboard.handlers.event_flows import poll
 
     db = Flows(tmp_path, b"key")
     db.save(flow(source="poll", event="pr.merged"), {"mate"})
@@ -127,8 +121,9 @@ def test_poll(tmp_path):
 
 @pytest.mark.asyncio
 async def test_intake(tmp_path, monkeypatch):
-    from aiohttp.test_utils import TestClient, TestServer
     from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+
     from kiro_crew.dashboard.handlers import event_flows as api
 
     db = Flows(tmp_path, b"key")
@@ -176,13 +171,12 @@ def test_loop_limit_and_tamper(tmp_path):
 
 @pytest.mark.asyncio
 async def test_two_steps(tmp_path, monkeypatch):
-    from kiro_crew.dashboard.handlers import event_flows as api, hooks
+    from kiro_crew.dashboard.handlers import event_flows as api
+    from kiro_crew.dashboard.handlers import hooks
 
     db = Flows(tmp_path, b"key")
     item = db.save(
-        flow(
-            steps=[{"bot": "mate", "prompt": "review"}, {"bot": "qa", "prompt": "test"}]
-        ),
+        flow(steps=[{"bot": "mate", "prompt": "review"}, {"bot": "qa", "prompt": "test"}]),
         {"mate", "qa"},
     )
     db.enqueue(item["id"], payload(), "pull_request", "1")
@@ -203,8 +197,9 @@ async def test_two_steps(tmp_path, monkeypatch):
 
 
 def test_eligible_bots(monkeypatch):
-    from kiro_crew.dashboard.handlers import event_flows as api
     from types import SimpleNamespace
+
+    from kiro_crew.dashboard.handlers import event_flows as api
 
     monkeypatch.setattr(
         api.bot_permissions,
@@ -226,9 +221,11 @@ def test_eligible_bots(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_signed_custom_delivery_to_history(tmp_path, monkeypatch):
-    from aiohttp.test_utils import TestClient, TestServer
     from aiohttp import web
-    from kiro_crew.dashboard.handlers import event_flows as api, hooks
+    from aiohttp.test_utils import TestClient, TestServer
+
+    from kiro_crew.dashboard.handlers import event_flows as api
+    from kiro_crew.dashboard.handlers import hooks
     from kiro_crew.dashboard.token_auth_paths import (
         _BYPASS_EXACT_METHODS,
         CSRF_EXEMPT_EXACT_METHODS,
@@ -244,10 +241,7 @@ async def test_signed_custom_delivery_to_history(tmp_path, monkeypatch):
     saved = api.manage(db, {"op": "save", "flow": spec})
     item = saved["flow"]
     body = {"type": "order", "id": "order-25", "data": {"plan": "pro"}}
-    assert (
-        api.manage(db, {"op": "preview", "flow": item, "sample": body})["status"]
-        == "queued"
-    )
+    assert api.manage(db, {"op": "preview", "flow": item, "sample": body})["status"] == "queued"
     assert not db.snapshot()["runs"]
     app = web.Application()
     app[api.STORE] = db
@@ -270,6 +264,9 @@ async def test_signed_custom_delivery_to_history(tmp_path, monkeypatch):
             "X-Kiro-Signature": "sha256="
             + hmac.digest(saved["secret"].encode(), data, "sha256").hex(),
         }
+        assert (await client.post(url, json=body)).status == 401
+        assert (await client.post(url, headers=headers, data=data + b" ")).status == 401
+        assert not db.snapshot()["runs"]
         for status in ("queued", "duplicate"):
             res = await client.post(url, headers=headers, data=data)
             assert (await res.json())["status"] == status
@@ -309,7 +306,8 @@ def test_canvas_roundtrip_and_legacy(tmp_path):
 
 @pytest.mark.asyncio
 async def test_branches_receive_only_their_parent(tmp_path, monkeypatch):
-    from kiro_crew.dashboard.handlers import event_flows as api, hooks
+    from kiro_crew.dashboard.handlers import event_flows as api
+    from kiro_crew.dashboard.handlers import hooks
 
     db = Flows(tmp_path, b"key")
     steps = [{"bot": "mate", "prompt": str(i)} for i in range(3)]
@@ -439,8 +437,9 @@ def test_notes_do_not_interrupt_live_work(tmp_path):
 
 @pytest.mark.asyncio
 async def test_persistent_branches(tmp_path, monkeypatch):
-    from kiro_crew.dashboard.handlers import event_flows as api
     import time
+
+    from kiro_crew.dashboard.handlers import event_flows as api
 
     db = Flows(tmp_path, b"key")
     steps = [
@@ -479,7 +478,9 @@ async def test_persistent_branches(tmp_path, monkeypatch):
 @pytest.mark.asyncio
 async def test_parallel_retry(tmp_path, monkeypatch):
     import asyncio
-    from kiro_crew.dashboard.handlers import event_flows as api, hooks
+
+    from kiro_crew.dashboard.handlers import event_flows as api
+    from kiro_crew.dashboard.handlers import hooks
 
     db = Flows(tmp_path, b"key")
     steps = [{"bot": "mate", "prompt": x} for x in ["first", "second"]]
@@ -504,12 +505,8 @@ async def test_parallel_retry(tmp_path, monkeypatch):
         calls.append(name)
         if len(calls) == 2:
             ready.set()
-        await asyncio.wait_for(ready.wait(), 2)
-        return (
-            ("failed", "error")
-            if name == "first" and len(calls) == 2
-            else ("completed", name)
-        )
+        await await_until(ready, what="both independent flow branches to start")
+        return ("failed", "error") if name == "first" and len(calls) == 2 else ("completed", name)
 
     monkeypatch.setattr(api, "execution", lambda bot: bot)
     monkeypatch.setattr(hooks, "_run_hook_agent", run)
@@ -523,8 +520,8 @@ async def test_parallel_retry(tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_approved_action(tmp_path, monkeypatch):
-    from kiro_crew.dashboard.handlers import event_flows as api
     from kiro_crew import composio_apps as apps
+    from kiro_crew.dashboard.handlers import event_flows as api
 
     db = Flows(tmp_path, b"key")
     calls = []
@@ -540,9 +537,7 @@ async def test_approved_action(tmp_path, monkeypatch):
         apps,
         "flow_catalog",
         lambda bots: [
-            dict(
-                id=account, bot="mate", app="github", alias="Git", tools=["GITHUB_TEST"]
-            )
+            dict(id=account, bot="mate", app="github", alias="Git", tools=["GITHUB_TEST"])
         ],
     )
     item = db.save(
@@ -571,6 +566,7 @@ async def test_approved_action(tmp_path, monkeypatch):
 def test_composio_delivery():
     import base64
     import time
+
     from kiro_crew.event_flows import verify_composio
 
     raw = b"{}"
@@ -611,9 +607,7 @@ async def test_proposal_is_inactive(tmp_path, monkeypatch):
 
     monkeypatch.setattr(api, "available_bots", lambda: {"mate": "Mate"})
     monkeypatch.setattr(api, "agent_turn", turn)
-    result = await api.propose(
-        {}, db, {"bot": "mate", "request": "wait", "flow": flow()}
-    )
+    result = await api.propose({}, db, {"bot": "mate", "request": "wait", "flow": flow()})
     assert not result["flow"]["active"]
     assert result["flow"]["steps"][0]["seconds"] == 60
     assert not db.snapshot()["flows"]
@@ -644,9 +638,7 @@ def test_restart_between_nodes(tmp_path):
     )
     db.enqueue(item["id"], payload(), "", "1", manual=True)
     work = db.claim()
-    db.checkpoint(
-        work["id"], {"2": {"status": "completed", "output": "ok"}}, "running", 1
-    )
+    db.checkpoint(work["id"], {"2": {"status": "completed", "output": "ok"}}, "running", 1)
     db.recover()
     assert db.claim()["nodes"]["2"]["output"] == "ok"
 
@@ -666,15 +658,15 @@ async def test_composio_http_and_revocation(tmp_path, monkeypatch):
     import base64
     import time
     from types import SimpleNamespace
-    from aiohttp.test_utils import TestClient, TestServer
+
     from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+
     from kiro_crew.dashboard.handlers import event_flows as api
 
     db = Flows(tmp_path, b"key")
     account = hashlib.sha256(b"ca_demo").hexdigest()[:24]
-    item = db.save(
-        flow(source="composio", event="GITHUB_STAR", triggerAccount=account), {"mate"}
-    )
+    item = db.save(flow(source="composio", event="GITHUB_STAR", triggerAccount=account), {"mate"})
     app = web.Application()
     app[api.STORE] = db
     app.router.add_post("/events", api.receive)
@@ -683,9 +675,7 @@ async def test_composio_http_and_revocation(tmp_path, monkeypatch):
     monkeypatch.setattr(
         api,
         "SecretVault",
-        lambda root: SimpleNamespace(
-            get=lambda key: SimpleNamespace(reveal=lambda: "example")
-        ),
+        lambda root: SimpleNamespace(get=lambda key: SimpleNamespace(reveal=lambda: "example")),
     )
     catalog = [dict(bot="mate", id=account)]
     monkeypatch.setattr(api.composio_apps, "flow_catalog", lambda bots: catalog)
@@ -710,9 +700,7 @@ async def test_composio_http_and_revocation(tmp_path, monkeypatch):
         headers["webhook-signature"] = (
             "v1,"
             + base64.b64encode(
-                hmac.digest(
-                    b"example", b"delivery." + stamp.encode() + b"." + data, "sha256"
-                )
+                hmac.digest(b"example", b"delivery." + stamp.encode() + b"." + data, "sha256")
             ).decode()
         )
         for status in ("queued", "duplicate"):
@@ -757,9 +745,7 @@ async def test_discuss_then_plan_board(tmp_path, monkeypatch):
         prompts.append(args[-1])
         if len(prompts) == 1:
             return "Confirmar aprovação?"
-        return json.dumps(
-            {"steps": [{"kind": "approval", "prompt": "Confirmar?"}], "parents": [1]}
-        )
+        return json.dumps({"steps": [{"kind": "approval", "prompt": "Confirmar?"}], "parents": [1]})
 
     monkeypatch.setattr(api, "available_bots", lambda: {"mate": "Mate"})
     monkeypatch.setattr(api, "agent_turn", turn)
@@ -769,10 +755,7 @@ async def test_discuss_then_plan_board(tmp_path, monkeypatch):
     result = await api.propose(
         {},
         db,
-        body
-        | dict(
-            op="propose", history=[{"question": "Analise", "answer": answer["answer"]}]
-        ),
+        body | dict(op="propose", history=[{"question": "Analise", "answer": answer["answer"]}]),
     )
     assert "Confirmar aprovação?" in prompts[1]
     assert result["flow"]["canvas"]["items"] == board["canvas"]["items"]
@@ -786,7 +769,8 @@ async def test_discuss_then_plan_board(tmp_path, monkeypatch):
 )
 async def test_relay_signed_delivery_deduplicated(tmp_path, event, action, merged):
     from aiohttp.test_utils import TestClient, TestServer
-    from kiro_crew.flow_relay import relay, dispatch
+
+    from kiro_crew.flow_relay import dispatch, relay
 
     db = Flows(tmp_path, b"key")
     db.save(flow(source="githubApp", installation="42", event=event), {"mate"})
@@ -798,13 +782,9 @@ async def test_relay_signed_delivery_deduplicated(tmp_path, event, action, merge
         "Content-Type": "application/json",
     }
     auth = {"Authorization": "Bearer " + "x" * 40}
-    async with TestClient(
-        TestServer(relay(tmp_path / "queue.db", "x" * 40, "example"))
-    ) as client:
+    async with TestClient(TestServer(relay(tmp_path / "queue.db", "x" * 40, "example"))) as client:
         assert (await client.post("/github", data=data, headers=headers)).status == 401
-        headers["X-Hub-Signature-256"] = (
-            "sha256=" + hmac.digest(b"example", data, "sha256").hex()
-        )
+        headers["X-Hub-Signature-256"] = "sha256=" + hmac.digest(b"example", data, "sha256").hex()
         assert (await client.post("/github", data=data, headers=headers)).status == 202
         assert (await client.get("/queue")).status == 401
         envelope = await (await client.get("/queue", headers=auth)).json()
@@ -814,16 +794,15 @@ async def test_relay_signed_delivery_deduplicated(tmp_path, event, action, merge
         dispatch(db, envelope, "example")
         assert len(db.snapshot()["runs"]) == 1
         assert db.claim()["flow"]["installation"] == "42"
-        assert (
-            await client.delete("/queue/" + str(envelope["id"]), headers=auth)
-        ).status == 204
+        assert (await client.delete("/queue/" + str(envelope["id"]), headers=auth)).status == 204
         assert (await client.get("/queue", headers=auth)).status == 204
 
 
 @pytest.mark.asyncio
 async def test_iteration_retry_join(tmp_path, monkeypatch):
-    from kiro_crew.dashboard.handlers import event_flows as api
     import time
+
+    from kiro_crew.dashboard.handlers import event_flows as api
 
     db = Flows(tmp_path, b"key")
     calls = []
@@ -881,6 +860,7 @@ async def test_iteration_retry_join(tmp_path, monkeypatch):
 @pytest.mark.asyncio
 async def test_schedule_versions_and_subflow(tmp_path, monkeypatch):
     import time
+
     from kiro_crew.dashboard.handlers import event_flows as api
 
     db = Flows(tmp_path, b"key")
@@ -1040,14 +1020,10 @@ async def test_installation_repository_picker(monkeypatch):
             calls.append(url)
             assert options["params"]["page"] == 2
             assert options["headers"]["Authorization"] == "Bearer installation"
-            return Response(
-                200, {"total_count": 101, "repositories": [{"full_name": "org/app"}]}
-            )
+            return Response(200, {"total_count": 101, "repositories": [{"full_name": "org/app"}]})
 
     monkeypatch.setattr(flow_relay, "app_token", lambda: "fixture")
-    monkeypatch.setattr(
-        flow_relay.aiohttp, "ClientSession", lambda **kwargs: Client(200, {})
-    )
+    monkeypatch.setattr(flow_relay.aiohttp, "ClientSession", lambda **kwargs: Client(200, {}))
     assert await flow_relay.repositories("42", 2) == {
         "repositories": ["org/app"],
         "more": False,
@@ -1059,17 +1035,15 @@ async def test_installation_repository_picker(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_action_schema_never_executes(monkeypatch, tmp_path):
-    from kiro_crew.dashboard.handlers import event_flows as api
     from kiro_crew import composio_apps as apps
+    from kiro_crew.dashboard.handlers import event_flows as api
 
     db = Flows(tmp_path, b"key")
     monkeypatch.setattr(api, "available_bots", lambda: {"mate": "Mate"})
     monkeypatch.setattr(
         apps,
         "flow_catalog",
-        lambda bots: [
-            dict(bot="mate", app="github", alias="Work", id="abc", tools=["READ"])
-        ],
+        lambda bots: [dict(bot="mate", app="github", alias="Work", id="abc", tools=["READ"])],
     )
 
     async def invoke(who, body, *, expected_account):
@@ -1092,11 +1066,13 @@ async def test_action_schema_never_executes(monkeypatch, tmp_path):
 
 @pytest.mark.asyncio
 async def test_live_owner_notifications(tmp_path, monkeypatch):
+    import asyncio
+    from unittest.mock import AsyncMock
+
     from aiohttp import web
     from aiohttp.test_utils import TestClient, TestServer
-    from unittest.mock import AsyncMock
+
     from kiro_crew.dashboard.handlers import event_flows as api
-    import asyncio
 
     app = web.Application()
     app["allowed_origins"] = {"https://local.test"}
@@ -1113,7 +1089,14 @@ async def test_live_owner_notifications(tmp_path, monkeypatch):
         ).status == 403
         async with client.ws_connect("/live", origin="https://local.test") as ws:
             await asyncio.to_thread(db.save, flow(), {"mate"})
-            assert await asyncio.wait_for(ws.receive_json(), 2) == {"type": "changed"}
+            notification = asyncio.ensure_future(ws.receive_json())
+            try:
+                assert await await_until(notification, what="the flow update") == {
+                    "type": "changed"
+                }
+            finally:
+                notification.cancel()
+                await asyncio.gather(notification, return_exceptions=True)
             assert not ws.closed
 
 
@@ -1122,9 +1105,7 @@ async def test_session_answer_retention(tmp_path, monkeypatch):
     from kiro_crew.dashboard.handlers import event_flows as api
 
     db = Flows(tmp_path, b"key")
-    item = db.save(
-        flow(source="manual", steps=[dict(bot="mate", prompt="Review")]), {"mate"}
-    )
+    item = db.save(flow(source="manual", steps=[dict(bot="mate", prompt="Review")]), {"mate"})
     db.enqueue(item["id"], {}, "", "test", manual=True)
 
     async def turn(*args):
@@ -1143,10 +1124,12 @@ async def test_session_answer_retention(tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_app_repositories_local(monkeypatch):
+    from unittest.mock import AsyncMock, MagicMock
+
     import jwt
     from cryptography.hazmat.primitives.asymmetric import rsa
+
     from kiro_crew import flow_relay
-    from unittest.mock import MagicMock, AsyncMock
 
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     monkeypatch.setattr(
@@ -1196,9 +1179,7 @@ async def test_join_uses_condition_branch(tmp_path, branch, expected):
                 dict(kind="join", branch=branch, inputs=[2]),
                 dict(kind="approval", prompt="Approve?"),
             ],
-            canvas=dict(
-                parents=[1, 1, 3, 4], positions=[dict(x=i, y=0) for i in range(6)]
-            ),
+            canvas=dict(parents=[1, 1, 3, 4], positions=[dict(x=i, y=0) for i in range(6)]),
         ),
         {"mate"},
     )
@@ -1221,7 +1202,9 @@ def test_resume_before_first_checkpoint(tmp_path):
 @pytest.mark.parametrize("change", ["deleted", "rotated", "converted"])
 async def test_obsolete_hook_does_not_block_queue(tmp_path, monkeypatch, change):
     import sqlite3
+
     from aiohttp.test_utils import TestClient, TestServer
+
     from kiro_crew import flow_relay
 
     db = Flows(tmp_path, b"test")
@@ -1239,13 +1222,10 @@ async def test_obsolete_hook_does_not_block_queue(tmp_path, monkeypatch, change)
             monkeypatch.setenv("FLOW_HOOK_" + key, secret)
             data = json.dumps({"id": name}).encode()
             headers = {
-                "X-Kiro-Signature": "sha256="
-                + hmac.digest(secret.encode(), data, "sha256").hex(),
+                "X-Kiro-Signature": "sha256=" + hmac.digest(secret.encode(), data, "sha256").hex(),
                 "Content-Type": "application/json",
             }
-            assert (
-                await client.post("/hooks/" + key, data=data, headers=headers)
-            ).status == 202
+            assert (await client.post("/hooks/" + key, data=data, headers=headers)).status == 202
             if name == "old" and change == "rotated":
                 db.save(db.lookup(key)[0], {"mate"}, rotate=True)
             elif name == "old" and change == "converted":

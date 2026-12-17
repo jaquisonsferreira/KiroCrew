@@ -32,6 +32,7 @@ if TYPE_CHECKING:
         save_slot_off_loop,
     )
     from kiro_crew.dashboard.chat_turn.account_identity import _retire_sessions_on_identity_change
+    from kiro_crew.dashboard.chat_turn.account_routing import inherited_account_model
     from kiro_crew.dashboard.chat_turn.context_cap import _cap_conductor_context
     from kiro_crew.dashboard.chat_turn.model_fallback import (
         _inherited_default_model,
@@ -288,8 +289,6 @@ async def _chat_default_model(
     """The default *slot* inherits now, or ``""`` when it or its agent (*agent_model*) pins one."""
     if slot.model or agent_model:
         return ""
-    from kiro_crew.dashboard.chat_turn.account_routing import inherited_account_model
-
     queued = await asyncio.to_thread(
         inherited_account_model, slot, session_key, getattr(state.sessions, "_cfg", None)
     )

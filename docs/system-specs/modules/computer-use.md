@@ -6,15 +6,31 @@ O proprietário escolhe o contexto Docker em **Computador** e inicia o desktop. 
 
 O contêiner usa um usuário sem privilégios. O padrão é de 2 CPUs e 2 GiB de memória. Com o ambiente parado, o proprietário pode salvar um limite de 1, 2 ou 4 CPUs e 1, 2, 4 ou 8 GiB. Não monta diretórios do computador nem publica portas. Tem acesso à rede do Docker. O perfil e os arquivos permanecem na camada gravável do contêiner quando ele para. Remover o contêiner apaga esses dados. Cada destino tem armazenamento independente.
 
+O gateway cria os diretórios de registros e de preferências de energia do desktop com acesso restrito ao proprietário, inclusive nos níveis intermediários novos.
+
+O painel consulta o estado e a imagem de contingência com chaves do React Query separadas por bot. Trocar de bot descarta o rascunho e a prévia anteriores. Uma resposta atrasada da consulta anterior não troca o bot em exibição. A consulta periódica só acompanha um ambiente parado com início automático, sem edição ou comando em andamento. Ações do proprietário não têm repetição automática.
+
 A prévia usa o WebSocket do proprietário em `/api/bot-computer/live`. Uma única execução de captura por visualização envia quadros PNG com confirmação de carregamento, sem expor portas do contêiner. O modo automático reduz a frequência após cinco segundos sem atividade. Os modos fluido e econômico alteram o intervalo, sem mudar a resolução. Em caso de desconexão o painel tenta capturas avulsas até conseguir reconectar.
 
 O servidor informa a geometria da janela ativa e identifica Firefox, terminal ou arquivos pela classe da janela. O título da janela fica fora dos metadados. As últimas 24 operações bem-sucedidas ficam na memória do gateway sem texto digitado, teclas ou imagens. A imagem transmitida ainda pode mostrar conteúdo sensível. No navegador, as preferências de exibição ficam separadas por bot. O cursor acompanha os alvos confirmados, respeita a redução de movimento e some após 15 segundos. A borda destaca a janela ativa por até um minuto desde a última ação do bot.
 
-**Pausar bot** mantém a prévia e impede novas ações do bot, inclusive capturas. Ao assumir o controle, o proprietário bloqueia novas leituras e entradas do bot pela ferramenta. Processos iniciados antes da troca continuam rodando. Fechar a aba mantém o desktop ativo. Após reiniciar o gateway, abra a aba para recuperar o vínculo assinado em controle manual e devolver o controle ao bot. Use **Parar** para encerrar o desktop.
+**Pausar bot** mantém a prévia e impede novas ações do bot, inclusive capturas. Ao assumir o controle, o proprietário bloqueia novas leituras e entradas do bot pela ferramenta. Processos iniciados antes da troca continuam rodando. Fechar a aba mantém o desktop ativo. Após reiniciar o gateway, abra a aba para recuperar o vínculo assinado em controle manual e devolver o controle ao bot. As teclas de composição de texto ficam no teclado local durante o controle manual. Use **Parar** para encerrar o desktop.
 
 Em **Recursos e inicialização**, salvar o início sob demanda autoriza o próximo uso da ferramenta a iniciar o ambiente no contexto escolhido. A opção começa desligada e **Parar** a desativa. A configuração assinada permite suspender o contêiner depois de 15, 30, 60 ou 120 minutos sem atividade e sem visualizadores conectados. O formulário sugere 30 minutos. Sem configuração salva ou com **Nunca**, não há suspensão automática. Abrir o painel ou solicitar uma ação permitida reativa um ambiente suspenso. A suspensão congela os processos, inclusive tarefas em segundo plano.
 
+A ferramenta `bot_desktop` atua no contêiner configurado pelo proprietário no gateway. Uma sessão vinculada a um ambiente de trabalho remoto não recebe essa ferramenta, inclusive quando há uma permissão para o servidor inteiro. O gateway também recusa uma chamada direta nessa sessão.
+
+O gateway valida a operação e os parâmetros antes de chamar o Docker. Todas as ações da ferramenta usam o mesmo comando no host para o contêiner selecionado. A entrada padrão carrega o programa permitido e os argumentos validados, um por linha, seguidos por uma linha vazia. A digitação segue depois desse separador e chega intacta à entrada do `xdotool`. Dentro do contêiner, o leitor usa argumentos individuais e nenhum trecho do evento é interpretado como código.
+
+O botão Firefox abre outra janela usando a instância em execução no contêiner. A seleção considera somente janelas do navegador, inclusive minimizadas, e ignora caixas de diálogo. Se nenhuma janela estiver aberta, a ação inicia o Firefox.
+
 O isolamento cobre somente o ambiente da ferramenta `bot_desktop`. O agente e as outras ferramentas continuam sujeitos às permissões próprias. O atalho para o computador real abre as configurações globais abaixo. Iniciar o desktop Linux não habilita o controle do computador real.
+
+### Etapas de navegador e computador
+
+A etapa de Fluxos usa o Firefox ou o ambiente gráfico do próprio bot. O modo orienta a tarefa e preserva as permissões das ferramentas. A sessão precisa de um desktop iniciado ou de início sob demanda autorizado. Se o proprietário estiver no controle, o fluxo aguarda a liberação e a retomada. O desligamento por inatividade segue as preferências daquele computador.
+
+O gateway conta somente comandos e capturas concluídos na sessão daquela etapa. A revisão humana é o padrão. A verificação inteligente exige uma captura antes de qualquer ação e outra ao final, controle contínuo pelo bot e resposta favorável com confiança de pelo menos 90%. O modelo de decisão recebe o critério e o relato textual, sem imagens. Sem evidência suficiente, o proprietário confere o resultado. O histórico guarda os contadores, a última operação e se houve intervenção manual. Notas de uso são assinadas e vinculadas ao identificador persistente do bot.
 
 ## Controle do computador real
 

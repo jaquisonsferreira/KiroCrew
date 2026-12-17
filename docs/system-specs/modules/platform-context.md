@@ -898,6 +898,7 @@ Wired sites:
   `dashboard/file_api/outbox.py`, file_read in `dashboard/file_api/editor.py`,
   file-watch and the download gate in `dashboard/file_api/transfer.py`) as well as
   the filename/path/description gates.
+  Os fluxos por evento usam a mesma política ao apresentar resultados, salvar sessões, preparar o contexto externo de bots e exibir prévias de autorização. O filtro vem antes dos limites de tamanho, inclusive para uma credencial que atravessa o ponto de corte.
   Standalone is byte-for-byte the prior
   exfil-then-credential two-pass (the Default `CredentialPolicy.redact` delegates
   to `security.redact`); a loaded companion adds its internal-token regexes

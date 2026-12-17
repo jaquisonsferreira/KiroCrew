@@ -1775,6 +1775,8 @@ def test_a_missing_self_served_binary_names_its_install_command(
     launch = launch_for(backend)
     empty = tmp_path / "empty-bin"
     empty.mkdir()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.delenv(launch.bin_env_var, raising=False)
     monkeypatch.setattr(acp_client, "_mise_which", lambda _name: None)
     monkeypatch.setattr(acp_client, "augmented_path", lambda _path: str(empty))

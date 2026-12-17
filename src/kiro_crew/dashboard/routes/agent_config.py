@@ -64,7 +64,6 @@ def register(app: web.Application) -> None:
     app.cleanup_ctx.append(event_flows.lifecycle)
     app.router.add_get("/api/event-flows/live", event_flows.live, allow_head=False)
     app.router.add_post("/api/event-flows", event_flows.api_event_flows)
-    app.router.add_post("/api/flow-events", event_flows.receive)
     app.router.add_get("/api/bot-computer/live", api_desktop_live)
     app.router.add_post("/api/bot-computer", api_bot_computer)
     app.router.add_get("/api/bot-permissions", api_bot_permissions)

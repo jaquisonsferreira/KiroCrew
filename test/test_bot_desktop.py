@@ -1,5 +1,10 @@
+import subprocess
+
 import pytest
+
 from kiro_crew import bot_desktop as desk
+from kiro_crew import platform_compat
+from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS
 
 
 def test_desktop_identity(monkeypatch, tmp_path):
@@ -13,9 +18,7 @@ def test_desktop_identity(monkeypatch, tmp_path):
 def test_run_has_no_host_access():
     args = desk.launch("kc-test")
     assert "--cap-drop=ALL" in args and "--security-opt=no-new-privileges" in args
-    assert not set(args).intersection(
-        {"-v", "--mount", "--privileged", "-p", "--network=host"}
-    )
+    assert not set(args).intersection({"-v", "--mount", "--privileged", "-p", "--network=host"})
     assert "firefox-esr" in desk.DOCKERFILE
 
 
@@ -42,8 +45,84 @@ def test_input_is_data(monkeypatch):
     monkeypatch.setattr(desk, "docker", run)
     desk.execute("local", "abc", {"op": "type", "text": "hello world"})
     assert "hello world" not in run.call_args.args
-    assert run.call_args.kwargs["stdin"] == b"hello world"
+    assert (
+        run.call_args.kwargs["stdin"]
+        == b"xdotool\ntype\n--clearmodifiers\n--delay\n2\n--file\n-\n\nhello world"
+    )
     assert desk.command({"op": "key", "key": "ctrl+l"})[-1] == "ctrl+l"
+
+
+def test_desktop_input_uses_one_fixed_host_command(monkeypatch):
+    from unittest.mock import Mock
+
+    run = Mock(return_value=b"\x89PNG")
+    monkeypatch.setattr(desk, "docker", run)
+    for data in (
+        {"op": "key", "key": "ctrl+l"},
+        {"op": "move", "x": 43, "y": 72},
+        {"op": "click", "x": 31, "y": 8},
+        {"op": "right", "x": 10, "y": 4},
+        {"op": "double", "x": 0, "y": 799},
+        {"op": "type", "text": "Olá\n\núltima linha"},
+        {"op": "screen"},
+        {"op": "up"},
+        {"op": "down"},
+        {"op": "browser"},
+        {"op": "terminal"},
+        {"op": "files"},
+    ):
+        desk.execute("local", "abc", data)
+        assert run.call_args.args == run.call_args_list[0].args
+        assert run.call_args.args[:4] == ("local", "exec", "-i", "abc")
+        header, separator, text = run.call_args.kwargs["stdin"].partition(b"\n\n")
+        assert separator
+        assert header.decode().splitlines() == desk.command(data)
+        assert text == data.get("text", "").encode()
+
+
+@pytest.mark.skipif(not platform_compat.IS_POSIX, reason="The container input reader needs sh")
+def test_browser_opens_another_window_on_the_existing_profile(monkeypatch, tmp_path):
+    from unittest.mock import Mock
+
+    run = Mock(return_value=b"")
+    monkeypatch.setattr(desk, "docker", run)
+    desk.execute("local", "abc", {"op": "browser"})
+    probe = """
+xdotool() {
+    case "$1" in
+        search) printf '%s\\n' 43 51 ;;
+        *) exit 1 ;;
+    esac
+}
+xprop() {
+    case "$2" in
+        43) echo 'WM_WINDOW_ROLE(STRING) = "Dialog"' ;;
+        51) echo 'WM_WINDOW_ROLE(STRING) = "browser"' ;;
+    esac
+}
+timeout() {
+    shift
+    printf '%s\\n' "$@"
+}
+"""
+    result = subprocess.run(
+        ["/bin/sh", "-c", probe + run.call_args.args[-1]],
+        env={"PATH": str(tmp_path)},
+        cwd=tmp_path,
+        input=run.call_args.kwargs["stdin"],
+        capture_output=True,
+        timeout=FALLBACK_TIMEOUT_SECS,
+        check=True,
+    )
+    assert result.stdout.splitlines() == [
+        b"xdotool",
+        b"windowactivate",
+        b"--sync",
+        b"51",
+        b"key",
+        b"--clearmodifiers",
+        b"ctrl+n",
+    ]
 
 
 def test_owner_takeover(monkeypatch):
@@ -67,9 +146,10 @@ def test_owner_takeover(monkeypatch):
 
 def test_tool_cannot_select_a_different_bot_or_control_lifecycle(monkeypatch):
     import asyncio
-    from unittest.mock import AsyncMock
-    from kiro_crew.dashboard.handlers import bot_computer as handler
     from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from kiro_crew.dashboard.handlers import bot_computer as handler
 
     class Request(dict):
         headers = {"X-Session-Key": "dashboard:member-mate"}
@@ -107,9 +187,7 @@ def test_tool_delivers_image(monkeypatch):
     monkeypatch.setattr(
         mcp_core, "_post", lambda path, args, session_key, timeout: {"image": "eA=="}
     )
-    assert isinstance(
-        mcp_tools.dispatch("bot_desktop", {"op": "screen"}), TextWithImage
-    )
+    assert isinstance(mcp_tools.dispatch("bot_desktop", {"op": "screen"}), TextWithImage)
 
 
 def test_restart_recovers_desktop_under_manual_control(monkeypatch, tmp_path):
@@ -169,9 +247,7 @@ def test_only_successful_bot_actions_are_published_without_content(monkeypatch):
     assert [item["op"] for item in events] == ["move", "click", "type", "key"]
     assert events[1]["x"] == 210 and events[1]["y"] == 30
     assert "never record" not in str(events) and "ctrl+l" not in str(events)
-    monkeypatch.setattr(
-        desk, "execute", lambda *args: pytest.fail("invalid input executed")
-    )
+    monkeypatch.setattr(desk, "execute", lambda *args: pytest.fail("invalid input executed"))
     with pytest.raises(desk.Invalid):
         machine.handle("mate", {"op": "move", "x": 9000, "y": 0}, False)
     assert machine.snapshot()["events"] == events
@@ -201,21 +277,18 @@ def test_live_geometry_clips_and_limits_window_names():
 def test_feed_rejects_foreign_origins_and_non_owners(monkeypatch):
     import asyncio
     from unittest.mock import AsyncMock
+
     from kiro_crew.dashboard.handlers import bot_computer as handler
 
     monkeypatch.setattr(handler, "check_origin", lambda request, require: False)
     assert asyncio.run(handler.api_desktop_live({})).status == 403
     monkeypatch.setattr(handler, "check_origin", lambda request, require: True)
     monkeypatch.setattr(handler, "_deny_non_owner", AsyncMock(return_value=None))
-    monkeypatch.setattr(
-        handler, "is_host_owner_dashboard_request", lambda request: False
-    )
+    monkeypatch.setattr(handler, "is_host_owner_dashboard_request", lambda request: False)
     assert asyncio.run(handler.api_desktop_live({})).status == 403
 
 
-def test_power_limits_and_auto_start_only_after_explicit_configuration(
-    tmp_path, monkeypatch
-):
+def test_power_limits_and_auto_start_only_after_explicit_configuration(tmp_path, monkeypatch):
     from unittest.mock import Mock
 
     monkeypatch.setattr(desk, "config_dir", lambda: tmp_path)
