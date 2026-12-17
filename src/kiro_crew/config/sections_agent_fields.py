@@ -456,6 +456,19 @@ def coerce_member_approval_mode(raw: object) -> str:
     return raw if isinstance(raw, str) and raw in MEMBER_APPROVAL_MODES else ""
 
 
+def normalize_fallback_model(raw: object, default: str) -> str:
+    if not isinstance(raw, str):
+        return default
+    s = raw.strip()
+    if not s:
+        return ""
+    if s.lower() == "auto":
+        return "auto"
+    if s in model_registry.CLAUDE_CODE_PASSTHROUGH_ALIASES:
+        return s
+    return model_registry.to_provider_id(s, "acp") or default
+
+
 def coerce_refusal_fallback_model(raw: object) -> str:
     """Normalize the content-filter fallback model (agent.refusal_fallback_model).
 
@@ -469,16 +482,7 @@ def coerce_refusal_fallback_model(raw: object) -> str:
     for the ``acp`` provider, except a Claude Code family alias, kept as written
     and sent as written only where a chat lists it.
     """
-    if raw is None or not isinstance(raw, str):
-        return ""
-    s = raw.strip()
-    if not s:
-        return ""
-    if s.lower() == "auto":
-        return "auto"
-    if s in model_registry.CLAUDE_CODE_PASSTHROUGH_ALIASES:
-        return s
-    return model_registry.to_provider_id(s, "acp") or ""
+    return normalize_fallback_model(raw, "")
 
 
 #: String-valued ghost trait axes accepted in a per-crew avatar override.

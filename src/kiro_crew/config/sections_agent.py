@@ -9,7 +9,6 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any
 
-from kiro_crew import model_registry
 from kiro_crew.acp_backends import DEFAULT_ACP_BACKEND
 from kiro_crew.config.fields import _meta, field_default
 from kiro_crew.config.sections_agent_env import (
@@ -42,6 +41,7 @@ from kiro_crew.config.sections_agent_fields import (
     coerce_role_efforts,
     coerce_role_models,
     normalize_agent_model,
+    normalize_fallback_model,
 )
 from kiro_crew.config.sections_defaults import DEFAULT_MODEL
 from kiro_crew.constants import DEFAULT_SPAWN_MIN_MEMORY_GB as _DEFAULT_SPAWN_MIN_MEMORY_GB
@@ -72,16 +72,7 @@ def coerce_fallback_model(raw: object) -> str:
     Absent/junk input (``None``, non-string) collapses to the field's
     ``"auto"`` default, as does an id the registry maps to ``""``; ``"auto"`` matches any case.
     """
-    if raw is None or not isinstance(raw, str):
-        return field_default(AgentConfig, "fallback_model")
-    s = raw.strip()
-    if not s:
-        return ""
-    if s.lower() == "auto":
-        return "auto"
-    if s in model_registry.CLAUDE_CODE_PASSTHROUGH_ALIASES:
-        return s
-    return model_registry.to_provider_id(s, "acp") or field_default(AgentConfig, "fallback_model")
+    return normalize_fallback_model(raw, field_default(AgentConfig, "fallback_model"))
 
 
 #: The Crew Mode conductor template's name. Equal to
