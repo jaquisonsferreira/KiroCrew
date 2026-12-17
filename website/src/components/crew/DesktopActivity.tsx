@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { History, MousePointer2, SlidersHorizontal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { fmtTimeNumeric } from '../../i18n/format'
 import type { DesktopAction, DesktopWindow, Quality } from './useDesktopFeed'
 import { Btn } from '../ui'
 import SimpleSelect from '../SimpleSelect'
@@ -145,7 +146,7 @@ export function DesktopActivity({
   live,
   name,
 }: OverlayProps & ReturnType<typeof useDesktopPreferences> & { live: boolean }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const [open, show] = useState<'view' | 'log' | null>(null)
   const last = events.at(-1)
   function label(op: string) {
@@ -171,7 +172,7 @@ export function DesktopActivity({
       case 'right':
         return t('pages.chat.browserLiveStage.op_click')
       default:
-        return t('pages.schedulePage.ready')
+        return t('flowOps.ready')
     }
   }
   const choices = {
@@ -212,13 +213,13 @@ export function DesktopActivity({
       {open === 'log' && (
         <div className="grid max-h-44 gap-2 overflow-y-auto rounded-lg bg-bg-hover p-3 text-xs">
           <strong>{t('pages.membersPage.sort_recent')}</strong>
-          {!events.length && <span>{t('pages.schedulePage.ready')}</span>}
+          {!events.length && <span>{t('flowOps.ready')}</span>}
           {events
             .slice()
             .reverse()
             .map((event) => (
               <div key={event.id} className="flex gap-3">
-                <time className="text-muted">{new Date(event.at).toLocaleTimeString(i18n.language)}</time>
+                <time className="text-muted">{fmtTimeNumeric(event.at)}</time>
                 <span className="truncate">{event.manual ? t('components.globalChatSearch.role_you') : name}</span>
                 <span className="ml-auto">{label(event.op)}</span>
               </div>

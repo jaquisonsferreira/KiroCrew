@@ -1,13 +1,6 @@
 """The self-authenticating webhooks' CSRF exemption, and Teams route hardening.
 
-``POST /api/messaging/teams`` and ``POST /api/hooks/agent`` are the two routes in
-the product an unauthenticated external caller can reach. The Bot Framework
-Connector posts to the first from Microsoft's servers holding nothing but a JWT;
-CI runners, review bots and deploy pipelines post to the second holding nothing
-but a webhook bearer token. Three things make that safe, and each is pinned here
-because none of them is visible from the handler:
-
-1. **The CSRF Origin check is skipped for the TEAMS path, POST only.** The Bot
+1. **The CSRF Origin check is skipped for Teams and signed flow deliveries, POST only.** The Bot
    Framework Connector is server-to-server and sends neither ``Origin`` nor
    ``Referer``, and ``check_origin`` accepts a header-less request only from a
    loopback peer — so without the exemption the route 403s in the topology that
@@ -42,7 +35,7 @@ from aiohttp import web
 
 from kiro_crew import webhooks
 from kiro_crew.dashboard import server as server_mod
-from kiro_crew.dashboard import token_auth
+from kiro_crew.dashboard import token_auth, token_auth_paths
 from kiro_crew.dashboard.handlers import messaging
 from kiro_crew.dashboard.token_auth import (
     AGENT_HOOK_PATH,
@@ -105,19 +98,13 @@ async def _reached(request: Any) -> web.Response:
 
 
 class TestCsrfExemptSet:
-    def test_only_the_teams_webhook_is_enrolled(self) -> None:
-        """The whole map, not just its one entry: a SECOND path arriving silently is
-        the failure this asserts against. Every member relaxes a security control on
-        a route an anonymous caller can reach, so growing the set must go red here
-        and be argued rather than merely reviewed.
-
-        `/api/hooks/agent` is deliberately absent even though it shares the shape and
-        IS in the token-auth bypass: no reported failure named it, its own proxy
-        topologies already work, and a perimeter exemption is much harder to withdraw
-        once a caller depends on it than to add later with its own cause."""
+    def test_only_teams_and_signed_flow_deliveries_skip_origin_on_post(self) -> None:
         assert token_auth.CSRF_EXEMPT_EXACT_METHODS == {
             TEAMS_WEBHOOK_PATH: frozenset({"POST"}),
+            "/api/flow-events": frozenset({"POST"}),
         }
+        assert token_auth_paths.FLOW_WEBHOOK_PATH == "/api/flow-events"
+        assert token_auth._BYPASS_EXACT_METHODS[token_auth_paths.FLOW_WEBHOOK_PATH] == {"POST"}
 
     def test_the_agent_hook_is_not_csrf_exempt(self) -> None:
         """Skipping the cookie gate and skipping the Origin check are two grants.
@@ -135,7 +122,9 @@ class TestCsrfExemptSet:
         assert TEAMS_WEBHOOK_PATH in token_auth._BYPASS_EXACT_METHODS
         assert TEAMS_WEBHOOK_PATH in token_auth.CSRF_EXEMPT_EXACT_METHODS
 
-    @pytest.mark.parametrize("path,route_module", [(TEAMS_WEBHOOK_PATH, "messaging")])
+    @pytest.mark.parametrize(
+        "path,route_module", [(TEAMS_WEBHOOK_PATH, "messaging"), ("/api/flow-events", "system")]
+    )
     def test_the_constant_names_a_route_the_app_registers(
         self, path: str, route_module: str
     ) -> None:
@@ -154,10 +143,11 @@ class TestCsrfExemptSet:
         assert methods, f"{path} is not registered"
         assert token_auth.CSRF_EXEMPT_EXACT_METHODS[path] <= methods
 
+    @pytest.mark.parametrize("path", [TEAMS_WEBHOOK_PATH, "/api/flow-events"])
     @pytest.mark.parametrize("method", ["PUT", "DELETE", "GET", "PATCH", "HEAD"])
-    def test_predicate_is_method_scoped(self, method: str) -> None:
-        assert is_csrf_exempt(TEAMS_WEBHOOK_PATH, "POST") is True
-        assert is_csrf_exempt(TEAMS_WEBHOOK_PATH, method) is False
+    def test_predicate_is_method_scoped(self, path: str, method: str) -> None:
+        assert is_csrf_exempt(path, "POST") is True
+        assert is_csrf_exempt(path, method) is False
 
     def test_predicate_rejects_unknown_paths(self) -> None:
         assert is_csrf_exempt("/api/chat", "POST") is False
@@ -212,6 +202,15 @@ class TestCsrfMiddlewareHonoursTheExemption:
         with pytest.raises(web.HTTPForbidden):
             await mw(_FakeRequest(method=method), _reached)
         assert _no_sel and "CSRF check failed" in _no_sel[0]
+
+    @pytest.mark.asyncio
+    async def test_flow_ingress_accepts_headerless_post_only_on_its_exact_path(self) -> None:
+        mw = server_mod._make_csrf_middleware("dashboard_user")
+        response = await mw(_FakeRequest(path="/api/flow-events"), _reached)
+        assert response.text == "reached"
+        for path in ("/api/flow-events/", "/api/event-flows", "/api/event-flows/live"):
+            with pytest.raises(web.HTTPForbidden):
+                await mw(_FakeRequest(path=path), _reached)
 
     @pytest.mark.asyncio
     async def test_a_hook_post_without_origin_is_still_refused(self) -> None:

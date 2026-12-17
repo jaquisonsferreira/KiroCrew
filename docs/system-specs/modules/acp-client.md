@@ -103,7 +103,7 @@ permission deferral).
 | `acp/client_claude_session.py` | the claude-agent-acp session contract `ClaudeAcpClient` binds: adapter version floors and the tested release with its install command, leaving a project-owned settings file out of the setting sources, the `_meta` envelope, Side Chat read-deny rules and the starting-mode pin |
 | `acp/client_claude_mode.py` | a claude session's requested `auto`: applying it after the pin and the startup model, following its mode reports, restoring an approving report read during start, stopping a settled session that reports a mode it may not hold, stopping a live approving process when an installed ceiling denies Trust, recording unsettled unasked calls, and naming what approved an unasked call |
 | `acp/client_claude_mode_seams.py` | the `ClaudeAcpClient` overrides of the existing initialize-params, drain, frame-read, model-push and readiness seams that place those requested-mode steps while leaving the shared `AcpClient` paths unchanged |
-| `acp/client_opencode_session.py` | the opencode session contract (`OpencodeAcpClient`): holding a shell permission back until its command reaches the security cache, refusing a session left on opencode's hosted fall-back model, and its MCP array |
+| `acp/client_opencode_session.py` | the opencode session contract (`OpencodeAcpClient`): holding a shell permission back until its command reaches the security cache, refusing a session left on opencode's hosted fall-back model, and its MCP array. Em uma conversa lateral somente para leitura (`_side_read_only`), a sessão não recebe os servidores MCP próprios do OpenCode. |
 | `acp/client_deepseek_session.py` | the DeepSeek Harness session contract (`DeepseekAcpClient`, whose constructor holds the gate nonce and READ_ONLY proof the launch records): its MCP array and its gate tripwire remedy (`DEEPSEEK_GATE_TRIPWIRE_REMEDY`) |
 | `acp/client_opencode.py`, `acp/client_deepseek.py`, `acp/client_mimocode.py` | `OpencodeAcpClient`, `DeepseekAcpClient` and `MimocodeAcpClient`, the `AcpClient` subclasses those sessions are built as, binding their session owners |
 | `acp/client_mimocode_session.py` | the MiMo Code session contract (`MimocodeAcpClient`): refusing a session left on Xiaomi's hosted model with no sign-in before its first prompt (`acp/no_model_provider.py`), and its unasked-call tripwire remedy (`MIMOCODE_UNASKED_CALL_TRIPWIRE_REMEDY`), the stop message's advice that names MiMo Code's own approval routes; every other armed harness, Google Antigravity included, keeps the plain "Start a new chat." |
@@ -5054,6 +5054,8 @@ Its `Stale turn detected`
 WARNING names the request id and the client's session key, because one gateway
 log carries every session and a request id alone maps to none of them.
 
+Nos fluxos de eventos, o encerramento sintético mantém a etapa pendente de conferência e não alimenta as métricas de consumo. Ao perder uma sessão ou trocar de conta, o painel reúne a retomada em `_queue_fresh_process_retry`. A função usa `build_recovery_requeue`, exceto quando troca de conta depois de começar a resposta. Nesse caso, envia apenas o pedido de continuação.
+
 ### Tool-stall watchdog
 
 A JSONL tool result retires its matching active call before dispatch yields the
@@ -8183,6 +8185,20 @@ title is the compaction's summary, the text the compaction card folds
 elsewhere it stays empty.
 
 ## Credenciais do OpenRouter no OpenCode
+
+Ao remover uma chave, o diálogo de confirmação identifica a conta pelo nome entre aspas, sem exibir a chave.
+
+O catálogo em cache preserva preços finitos e não negativos de entrada e saída em dólares por token. A ausência de preço difere da tarifa zero. Uma estimativa de fluxo usa apenas o par de tarifas do modelo da conta oficial correspondente. Ela não prevê cobranças adicionais por ferramenta, modalidade ou exceção de preço.
+
+A verificação de cota específica do OpenCode fica em
+`transport_errors_classification.usage_limit_reached`. O módulo
+`transport_errors` expõe o mesmo padrão `_OPENCODE_QUOTA` usado nessa
+classificação. O padrão só se aplica ao backend OpenCode.
+
+No chat, a troca de conta por limite de uso só ocorre se o turno enviou uma solicitação.
+Ao enfileirar a continuação, a recuperação marca a conversa nativa para descarte
+no próprio turno e encerra a cadeia de tentativas. A finalização do turno
+continua liberando os recursos e a sessão do painel é preservada.
 
 Na fila de contas, o OpenCode registra somente o provedor da tentativa atual
 com `@ai-sdk/openai-compatible`, a URL e o modelo daquela conta antes de

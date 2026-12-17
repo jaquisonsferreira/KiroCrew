@@ -1,31 +1,26 @@
-import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api/client'
-import type { ComposioStatus } from '../../api/client/config'
 import { Btn } from '../../components/ui'
 import { ComposioAccessDialog, modeFor, useAccessLabels } from './ComposioAccessDialog'
 
 export function ComposioBotApps({ name }: { name: string }) {
+  return <BotAccounts key={name} name={name} />
+}
+
+function BotAccounts({ name }: { name: string }) {
   const { t } = useTranslation()
   const labels = useAccessLabels()
-  const [status, setStatus] = useState<ComposioStatus>()
-  const [error, setError] = useState(false)
+  const { data, isError: error, isFetching, refetch } = useQuery({
+    queryKey: ['composio-status'],
+    queryFn: () => api.composioStatus(),
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
+  const status = error || isFetching ? undefined : data
   const [editing, setEditing] = useState('')
-  const [revision, setRevision] = useState(0)
-  useEffect(() => {
-    let live = true
-    api
-      .composioStatus()
-      .then((data) => {
-        if (live) setStatus(data)
-      })
-      .catch(() => {
-        if (live) setError(true)
-      })
-    return () => {
-      live = false
-    }
-  }, [revision])
   const target = Object.entries(status?.targets ?? {}).find(
     ([key, value]) => key.startsWith('bot:') && value === name,
   )?.[0]
@@ -62,8 +57,7 @@ export function ComposioBotApps({ name }: { name: string }) {
                       close={() => setEditing('')}
                       saved={() => {
                         setEditing('')
-                        setStatus(undefined)
-                        setRevision((value) => value + 1)
+                        void refetch()
                       }}
                     />
                   )}

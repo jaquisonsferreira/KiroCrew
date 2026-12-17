@@ -10,9 +10,10 @@ import sqlite3
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Callable, Iterator
+from typing import Callable, Iterator, TypeGuard
 
-from kiro_crew.security import redact_exfiltration_urls_then_credentials as redact_turn
+from kiro_crew.owner_only_files import mkdirs_owner_only
+from kiro_crew.platform import redact_via_context as redact_turn
 
 EVENTS = {
     "pr.opened",
@@ -29,6 +30,7 @@ EVENTS = {
 }
 MAX_QUEUE = 250
 MAX_HISTORY = 1000
+MAX_STEP_INPUT = 6000
 
 
 class Invalid(ValueError):
@@ -44,9 +46,7 @@ def verify(secret: str, body: bytes, signature: str) -> bool:
     return signature.isascii() and hmac.compare_digest(expected, signature)
 
 
-def verify_composio(
-    secret: str, raw: bytes, delivery: str, stamp: str, signature: str
-) -> bool:
+def verify_composio(secret: str, raw: bytes, delivery: str, stamp: str, signature: str) -> bool:
     if (
         not secret
         or not delivery
@@ -57,23 +57,25 @@ def verify_composio(
     ):
         return False
     message = f"{delivery}.{stamp}.".encode() + raw
-    expected = (
-        "v1,"
-        + base64.b64encode(hmac.digest(secret.encode(), message, "sha256")).decode()
-    )
-    return any(
-        part.isascii() and hmac.compare_digest(expected, part)
-        for part in signature.split()
-    )
+    expected = "v1," + base64.b64encode(hmac.digest(secret.encode(), message, "sha256")).decode()
+    return any(part.isascii() and hmac.compare_digest(expected, part) for part in signature.split())
 
 
-def bounded(value: object, size: int, required: bool = False) -> bool:
+def bounded(value: object, size: int, required: bool = False) -> TypeGuard[str]:
     return (
         isinstance(value, str)
         and len(value) <= size
         and (not required or bool(value.strip()))
         and "\x00" not in value
     )
+
+
+def branch_ids(step: dict) -> tuple[str, ...]:
+    if step.get("kind") == "condition":
+        return ("yes", "no")
+    if step.get("kind") == "decision":
+        return tuple(f"choice_{i}" for i in range(len(step["choices"])))
+    return ("success", "failure") if step.get("onError") == "branch" else ()
 
 
 def validate(flow: dict, bots: set[str]) -> None:
@@ -91,6 +93,15 @@ def validate(flow: dict, bots: set[str]) -> None:
         "equals",
         "steps",
     }
+    if isinstance(flow, dict) and flow.get("source") == "wake":
+        fields.update(("wakeBot", "wakeCaller"))
+        if (
+            not bounded(flow.get("wakeBot"), 180, True)
+            or flow["wakeBot"] not in bots
+            or not bounded(flow.get("wakeCaller"), 24, True)
+            or not re.fullmatch(r"owner|[0-9a-f]{24}", flow["wakeCaller"])
+        ):
+            raise Invalid
     if isinstance(flow, dict) and flow.get("source") == "schedule":
         fields.add("minutes")
         if type(flow.get("minutes")) is not int or not 1 <= flow["minutes"] <= 43200:
@@ -107,7 +118,10 @@ def validate(flow: dict, bots: set[str]) -> None:
             flow.get("event"), 180, True
         ):
             raise Invalid
-    if not isinstance(flow, dict) or set(flow) - {"id", "revision", "canvas"} != fields:
+    if (
+        not isinstance(flow, dict)
+        or set(flow) - {"id", "revision", "canvas", "budget", "routing", "botRoutes"} != fields
+    ):
         raise Invalid
     if not all(
         bounded(flow[k], 180, k == "name")
@@ -134,6 +148,7 @@ def validate(flow: dict, bots: set[str]) -> None:
         "webhook",
         "manual",
         "schedule",
+        "wake",
         "poll",
         "composio",
     }:
@@ -154,7 +169,8 @@ def validate(flow: dict, bots: set[str]) -> None:
     steps = flow["steps"]
     if not isinstance(steps, list) or not 1 <= len(steps) <= 16:
         raise Invalid
-    for node, parent in plan(flow):
+    order = plan(flow)
+    for node, parent in order:
         step = steps[node - 2]
         if not isinstance(step, dict):
             raise Invalid
@@ -167,12 +183,19 @@ def validate(flow: dict, bots: set[str]) -> None:
             "wait": ["seconds"],
             "approval": ["prompt"],
             "condition": ["path", "value"],
+            "decision": ["path", "prompt", "choices", "threshold"],
+            "desktop": ["bot", "mode", "prompt", "check", "review"],
+            "kas": ["slot", "project", "source", "arguments"],
+            "transform": ["arguments"],
+            "remember": ["key", "path"],
+            "recall": ["key"],
             "composio": ["bot", "app", "account", "tool", "arguments"],
         }
         if (
             not isinstance(kind, str)
             or kind not in fields_by_type
-            or set(step) - {"kind", "branch", "retries"} != set(fields_by_type[kind])
+            or set(step) - {"kind", "branch", "retries", "onError", "automatic"}
+            != set(fields_by_type[kind])
         ):
             raise Invalid
         if "retries" in step and (
@@ -181,26 +204,59 @@ def validate(flow: dict, bots: set[str]) -> None:
             or not 0 <= step["retries"] <= 3
         ):
             raise Invalid
-        if kind == "each" and (
+        if "automatic" in step:
+            offer = step["automatic"]
+            if (
+                kind != "composio"
+                or not isinstance(offer, dict)
+                or set(offer) != {"mode", "fingerprint"}
+                or offer["mode"] not in ("read", "draft")
+                or not bounded(offer["fingerprint"], 64, True)
+                or not re.fullmatch("[0-9a-f]{64}", offer["fingerprint"])
+            ):
+                raise Invalid
+        if "onError" in step and (
+            kind not in ("bot", "each", "recall", "transform", "composio", "subflow")
+            or step["onError"] != "branch"
+            or not any(
+                p == node
+                and isinstance(steps[i - 2], dict)
+                and steps[i - 2].get("branch") == "failure"
+                for i, p in order
+            )
+        ):
+            raise Invalid
+        if kind in ("recall", "remember") and (
+            not bounded(step["key"], 80, True) or not re.fullmatch(r"[A-Za-z0-9_.-]+", step["key"])
+        ):
+            raise Invalid
+        if kind == "desktop" and (
+            step["mode"] not in ("browser", "computer")
+            or step["review"] not in ("owner", "smart")
+            or not bounded(step["check"], 1000, True)
+        ):
+            raise Invalid
+        if kind == "decision" and (
+            type(step["threshold"]) is not int
+            or not 0 <= step["threshold"] <= 100
+            or not isinstance(step["choices"], list)
+            or not 2 <= len(step["choices"]) <= 8
+            or not all(bounded(choice, 120, True) for choice in step["choices"])
+            or len({choice.strip().casefold() for choice in step["choices"]})
+            != len(step["choices"])
+        ):
+            raise Invalid
+        if kind in ("each", "decision", "remember") and (
             not bounded(step["path"], 180, True)
             or step["path"].split(".")[0] not in ("event", "previous")
         ):
             raise Invalid
-        if kind == "subflow" and not all(
-            bounded(step[k], 40, True) for k in ("flow", "revision")
-        ):
+        if kind == "subflow" and not all(bounded(step[k], 40, True) for k in ("flow", "revision")):
             raise Invalid
-        conditional = parent >= 2 and steps[parent - 2].get("kind") == "condition"
-        if (
-            conditional
-            and step.get("branch") not in ("yes", "no")
-            or not conditional
-            and "branch" in step
-        ):
+        branches = branch_ids(steps[parent - 2]) if parent >= 2 else ()
+        if (branches and step.get("branch") not in branches) or (not branches and "branch" in step):
             raise Invalid
-        if "bot" in step and (
-            not bounded(step["bot"], 180, True) or step["bot"] not in bots
-        ):
+        if "bot" in step and (not bounded(step["bot"], 180, True) or step["bot"] not in bots):
             raise Invalid
         if "prompt" in step and not bounded(step["prompt"], 4000, True):
             raise Invalid
@@ -214,7 +270,23 @@ def validate(flow: dict, bots: set[str]) -> None:
             or not bounded(step["value"], 500)
         ):
             raise Invalid
-        if kind == "composio":
+        if kind == "kas":
+            if not (
+                bounded(step["slot"], 256, True)
+                and bounded(step["project"], 4096, True)
+                and bounded(step["source"], 4096, True)
+                and bounded(step["arguments"], 16000, True)
+            ):
+                raise Invalid
+            try:
+                inputs = json.loads(step["arguments"])
+            except (ValueError, RecursionError) as exc:
+                raise Invalid from exc
+            if not isinstance(inputs, dict) or not all(
+                bounded(k, 180, True) and isinstance(v, str) for k, v in inputs.items()
+            ):
+                raise Invalid
+        if kind in ("composio", "transform"):
             if not all(
                 bounded(step[k], 16000 if k == "arguments" else 180, True)
                 for k in fields_by_type[kind]
@@ -225,6 +297,11 @@ def validate(flow: dict, bots: set[str]) -> None:
                     raise Invalid
             except (ValueError, RecursionError) as exc:
                 raise Invalid from exc
+
+    if any(key in flow for key in ("routing", "botRoutes", "budget")):
+        from kiro_crew.flow_routing import validate_settings
+
+        validate_settings(flow)
 
 
 def validate_items(items: object) -> None:
@@ -293,9 +370,7 @@ def validate_items(items: object) -> None:
         if not isinstance(points, list) or len(points) > 2048:
             raise Invalid
         if item["kind"] in {"pen", "marker", "line", "arrow"}:
-            if len(points) < 2 or (
-                item["kind"] in {"line", "arrow"} and len(points) != 2
-            ):
+            if len(points) < 2 or (item["kind"] in {"line", "arrow"} and len(points) != 2):
                 raise Invalid
         elif points:
             raise Invalid
@@ -337,10 +412,7 @@ def plan(flow: dict) -> list[tuple[int, int]]:
         if (
             not isinstance(point, dict)
             or set(point) != {"x", "y"}
-            or not all(
-                type(n) in (int, float) and -100000 <= n <= 100000
-                for n in point.values()
-            )
+            or not all(type(n) in (int, float) and -100000 <= n <= 100000 for n in point.values())
         ):
             raise Invalid
     parents = canvas["parents"]
@@ -364,8 +436,7 @@ def ordered(steps: list, parents: list) -> list[tuple[int, int]]:
                 not isinstance(inputs, list)
                 or not 1 <= len(inputs) < len(steps)
                 or not all(
-                    type(i) is int and 2 <= i < len(steps) + 2 and i != parent
-                    for i in inputs
+                    type(i) is int and 2 <= i < len(steps) + 2 and i != parent for i in inputs
                 )
                 or len(set(inputs)) != len(inputs)
                 or parent < 2
@@ -377,8 +448,7 @@ def ordered(steps: list, parents: list) -> list[tuple[int, int]]:
         ready = [
             i
             for i, parent in pending.items()
-            if parent not in pending
-            and not any(dep in pending for dep in extras.get(i, []))
+            if parent not in pending and not any(dep in pending for dep in extras.get(i, []))
         ]
         if not ready:
             raise Invalid
@@ -398,9 +468,7 @@ def classify(flow: dict, body: dict, kind: str) -> tuple[str, str]:
         if kind == "ping":
             return "ping", "GitHub"
         repo = obj(body.get("repository")).get("full_name")
-        if not bounded(repo, 160, True) or repo.lower() not in {
-            r.lower() for r in flow["repos"]
-        }:
+        if not bounded(repo, 160, True) or repo.lower() not in {r.lower() for r in flow["repos"]}:
             return "repository", ""
         action = body.get("action")
         item = obj(body.get("pull_request" if kind == "pull_request" else "issue"))
@@ -444,6 +512,16 @@ def classify(flow: dict, body: dict, kind: str) -> tuple[str, str]:
             return "label", ref
     else:
         ref = flow["event"] or flow["source"]
+        if flow["source"] == "wake":
+            from kiro_crew.dashboard.handlers.members_app import is_wake_ref
+
+            if (
+                set(body) != {"ref", "bot"}
+                or not is_wake_ref(body.get("ref"))
+                or body["bot"] != flow["wakeBot"]
+            ):
+                return "event", ref
+            ref = body["ref"]
         if flow["source"] == "composio":
             meta = obj(body.get("metadata"))
             account = meta.get("connected_account_id")
@@ -451,24 +529,18 @@ def classify(flow: dict, body: dict, kind: str) -> tuple[str, str]:
                 body.get("type") != "composio.trigger.message"
                 or meta.get("trigger_slug") != ref
                 or not isinstance(account, str)
-                or hashlib.sha256(account.encode()).hexdigest()[:24]
-                != flow["triggerAccount"]
+                or hashlib.sha256(account.encode()).hexdigest()[:24] != flow["triggerAccount"]
             ):
                 return "event", ref
-        if (
-            flow["source"] == "webhook"
-            and flow["event"]
-            and body.get("type") != flow["event"]
-        ):
+        if flow["source"] == "webhook" and flow["event"] and body.get("type") != flow["event"]:
             return "event", ref
     if flow["path"]:
-        value = body
+        value: object = body
         for part in flow["path"].split("."):
             value = obj(value).get(part)
         if (
             not isinstance(value, (str, int, float))
-            or str(value if not isinstance(value, bool) else json.dumps(value))
-            != flow["equals"]
+            or str(value if not isinstance(value, bool) else json.dumps(value)) != flow["equals"]
         ):
             return "condition", ref
     return "queued", ref
@@ -477,7 +549,7 @@ def classify(flow: dict, body: dict, kind: str) -> tuple[str, str]:
 class Flows:
     def __init__(self, root: Path, key: bytes):
         folder = root / "event-flows"
-        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        mkdirs_owner_only(folder)
         self.path = folder / "flows.sqlite"
         self.key = key
         self.on_change: Callable[[], None] | None = None
@@ -491,6 +563,14 @@ class Flows:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS flow_versions(id TEXT,spec TEXT,salt TEXT,mac TEXT,created REAL)"
             )
+            from kiro_crew import flow_usage
+
+            flow_usage.setup(db)
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS desktop_notes(bot TEXT PRIMARY KEY, note TEXT, mac TEXT)"
+            )
+            db.execute("""CREATE TABLE IF NOT EXISTS flow_memory(
+                flow TEXT, name TEXT, value TEXT, mac TEXT, PRIMARY KEY(flow,name))""")
             db.execute("""CREATE TABLE IF NOT EXISTS flow_turns(
                 run INTEGER REFERENCES runs(id) ON DELETE CASCADE, node INTEGER,
                 session TEXT, data TEXT, mac TEXT, PRIMARY KEY(run,node,session))""")
@@ -518,9 +598,7 @@ class Flows:
         return hmac.digest(self.key, text.encode(), "sha256").hex()
 
     def read(self, row: sqlite3.Row) -> dict:
-        if not row or not hmac.compare_digest(
-            row["mac"], self.sign(row["salt"] + row["spec"])
-        ):
+        if not row or not hmac.compare_digest(row["mac"], self.sign(row["salt"] + row["spec"])):
             raise Invalid
         flow = json.loads(row["spec"])
         if flow["id"] != row["id"]:
@@ -542,9 +620,7 @@ class Flows:
             for step in item["steps"]:
                 if step.get("kind") == "subflow":
                     child = self.read(
-                        db.execute(
-                            "SELECT * FROM flows WHERE id=?", (step["flow"],)
-                        ).fetchone()
+                        db.execute("SELECT * FROM flows WHERE id=?", (step["flow"],)).fetchone()
                     )
                     if (
                         child["id"] == key
@@ -572,9 +648,9 @@ class Flows:
                     )
                 if not rotate and old["source"] == item["source"]:
                     salt = row["salt"]
-                    if (old | {"canvas": None}) == (item | {"canvas": None}) and plan(
-                        old
-                    ) == plan(item):
+                    if (old | {"canvas": None}) == (item | {"canvas": None}) and plan(old) == plan(
+                        item
+                    ):
                         spec = json.dumps(item)
                         db.execute(
                             "UPDATE flows SET spec=?,mac=? WHERE id=?",
@@ -607,10 +683,7 @@ class Flows:
     def tick(self) -> None:
         now = time.time()
         with self.transaction() as db:
-            items = [
-                (self.read(row), row["since"])
-                for row in db.execute("SELECT * FROM flows")
-            ]
+            items = [(self.read(row), row["since"]) for row in db.execute("SELECT * FROM flows")]
         for item, since in items:
             if item["source"] != "schedule" or not item["active"]:
                 continue
@@ -631,16 +704,12 @@ class Flows:
                     (at, item["id"], since),
                 )
 
-    def child(
-        self, step: dict, delivery: str, data: dict, started: bool
-    ) -> tuple[str, str]:
+    def child(self, step: dict, delivery: str, data: dict, started: bool) -> tuple[str, str]:
         flow, _ = self.lookup(step["flow"])
         if flow["revision"] != step["revision"] or flow["source"] != "manual":
             raise Invalid
         if not started:
-            self.enqueue(
-                step["flow"], data, "", delivery, step["revision"], manual=True
-            )
+            self.enqueue(step["flow"], data, "", delivery, step["revision"], manual=True)
         with self.transaction() as db:
             row = db.execute(
                 "SELECT status,result FROM runs WHERE flow=? AND delivery=?",
@@ -650,25 +719,39 @@ class Flows:
             raise Invalid
         return row["status"], row["result"]
 
+    def usage_since(self, since: float, flow: str = "") -> list[dict]:
+        from kiro_crew import flow_usage
+
+        with self.transaction() as db:
+            return flow_usage.read(db, self.sign, since, flow)
+
     def record_turn(self, run: int, node: int, turn: dict) -> None:
+        answer = redact_turn(turn["answer"])
         data = json.dumps(
             {
                 **turn,
                 "prompt": redact_turn(turn["prompt"]),
-                "answer": redact_turn(turn["answer"][:64000]),
-                "truncated": len(turn["answer"]) > 64000,
+                "answer": answer[:64000],
+                "truncated": len(answer) > 64000,
             }
         )
         with self.transaction() as db:
             row = db.execute("SELECT * FROM runs WHERE id=?", (run,)).fetchone()
             if not row:
                 raise Invalid
+            from kiro_crew import flow_usage
+
+            flow = self.read(
+                db.execute("SELECT * FROM flows WHERE id=?", (row["flow"],)).fetchone()
+            )
+            if turn["status"] == "running" and (
+                flow["revision"] != row["revision"] or row["status"] != "running"
+            ):
+                raise Invalid
+            flow_usage.record(db, self.sign, flow, run, node, turn)
             session = turn["session"]
             mac = self.sign(
-                json.dumps(
-                    ["turn", run, row["delivery"], row["revision"], node, session]
-                )
-                + data
+                json.dumps(["turn", run, row["delivery"], row["revision"], node, session]) + data
             )
             db.execute(
                 """INSERT INTO flow_turns VALUES(?,?,?,?,?)
@@ -714,37 +797,43 @@ class Flows:
                 turns.append(turn)
             return turns
 
-    def inspect_run(self, run: int) -> dict:
+    def _run_progress(self, run: int) -> dict:
         if type(run) is not int:
             raise Invalid
         with self.transaction() as db:
             row = db.execute("SELECT * FROM runs WHERE id=?", (run,)).fetchone()
             if not row:
                 raise Invalid
-            return {
-                k: {
-                    name: v
-                    for name, v in n.items()
-                    if name in ("input", "output", "session", "attempt", "child")
-                }
-                for k, n in self.nodes(row).items()
+            return self.nodes(row)
+
+    def inspect_run(self, run: int) -> dict:
+        return {
+            k: {
+                name: v
+                for name, v in n.items()
+                if name in ("input", "output", "session", "attempt", "child")
             }
+            for k, n in self._run_progress(run).items()
+        }
+
+    def event_shape(self, run: int) -> dict | None:
+        from kiro_crew.flow_simulation import event_shape
+
+        return event_shape(self._run_progress(run))
 
     def snapshot(self) -> dict:
         with self.transaction() as db:
             return {
                 "flows": [
-                    self.read(r)
-                    for r in db.execute("SELECT * FROM flows ORDER BY rowid DESC")
+                    self.read(r) for r in db.execute("SELECT * FROM flows ORDER BY rowid DESC")
                 ],
                 "errors": {
-                    r["id"]: r["error"]
-                    for r in db.execute("SELECT * FROM flows WHERE error!=''")
+                    r["id"]: r["error"] for r in db.execute("SELECT * FROM flows WHERE error!=''")
                 },
                 "runs": [
                     self.public_run(r)
                     for r in db.execute(
-                        "SELECT id,flow,revision,delivery,progress,created,ref,status,result,step FROM runs WHERE id IN (SELECT id FROM runs ORDER BY id DESC LIMIT 100) OR status IN ('running','approval','waiting') ORDER BY id DESC"
+                        "SELECT id,flow,revision,delivery,progress,created,ref,status,result,step FROM runs WHERE id IN (SELECT id FROM runs ORDER BY id DESC LIMIT 100) OR status IN ('running','approval','waiting','interrupted') OR (status='failed' AND progress IS NOT NULL AND payload IS NOT NULL) ORDER BY id DESC"
                     )
                 ],
             }
@@ -763,9 +852,7 @@ class Flows:
         raw = json.dumps(body, sort_keys=True, separators=(",", ":"), allow_nan=False)
         digest = hashlib.sha256(raw.encode()).hexdigest()
         with self.transaction() as db:
-            flow = self.read(
-                db.execute("SELECT * FROM flows WHERE id=?", (key,)).fetchone()
-            )
+            flow = self.read(db.execute("SELECT * FROM flows WHERE id=?", (key,)).fetchone())
             if flow["source"] == "sketch":
                 raise Invalid
             if revision and flow["revision"] != revision:
@@ -813,10 +900,9 @@ class Flows:
                     self.seal(flow, delivery, raw) if status == "queued" else None,
                 ),
             )
-            db.execute(
-                "DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE status NOT IN ('running','queued','waiting','approval') ORDER BY id DESC LIMIT -1 OFFSET ?)",
-                (MAX_HISTORY,),
-            )
+            from kiro_crew import flow_usage
+
+            flow_usage.compact(db, self.sign, MAX_HISTORY, time.time())
             return status
 
     def seal(self, flow: dict, delivery: str, raw: str) -> str:
@@ -859,7 +945,9 @@ class Flows:
             return result | {"status": "invalid", "nodes": {}}
         result["nodes"] = {
             n: {
-                k: v for k, v in data.items() if k not in ("output", "input", "results")
+                k: v
+                for k, v in data.items()
+                if k not in ("output", "input", "results", "launch", "eventFields")
             }
             for n, data in nodes.items()
         }
@@ -884,9 +972,7 @@ class Flows:
             (progress, wake, status, result[:6000], step, status, row["id"]),
         )
 
-    def checkpoint(
-        self, run: int, nodes: dict, status: str, step: int, result: str = ""
-    ) -> None:
+    def checkpoint(self, run: int, nodes: dict, status: str, step: int, result: str = "") -> None:
         with self.transaction() as db:
             row = db.execute(
                 "SELECT * FROM runs WHERE id=? AND status='running'", (run,)
@@ -902,11 +988,33 @@ class Flows:
         if status == "changed":
             raise Invalid
 
-    def respond(self, run: int, node: int, op: str) -> None:
+    def _memory_mac(self, flow: str, name: str, value: str) -> str:
+        return self.sign(json.dumps(["memory", flow, name, value]))
+
+    def recall(self, flow: str, name: str) -> str:
+        with self.transaction() as db:
+            item = db.execute(
+                "SELECT * FROM flow_memory WHERE flow=? AND name=?", (flow, name)
+            ).fetchone()
+            if not item or not hmac.compare_digest(
+                item["mac"], self._memory_mac(flow, name, item["value"])
+            ):
+                raise Invalid
+            return item["value"]
+
+    def respond(self, run: int, node: int, op: str, choice: str | None = None) -> None:
         if (
             type(run) is not int
             or type(node) is not int
-            or op not in ("approve", "reject", "retry")
+            or op
+            not in (
+                "approve",
+                "reject",
+                "retry",
+                "retryConfirmed",
+                "acceptPartial",
+                "resolveDecision",
+            )
         ):
             raise Invalid
         with self.transaction() as db:
@@ -923,10 +1031,21 @@ class Flows:
             nodes = self.nodes(row)
             current = nodes.get(str(node), {})
             status = "queued"
-            if op == "retry":
-                if row["status"] not in ("failed", "interrupted") or current.get(
-                    "status"
-                ) not in ("failed", "running"):
+            partial = current.get("reason") == "degraded" and current.get("status") == "approval"
+            if op == "acceptPartial":
+                if not partial or not current.get("output"):
+                    raise Invalid
+                nodes[str(node)] = {
+                    "status": "retry",
+                    "session": current["session"],
+                    "results": [*current["results"], current["output"]],
+                }
+            elif op in ("retry", "retryConfirmed"):
+                if not partial and current.get("status") not in ("failed", "running"):
+                    raise Invalid
+                if (op == "retryConfirmed") != bool(
+                    current.get("uncertain") or current.get("status") == "running"
+                ):
                     raise Invalid
                 if "results" in current:
                     nodes[str(node)] = {
@@ -935,10 +1054,41 @@ class Flows:
                     }
                 else:
                     del nodes[str(node)]
+            elif op == "reject" and (
+                current.get("status") in ("approval", "failed")
+                or (row["status"] == "interrupted" and current.get("status") == "running")
+            ):
+                current["status"] = status = "rejected"
             elif current.get("status") != "approval":
                 raise Invalid
-            elif op == "reject":
-                current["status"] = status = "rejected"
+            elif current.get("reason") == "kas_launch":
+                raise Invalid
+            elif current.get("choices"):
+                from kiro_crew.decisions.points import flow_route
+
+                choices = current["choices"]
+                if (
+                    op != "resolveDecision"
+                    or not isinstance(choice, str)
+                    or choice not in flow_route.options(choices)
+                ):
+                    raise Invalid
+                current.update(flow_route.resolved(choices, choice, "owner"))
+                current.pop("detail", None)
+            elif partial or op != "approve":
+                raise Invalid
+            elif current.get("reason") == "desktop_review":
+                current.update(status="completed", origin="owner")
+                current.pop("detail", None)
+            elif current.get("reason") == "remember":
+                key = current["key"]
+                value = current["output"]
+                db.execute(
+                    "INSERT OR REPLACE INTO flow_memory VALUES(?,?,?,?)",
+                    (row["flow"], key, value, self._memory_mac(row["flow"], key, value)),
+                )
+                current["status"] = "completed"
+                current.pop("detail", None)
             else:
                 current["status"] = "approved"
             self.update(db, row, nodes, status, "", node - 1)
@@ -981,27 +1131,33 @@ class Flows:
                 "nodes": nodes,
             }
 
+    def _settle_run(
+        self, db: sqlite3.Connection, row: sqlite3.Row, status: str, result: str, step: int
+    ) -> None:
+        try:
+            nodes = self.nodes(row)
+        except Invalid:
+            db.execute(
+                "UPDATE runs SET status='invalid',payload=NULL,progress=NULL WHERE id=?",
+                (row["id"],),
+            )
+            return
+        for state in nodes.values():
+            if state["status"] == "running":
+                state.update(reason="interrupted", uncertain=True)
+                status = "interrupted"
+        self.update(db, row, nodes, status, result, step)
+
     def finish(self, run: int, status: str, result: str, step: int = 0) -> None:
         with self.transaction() as db:
-            db.execute(
-                "UPDATE runs SET status=?, result=?, step=? WHERE id=? AND status='running'",
-                (status, result[:6000], step, run),
-            )
+            row = db.execute(
+                "SELECT * FROM runs WHERE id=? AND status='running'", (run,)
+            ).fetchone()
+            if row:
+                self._settle_run(db, row, status, result, step)
 
     def recover(self) -> None:
         with self.transaction() as db:
             rows = db.execute("SELECT * FROM runs WHERE status='running'").fetchall()
             for row in rows:
-                try:
-                    nodes = self.nodes(row)
-                except Invalid:
-                    db.execute(
-                        "UPDATE runs SET status='invalid',payload=NULL,progress=NULL WHERE id=?",
-                        (row["id"],),
-                    )
-                    continue
-                resumable = not any(n["status"] == "running" for n in nodes.values())
-                db.execute(
-                    "UPDATE runs SET status=? WHERE id=?",
-                    ("queued" if resumable else "interrupted", row["id"]),
-                )
+                self._settle_run(db, row, "queued", "", row["step"])

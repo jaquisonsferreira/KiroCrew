@@ -1351,4 +1351,45 @@ _GATEWAY_SINKS: tuple[tuple[str, str, str], ...] = (
         "the body is the remote's own read, not model output carrying a link; binary "
         "bodies and event streams pass unchanged, and a text body over 8 MiB is refused.",
     ),
+    (
+        "Histórico de sessões dos fluxos",
+        "event_flows.py",
+        "O gateway filtra a solicitação e a resposta do bot antes de limitar o texto salvo "
+        "no histórico.",
+    ),
+    (
+        "Dados das etapas e aprovações",
+        "dashboard/handlers/event_flows.py",
+        "O filtro protege o contexto do evento enviado ao bot, as prévias de aprovação e os "
+        "resultados das etapas.",
+    ),
+    (
+        "Transformações e memória dos fluxos",
+        "flow_values.py",
+        "O filtro protege o JSON resultante da transformação e o valor proposto para a "
+        "memória do fluxo.",
+    ),
+    (
+        "Simulação de fluxos",
+        "flow_simulation.py",
+        "O simulador filtra os exemplos de saída e as prévias de cada etapa. A estrutura "
+        "reutilizada do evento omite os valores originais.",
+    ),
+    (
+        "Revisão do desktop do bot",
+        "dashboard/flow_desktop.py",
+        "O filtro verifica as notas antes de salvá-las e protege a resposta apresentada "
+        "para revisão.",
+    ),
+    (
+        "Aprovação de workflows do Kiro",
+        "dashboard/flow_native.py",
+        "A prévia da execução filtra o projeto, a origem e os argumentos antes de exibi-los "
+        "para aprovação.",
+    ),
+    (
+        "Avisos da Crew API",
+        "dashboard/flow_wakes.py",
+        "O gateway filtra a referência do aviso exibida no detalhe da execução.",
+    ),
 )

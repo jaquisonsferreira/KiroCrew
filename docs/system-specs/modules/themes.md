@@ -520,6 +520,8 @@ dashboard load into header-only round trips.
 
 ## Frontend Integration Points
 
+A função `sketchTone` em `canvasPaint.ts` mistura as cores de destaque do tema com `--card` para os preenchimentos e com `--text-strong` para os traços. As cores persistidas em `canvas.items` são identificadores da paleta do quadro.
+
 | Surface | File | Role |
 |---|---|---|
 | Loader | `website/src/hooks/useTheme.tsx` | Applies CSS vars; `applyThemeOverrides` → `scopeOverridesCss` + `rewriteOverridesUrls` (`themeCss.ts`); `injectThemeFonts`; pre-apply self-repair; `themeSwitching` state |

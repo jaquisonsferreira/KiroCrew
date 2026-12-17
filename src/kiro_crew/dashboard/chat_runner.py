@@ -140,15 +140,16 @@ from kiro_crew.dashboard.chat_turn.account_identity import (
     _retire_sessions_on_identity_change,
     install_acquire_identity_check,
 )
+from kiro_crew.dashboard.chat_turn.account_routing import side_account_kwargs as side_account_kwargs
 from kiro_crew.dashboard.chat_turn.acp_recovery import (  # noqa: F401
     _binding_rebuild_allowed,
+    _on_account_limit,
     _on_acp_binding_mismatch,
     _on_acp_image_unsupported,
     _on_acp_posttoken_fallback,
     _on_acp_posttoken_transient,
     _on_acp_retryable,
     _on_acp_session_not_found,
-    _on_account_limit,
     _on_acp_transient_exhausted,
     _on_acp_transient_retry,
     _on_process_died,
@@ -1594,13 +1595,15 @@ async def _run_chat(
         # The fallback still covers history-restored / unformatted messages, and
         # is_prompt_busy skips it for a KAS gateway error, whose text is the gateway's.
         _retry_eligible = is_prompt_busy(exc) or acp_error_is_pipe_death(exc)
+        if not _agent_started and getattr(exc, "usage_limit", False) is True:
+            _account_recovered = await _on_account_limit(turn)
+            if _account_recovered:
+                return
 
         if _agent_started:
             # Every arm below retries, rebuilds or replays the prompt a turn
             # sent; a turn the agent started sent none, so its error is shown.
             await _on_acp_error_card(turn, exc)
-        elif getattr(exc, "usage_limit", False) is True and await _on_account_limit(turn):
-            pass
         elif _retry_eligible:
             await _on_acp_retryable(turn, exc)
         elif acp_error_is_session_not_found(exc):

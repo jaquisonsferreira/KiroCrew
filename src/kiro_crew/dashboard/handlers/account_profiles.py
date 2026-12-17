@@ -8,6 +8,7 @@ from kiro_crew.dashboard.account_limits import ACCOUNT_LIMITS
 from kiro_crew.dashboard.account_login import LOGINS
 from kiro_crew.dashboard.account_profiles import PROFILES, profiles
 from kiro_crew.dashboard.chat_utils import effective_session_key
+from kiro_crew.dashboard.error_response import coded_error
 from kiro_crew.dashboard.handlers.acp_backend_status import _deny_non_owner
 from kiro_crew.dashboard.handlers.source_providers import (
     is_host_owner_dashboard_request,
@@ -19,7 +20,7 @@ async def api_account_profiles(request: web.Request) -> web.Response:
     if denial is not None:
         return denial
     if not is_host_owner_dashboard_request(request):
-        return web.json_response({"error": "owner_only"}, status=403)
+        return coded_error("owner_only", status=403)
     backend = request.match_info["backend"]
     try:
         update = None
@@ -39,9 +40,9 @@ async def api_account_profiles(request: web.Request) -> web.Response:
             if str(exc) in ("login", "label", "expired", "login_busy", "missing_cli", "override")
             else "invalid_profile"
         )
-        return web.json_response({"error": code, "code": code}, status=400)
+        return coded_error(code, status=400)
     except OSError:
-        return web.json_response({"error": "profile_unavailable"}, status=503)
+        return coded_error("profile_unavailable", status=503)
     if request.method == "POST" and update and ACCOUNT_LIMITS in request.app:
         if (
             update.get("action") not in ("start", "status", "submit", "cancel")
@@ -56,11 +57,11 @@ async def api_account_limits(request: web.Request) -> web.Response:
     if denial is not None:
         return denial
     if not is_host_owner_dashboard_request(request):
-        return web.json_response({"error": "owner_only"}, status=403)
+        return coded_error("owner_only", status=403)
     backend = request.match_info["backend"]
     key = request.query.get("slot", "")
     if backend not in PROFILES or len(key) > 512 or (key and not key.isprintable()):
-        return web.json_response({"error": "invalid_profile"}, status=400)
+        return coded_error("invalid_profile", status=400)
     slot = request.app["state"].get_slot(key) if key else None
     selected = None
     if slot is not None:
@@ -72,5 +73,5 @@ async def api_account_limits(request: web.Request) -> web.Response:
             backend, selected, request.query.get("refresh") == "1"
         )
     except (ValueError, OSError, RuntimeError):
-        return web.json_response({"error": "profile_unavailable"}, status=503)
+        return coded_error("profile_unavailable", status=503)
     return web.json_response({"accounts": accounts}, headers={"Cache-Control": "no-store"})

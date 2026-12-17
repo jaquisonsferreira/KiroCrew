@@ -55,6 +55,8 @@ POST /api/mediated-secret-capability api_mediated_secret_capability
 POST /api/mediated-secret-request api_mediated_secret_request
 POST /api/connection-proxy api_connection_proxy
 DELETE /api/connection-proxy api_connection_proxy
+POST /api/bot-computer/tool api_desktop_tool
+POST /api/composio/tool api_composio_tool
 POST /api/aws-access api_aws_access
 POST /api/pinned-memory api_pinned_memory
 HEAD /api/crew-board api_work_ledger_board

@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { i18next } from '../i18n/all'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
+import { captureMockDefaults } from './mockDefaults'
 import { OpenRouterCard, OpenRouterMeter } from '../pages/developer/OpenRouterCard'
 
 vi.mock('../api/client', () => ({ api: {
@@ -15,6 +16,9 @@ vi.mock('../api/client', () => ({ api: {
   patchConfig: vi.fn().mockResolvedValue({}),
   changeOpenRouter: vi.fn().mockResolvedValue({ active: 'home', accounts: ['work', 'home'] }),
 } }))
+
+const restoreApi = captureMockDefaults(api)
+beforeEach(restoreApi)
 
 afterEach(async () => {
   cleanup()
@@ -80,11 +84,10 @@ it('uses Portuguese controls and preserves the account name', async () => {
 })
 
 it('requires confirmation before removing a named account', async () => {
-  vi.mocked(api.changeOpenRouter).mockClear()
   render(<QueryClientProvider client={new QueryClient()}><OpenRouterCard current={false} /></QueryClientProvider>)
   fireEvent.click((await screen.findAllByText('Remove'))[0])
   const dialog = await screen.findByRole('dialog')
-  expect(dialog).toHaveTextContent('Remove the key for work from the vault?')
+  expect(dialog).toHaveTextContent('Remove the key for “work” from the vault?')
   expect(api.changeOpenRouter).not.toHaveBeenCalled()
   fireEvent.click(within(dialog).getByText('Remove'))
   await waitFor(() => expect(api.changeOpenRouter).toHaveBeenCalledWith({ action: 'remove', name: 'work' }))

@@ -53,6 +53,11 @@ _USERINFO_URI = f"https://user:{_URL_SECRET}@example.com/resource"
 _UNTRUSTED_TEXT = f"server refused {_CREDENTIAL_URI} {_USERINFO_URI}\nforged log line"
 
 
+@pytest.fixture(name="socket_path")
+def _daemon_socket(short_sock_dir: Path) -> Path:
+    return short_sock_dir / "daemon.sock"
+
+
 @pytest.fixture(autouse=True)
 def _no_process_wide_state() -> Any:
     """``_UNRETIRED``, ``_LATE_RETIRES`` and the live-connection table are process-wide."""
@@ -186,9 +191,8 @@ async def _answers_once(
 @pytest.mark.skipif(pc.IS_WINDOWS, reason="the fake daemon listens on a Unix socket")
 @pytest.mark.parametrize("method", ["subscribe", "unsubscribe"])
 async def test_a_timed_out_request_ends_the_holders_connection(
-    short_sock_dir: Path, monkeypatch: pytest.MonkeyPatch, method: str
+    socket_path: Path, monkeypatch: pytest.MonkeyPatch, method: str
 ) -> None:
-    socket_path = short_sock_dir / f"timeout-{method}.sock"
     server = await asyncio.start_unix_server(_never_answers, path=str(socket_path))
     reader, writer = await asyncio.open_unix_connection(str(socket_path))
     conn = _Connection(reader, writer)
@@ -265,13 +269,12 @@ def _update(uri: str) -> dict[str, Any]:
     ],
 )
 async def test_only_an_explicit_result_is_a_successful_subscription_verdict(
-    short_sock_dir: Path,
+    socket_path: Path,
     caplog: pytest.LogCaptureFixture,
     operation: str,
     reply: dict[str, Any],
     expected_reason: str,
 ) -> None:
-    socket_path = short_sock_dir / f"verdict-{operation}-{len(reply)}.sock"
 
     async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         await _answers_once(reader, writer, reply)
@@ -812,11 +815,11 @@ def test_an_oversized_holder_connection_does_not_block_describing_the_stub() -> 
     assert reply["register"] == {"server_name": "fake"}
 
 
-def _daemon_paths(tmp_path: Path, short_sock_dir: Path, name: str) -> dict[str, Path]:
+def _daemon_paths(tmp_path: Path, socket_path: Path) -> dict[str, Path]:
     work = tmp_path / "ws"
     work.mkdir()
     return {
-        "sock": short_sock_dir / f"{name}.sock",
+        "sock": socket_path,
         "work": work,
         "launches": tmp_path / "launches.txt",
         "subscribes": tmp_path / "subscribes.txt",
@@ -838,7 +841,7 @@ def _conn_tracked(stub_uuid: str) -> bool:
 @pytest.mark.xdist_group("mcp_gateway")
 @pytest.mark.skipif(pc.IS_WINDOWS, reason="claims resolve the peer's ancestry via SO_PEERCRED")
 async def test_a_lone_surrogate_register_and_initialize_are_served_with_the_feature_off(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, short_sock_dir: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, socket_path: Path
 ) -> None:
     from mcp_resource_subscription_helpers import (
         INIT_PARAMS,
@@ -847,7 +850,7 @@ async def test_a_lone_surrogate_register_and_initialize_are_served_with_the_feat
         running_daemon,
     )
 
-    p = _daemon_paths(tmp_path, short_sock_dir, "surrogate")
+    p = _daemon_paths(tmp_path, socket_path)
     async with running_daemon(
         monkeypatch, p["sock"], p["work"], p["launches"], p["subscribes"], p["callers"]
     ):
@@ -866,7 +869,7 @@ async def test_a_lone_surrogate_register_and_initialize_are_served_with_the_feat
 @pytest.mark.xdist_group("mcp_gateway")
 @pytest.mark.skipif(pc.IS_WINDOWS, reason="claims resolve the peer's ancestry via SO_PEERCRED")
 async def test_a_raise_inside_connection_tracking_still_tears_the_connection_down(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, short_sock_dir: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, socket_path: Path
 ) -> None:
     from mcp_resource_subscription_helpers import register_payload_like_the_stub, running_daemon
 
@@ -877,7 +880,7 @@ async def test_a_raise_inside_connection_tracking_still_tears_the_connection_dow
         raise RuntimeError("tracking failed")
 
     monkeypatch.setattr(session_describe, "track_live_conn", tracking_fails)
-    p = _daemon_paths(tmp_path, short_sock_dir, "trackraise")
+    p = _daemon_paths(tmp_path, socket_path)
     async with running_daemon(
         monkeypatch, p["sock"], p["work"], p["launches"], p["subscribes"], p["callers"]
     ):
@@ -1033,7 +1036,7 @@ def test_the_holder_reads_the_daemons_capacity_class() -> None:
 @pytest.mark.skipif(pc.IS_WINDOWS, reason="the fake daemon listens on a Unix socket")
 @pytest.mark.parametrize("initialize_replies", [(), (_error("backend gone: exited"),)])
 async def test_a_capacity_refusal_on_reconnect_waits_and_reconnects_without_pausing(
-    short_sock_dir: Path,
+    socket_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     initialize_replies: tuple[dict[str, Any], ...],
 ) -> None:
@@ -1044,7 +1047,6 @@ async def test_a_capacity_refusal_on_reconnect_waits_and_reconnects_without_paus
     monkeypatch.setattr(resource_holder, "asyncio", clock)
     capacity = _capacity_rejection(7).frame("the host spawn budget is exhausted")
     daemon = _ScriptedDaemon([capacity, {"type": "ready"}], initialize_replies=initialize_replies)
-    socket_path = short_sock_dir / "capacity.sock"
     server = await asyncio.start_unix_server(daemon.serve, path=str(socket_path))
     listener = _RecordingListener()
     holder = _running_holder(socket_path, listener, (URI,))
@@ -1063,13 +1065,12 @@ async def test_a_capacity_refusal_on_reconnect_waits_and_reconnects_without_paus
 @pytest.mark.asyncio
 @pytest.mark.skipif(pc.IS_WINDOWS, reason="the fake daemon listens on a Unix socket")
 async def test_a_wait_that_runs_out_at_capacity_names_the_capacity_refusal(
-    short_sock_dir: Path,
+    socket_path: Path,
 ) -> None:
     from kiro_crew.mcp_gateway.daemon.admission_protocol import _capacity_rejection
 
     capacity = _capacity_rejection(60).frame("the host spawn budget is exhausted")
     daemon = _ScriptedDaemon([capacity])
-    socket_path = short_sock_dir / "full.sock"
     server = await asyncio.start_unix_server(daemon.serve, path=str(socket_path))
     holder = _running_holder(socket_path, _RecordingListener(), (URI,))
     try:
@@ -1089,11 +1090,10 @@ async def test_a_wait_that_runs_out_at_capacity_names_the_capacity_refusal(
 @pytest.mark.asyncio
 @pytest.mark.skipif(pc.IS_WINDOWS, reason="the fake daemon listens on a Unix socket")
 async def test_a_compat_refusal_of_the_backend_still_pauses_the_holder(
-    short_sock_dir: Path,
+    socket_path: Path,
 ) -> None:
     compat = {"type": "rejected", "class": "compat", "reason": "no mapping", "fallback": True}
     daemon = _ScriptedDaemon([compat, {"type": "ready"}])
-    socket_path = short_sock_dir / "compat.sock"
     server = await asyncio.start_unix_server(daemon.serve, path=str(socket_path))
     listener = _RecordingListener()
     holder = _running_holder(socket_path, listener, (URI,))
@@ -1111,7 +1111,7 @@ async def test_a_compat_refusal_of_the_backend_still_pauses_the_holder(
 @pytest.mark.asyncio
 @pytest.mark.skipif(pc.IS_WINDOWS, reason="the fake daemon listens on a Unix socket")
 async def test_a_resubscribe_never_given_a_verdict_pauses_that_uri_after_one_reconnect(
-    short_sock_dir: Path, monkeypatch: pytest.MonkeyPatch
+    socket_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from kiro_crew.mcp_gateway import resource_holder
 
@@ -1121,7 +1121,6 @@ async def test_a_resubscribe_never_given_a_verdict_pauses_that_uri_after_one_rec
         return {} if uri == URI else {"result": {}}
 
     daemon = _ScriptedDaemon([{"type": "ready"}], no_verdict_for_uri)
-    socket_path = short_sock_dir / "noverdict.sock"
     server = await asyncio.start_unix_server(daemon.serve, path=str(socket_path))
     listener = _RecordingListener()
     holder = _running_holder(socket_path, listener, (URI, URI_2))
@@ -1234,10 +1233,9 @@ class _GatedDaemon:
     ids=["dropped_before_the_loop_reaches_it", "dropped_after_its_resubscribe_was_accepted"],
 )
 async def test_an_unsubscribe_during_a_resubscribe_leaves_the_server_unsubscribed(
-    short_sock_dir: Path, gated: str, dropped: str
+    socket_path: Path, gated: str, dropped: str
 ) -> None:
     daemon = _GatedDaemon(gated)
-    socket_path = short_sock_dir / "gated.sock"
     server = await asyncio.start_unix_server(daemon.serve, path=str(socket_path))
     holder = _running_holder(socket_path, _RecordingListener(), (URI, URI_2))
     daemon.holder = holder
@@ -1286,14 +1284,13 @@ def _capacity_frame(retry_after: Any) -> dict[str, Any]:
     ids=["sixty", "nan", "infinity", "negative", "huge"],
 )
 async def test_a_capacity_refusal_waits_as_long_as_it_asks_up_to_a_ceiling(
-    short_sock_dir: Path, monkeypatch: pytest.MonkeyPatch, retry_after: Any, expected: Any
+    socket_path: Path, monkeypatch: pytest.MonkeyPatch, retry_after: Any, expected: Any
 ) -> None:
     from kiro_crew.mcp_gateway import resource_holder
 
     clock = _SteppedClock()
     monkeypatch.setattr(resource_holder, "asyncio", clock)
     daemon = _ScriptedDaemon([_capacity_frame(retry_after), {"type": "ready"}])
-    socket_path = short_sock_dir / "retry-after.sock"
     server = await asyncio.start_unix_server(daemon.serve, path=str(socket_path))
     holder = _running_holder(socket_path, _RecordingListener(), (URI,))
     try:
@@ -1311,10 +1308,9 @@ async def test_a_capacity_refusal_waits_as_long_as_it_asks_up_to_a_ceiling(
 @pytest.mark.asyncio
 @pytest.mark.skipif(pc.IS_WINDOWS, reason="the fake daemon listens on a Unix socket")
 async def test_a_first_subscribe_on_a_full_host_is_refused_at_once(
-    tmp_path: Path, short_sock_dir: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, socket_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     daemon = _ScriptedDaemon([_capacity_frame(60), {"type": "ready"}])
-    socket_path = short_sock_dir / "first-full.sock"
     server = await asyncio.start_unix_server(daemon.serve, path=str(socket_path))
     store = ResourceSubscriptionStore(tmp_path / "first-full.json")
     settings = McpResourceSubscriptionsConfig(enabled=True)
@@ -1548,10 +1544,9 @@ class _GapListener(_Listener):
 @pytest.mark.asyncio
 @pytest.mark.skipif(pc.IS_WINDOWS, reason="the fake daemon listens on a Unix socket")
 async def test_cancelling_a_new_subscribe_reconnects_from_tracked_uris_only(
-    short_sock_dir: Path,
+    socket_path: Path,
 ) -> None:
     daemon = _CancellationDaemon("resources/subscribe", URI)
-    socket_path = short_sock_dir / "cancel-subscribe.sock"
     server = await asyncio.start_unix_server(daemon.serve, path=str(socket_path))
     listener = _GapListener()
     holder = _running_holder(socket_path, listener, ())
@@ -1582,10 +1577,9 @@ async def test_cancelling_a_new_subscribe_reconnects_from_tracked_uris_only(
 @pytest.mark.asyncio
 @pytest.mark.skipif(pc.IS_WINDOWS, reason="the fake daemon listens on a Unix socket")
 async def test_cancelling_a_resubscribe_keeps_the_live_connection(
-    short_sock_dir: Path,
+    socket_path: Path,
 ) -> None:
     daemon = _CancellationDaemon("resources/subscribe", URI)
-    socket_path = short_sock_dir / "cancel-resubscribe.sock"
     server = await asyncio.start_unix_server(daemon.serve, path=str(socket_path))
     listener = _GapListener()
     holder = _running_holder(socket_path, listener, (URI,))
@@ -1615,10 +1609,9 @@ async def test_cancelling_a_resubscribe_keeps_the_live_connection(
 @pytest.mark.asyncio
 @pytest.mark.skipif(pc.IS_WINDOWS, reason="the fake daemon listens on a Unix socket")
 async def test_cancelling_unsubscribe_reconnects_without_the_removed_uri(
-    short_sock_dir: Path,
+    socket_path: Path,
 ) -> None:
     daemon = _CancellationDaemon("resources/unsubscribe", URI)
-    socket_path = short_sock_dir / "cancel-unsubscribe.sock"
     server = await asyncio.start_unix_server(daemon.serve, path=str(socket_path))
     listener = _GapListener()
     holder = _running_holder(socket_path, listener, (URI,))
@@ -1665,14 +1658,13 @@ def test_the_holder_skips_the_control_frames_the_session_stub_skips() -> None:
 @pytest.mark.asyncio
 @pytest.mark.skipif(pc.IS_WINDOWS, reason="the fake daemon listens on a Unix socket")
 async def test_control_frames_during_the_handshake_are_skipped_not_a_pause(
-    short_sock_dir: Path,
+    socket_path: Path,
 ) -> None:
     daemon = _ScriptedDaemon(
         [{"type": "ready"}],
         before_registered=(_KEEPALIVE,),
         before_ready=(_KEEPALIVE, {"type": "pong"}, {"type": "queued", "position": 1}),
     )
-    socket_path = short_sock_dir / "control-frames.sock"
     server = await asyncio.start_unix_server(daemon.serve, path=str(socket_path))
     listener = _RecordingListener()
     holder = _running_holder(socket_path, listener, (URI,))
@@ -1692,10 +1684,9 @@ async def test_control_frames_during_the_handshake_are_skipped_not_a_pause(
 @pytest.mark.asyncio
 @pytest.mark.skipif(pc.IS_WINDOWS, reason="the fake daemon listens on a Unix socket")
 async def test_an_unexpected_frame_after_a_keepalive_still_pauses_the_holder(
-    short_sock_dir: Path,
+    socket_path: Path,
 ) -> None:
     daemon = _ScriptedDaemon([{"type": "registered"}], before_ready=(_KEEPALIVE,))
-    socket_path = short_sock_dir / "unexpected.sock"
     server = await asyncio.start_unix_server(daemon.serve, path=str(socket_path))
     listener = _RecordingListener()
     holder = _running_holder(socket_path, listener, (URI,))
@@ -1770,7 +1761,7 @@ class _KeepalivesOnlyDaemon(_ScriptedDaemon):
 @pytest.mark.asyncio
 @pytest.mark.skipif(pc.IS_WINDOWS, reason="the fake daemon listens on a Unix socket")
 async def test_a_handshake_given_only_keepalives_times_out_into_a_reconnect(
-    short_sock_dir: Path, monkeypatch: pytest.MonkeyPatch
+    socket_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from kiro_crew.mcp_gateway import resource_holder
 
@@ -1778,7 +1769,6 @@ async def test_a_handshake_given_only_keepalives_times_out_into_a_reconnect(
     monkeypatch.setattr(resource_holder, "asyncio", clock)
     monkeypatch.setattr(resource_holder, "HANDSHAKE_TIMEOUT_SECS", 5.0)  # flake-ok: virtual clock
     daemon = _KeepalivesOnlyDaemon()
-    socket_path = short_sock_dir / "keepalives-only.sock"
     server = await asyncio.start_unix_server(daemon.serve, path=str(socket_path))
     listener = _RecordingListener()
     holder = _running_holder(socket_path, listener, (URI,))
@@ -1809,11 +1799,10 @@ class _UpdateListener(_RecordingListener):
 @pytest.mark.asyncio
 @pytest.mark.skipif(pc.IS_WINDOWS, reason="the fake daemon listens on a Unix socket")
 async def test_a_keepalive_on_a_live_holder_is_ignored_and_updates_still_arrive(
-    short_sock_dir: Path,
+    socket_path: Path,
 ) -> None:
     updated = _update(URI)
     daemon = _ScriptedDaemon([{"type": "ready"}], pushed={URI_2: (_KEEPALIVE, updated)})
-    socket_path = short_sock_dir / "live-keepalive.sock"
     server = await asyncio.start_unix_server(daemon.serve, path=str(socket_path))
     listener = _UpdateListener()
     holder = _running_holder(socket_path, listener, (URI,))
@@ -1874,7 +1863,7 @@ def _restart_error() -> dict[str, Any]:
 @pytest.mark.parametrize("all_refused", [False, True], ids=["one_held", "all_refused"])
 async def test_a_ping_restart_reconnects_before_reconciling_replacement_verdicts(
     tmp_path: Path,
-    short_sock_dir: Path,
+    socket_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     all_refused: bool,
 ) -> None:
@@ -1890,7 +1879,6 @@ async def test_a_ping_restart_reconnects_before_reconciling_replacement_verdicts
         return {"result": {}}
 
     daemon.reply = reply
-    socket_path = short_sock_dir / f"ping-restart-{all_refused}.sock"
     server = await asyncio.start_unix_server(daemon.serve, path=str(socket_path))
     uris = (URI,) if all_refused else (URI, URI_2)
     service, holder, sink = await _start_tracked_holder(
@@ -1941,7 +1929,7 @@ async def test_a_ping_restart_reconnects_before_reconciling_replacement_verdicts
 @pytest.mark.asyncio
 @pytest.mark.skipif(pc.IS_WINDOWS, reason="the fake daemon listens on a Unix socket")
 async def test_a_ping_restart_fails_an_inflight_subscribe_before_refusal_commits(
-    tmp_path: Path, short_sock_dir: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, socket_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     daemon = _CancellationDaemon("resources/subscribe", URI)
 
@@ -1955,7 +1943,6 @@ async def test_a_ping_restart_fails_an_inflight_subscribe_before_refusal_commits
         return {"result": {}}
 
     daemon.reply = reply
-    socket_path = short_sock_dir / "subscribe-restart-race.sock"
     server = await asyncio.start_unix_server(daemon.serve, path=str(socket_path))
     service, holder, _sink = await _start_tracked_holder(
         tmp_path, socket_path, (URI,), ping_interval_secs=0.01

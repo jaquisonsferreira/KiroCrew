@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { DecisionRouting } from './DecisionRouting'
+import { useContainerWidth } from '../../hooks/useContainerWidth'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { Trans } from 'react-i18next'
@@ -14,6 +16,7 @@ import { SettingsCard, SettingsToggle, SettingsInput } from '../../components/se
 import { useAvailableModelsQuery } from '../../hooks/useAvailableModels'
 import {
   DECISIONS_BUCKET_PATH,
+  DECISIONS_FLOW_POINT,
   DECISIONS_LANE_LLM,
   DECISIONS_MODEL_ROUTE_PATH,
   DECISIONS_NUDGE_WAKE_MODEL_PATH,
@@ -158,6 +161,7 @@ const DecisionsProviderPicker = lazy(async () => ({
 /** DOM ids, so each control and panel can name what describes it. */
 const GLOBAL_PANEL_ID = 'decisions-global-panel'
 const POINT_PANEL_ID = 'decisions-point-panel'
+const MIN_POINT_COLUMNS_WIDTH = 600
 const EGRESS_NOTE_ID = 'decisions-egress-note'
 const BACKEND_NOTE_ID = 'decisions-backend-note'
 const BUCKET_INPUT_ID = 'decisions-bucket-slider'
@@ -195,6 +199,8 @@ const pointStatusId = (id: string) => `decisions-point-status-${domSafe(id)}`
 
 export function DecisionsCard() {
   const qc = useQueryClient()
+  const [measurePoints, width] = useContainerWidth<HTMLDivElement>()
+  const stacked = width !== null && width < MIN_POINT_COLUMNS_WIDTH
   // Whether settings search is pointing at a control inside the shared block. Read
   // here rather than in an effect: the disclosure has to be open on the FIRST paint,
   // because the highlight hook finds the row inside a closed one and rings it unseen.
@@ -365,6 +371,7 @@ export function DecisionsCard() {
       'pages.developer.featurePreviewsTab.decisions_point_compaction_keep',
     ),
     'memory.recall': i18nT('pages.developer.featurePreviewsTab.decisions_point_memory_recall'),
+    [DECISIONS_FLOW_POINT]: i18nT('flowOps.decision'),
     'nudge.wake': i18nT('pages.developer.featurePreviewsTab.decisions_point_nudge_wake'),
     'browser.step': i18nT('pages.developer.featurePreviewsTab.decisions_point_browser_step'),
   }
@@ -379,6 +386,7 @@ export function DecisionsCard() {
     'memory.recall': i18nT(
       'pages.developer.featurePreviewsTab.decisions_what_memory_recall',
     ),
+    [DECISIONS_FLOW_POINT]: i18nT('flowOps.choose'),
     'nudge.wake': i18nT('pages.developer.featurePreviewsTab.decisions_what_nudge_wake'),
     'browser.step': i18nT('pages.developer.featurePreviewsTab.decisions_what_browser_step'),
   }
@@ -395,6 +403,7 @@ export function DecisionsCard() {
     tool_args: i18nT('pages.developer.featurePreviewsTab.decisions_tool_args'),
     compaction: i18nT('pages.developer.featurePreviewsTab.decisions_compaction'),
     memory_text: i18nT('pages.developer.featurePreviewsTab.decisions_memory_text'),
+    flow_data: i18nT('flowOps.scope'),
     nudge_evidence: i18nT('pages.developer.featurePreviewsTab.decisions_nudge_evidence'),
     browser: i18nT('pages.developer.featurePreviewsTab.decisions_browser'),
   }
@@ -402,6 +411,7 @@ export function DecisionsCard() {
     tool_args: i18nT('pages.developer.featurePreviewsTab.decisions_tool_args_desc'),
     compaction: i18nT('pages.developer.featurePreviewsTab.decisions_compaction_desc'),
     memory_text: i18nT('pages.developer.featurePreviewsTab.decisions_memory_text_desc'),
+    flow_data: i18nT('flowOps.scopeDetails'),
     nudge_evidence: i18nT('pages.developer.featurePreviewsTab.decisions_nudge_evidence_desc'),
     browser: i18nT('pages.developer.featurePreviewsTab.decisions_browser_desc'),
   }
@@ -434,6 +444,7 @@ export function DecisionsCard() {
     tool_args: view.toolArgs,
     compaction: view.compaction,
     memory_text: view.memoryText,
+    flow_data: view.flowData,
     nudge_evidence: view.nudgeEvidence,
     browser: view.browser,
   }
@@ -462,11 +473,17 @@ export function DecisionsCard() {
   }
 
   /* ── Keyboard: the list is one tab stop and the arrows move within it ────── */
+  const focusPoint = (id: string) => {
+    setHighlighted(id)
+    const target = document.getElementById(pointRowId(id))
+    target?.focus()
+    if (stacked) target?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }
   const moveHighlight = (delta: number) => {
     if (!ids.length) return
     const at = Math.max(0, ids.indexOf(shown))
     const next = Math.min(ids.length - 1, Math.max(0, at + delta))
-    setHighlighted(ids[next])
+    focusPoint(ids[next])
   }
 
   // Turned off by the administrator: the card's name and one plain sentence, no
@@ -587,6 +604,8 @@ export function DecisionsCard() {
           ? null
           : noModel && !recordedConsentLive
           ? i18nT('pages.developer.featurePreviewsTab.decisions_no_model_note')
+          : providerQ.data?.loopback === true && consentQ.data?.hosted_points?.length
+            ? i18nT('flowOps.hybridNotice')
           : providerQ.data?.loopback === true
             ? i18nT('pages.developer.featurePreviewsTab.decisions_egress_local')
             : i18nT('pages.developer.featurePreviewsTab.decisions_egress')}
@@ -650,6 +669,18 @@ export function DecisionsCard() {
             consentOn={view.enabled && !consentInert}
           />
         </Suspense>
+      )}
+      {view.enabled && !consentInert && providerQ.data &&
+        (providerQ.data.active === 'jev' || providerQ.data.presets.some((item) => item.id === providerQ.data?.active)) && (
+        <DecisionRouting
+          key={view.configuredEndpoint + (consentQ.data?.hosted_points ?? []).join(',')}
+          endpoint={view.configuredEndpoint}
+          active={providerQ.data.presets.find((item) => item.id === providerQ.data?.active)?.name ?? i18nT('pages.developer.featurePreviewsTab.decisions_provider_jev')}
+          allowed={providerQ.data.hosted_permitted === true}
+          local={providerQ.data.active !== 'jev'}
+          disabled={frozen || readFailed}
+          points={consentQ.data?.hosted_points ?? []}
+        />
       )}
       {/* The redirected-config state: consent stands for one address, config.json now
           names another, so nothing is sent. A WARNING, not a paragraph: it is the one
@@ -818,15 +849,15 @@ export function DecisionsCard() {
           {/* The list track takes what the longest point name needs before the panel
               takes the rest: a name that ellipsizes is a row a reader cannot scan, and
               the panel's own content wraps. */}
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(13rem,20rem)_minmax(0,1fr)]">
+          <div
+            ref={measurePoints}
+            className={`grid gap-3 ${stacked ? 'grid-cols-1' : 'grid-cols-[minmax(13rem,20rem)_minmax(0,1fr)]'}`}
+          >
             <div
               role="tablist"
-              // Vertical is the wide layout's axis, and BOTH are handled below: the
-              // orientation flips with a CSS breakpoint this component never reads, so
-              // refusing one axis would break the keyboard in one of the two layouts.
-              aria-orientation="vertical"
+              aria-orientation={stacked ? 'horizontal' : 'vertical'}
               aria-label={i18nT('pages.developer.featurePreviewsTab.decisions_points')}
-              className="flex min-w-0 flex-row gap-0.5 overflow-x-auto rounded-lg border border-border bg-bg-accent p-[3px] md:flex-col md:overflow-x-visible"
+              className={`flex min-w-0 gap-0.5 rounded-lg border border-border bg-bg-accent p-[3px] ${stacked ? 'overflow-x-auto' : 'flex-col'}`}
             >
               {rows.map(row => (
                 <button
@@ -844,15 +875,12 @@ export function DecisionsCard() {
                   // it. Every row being tabbable would put four stops between the
                   // panel's heading and its first control.
                   tabIndex={row.id === shown ? 0 : -1}
-                  // `w-full` only from `md`, where the strip is a COLUMN. On narrow it
-                  // is a horizontal scroller, and a full-width row there means one row
-                  // on screen and three unreachable ones.
-                  className={`flex max-w-[12rem] shrink-0 items-center gap-1.5 rounded-md border px-2 py-[5px] text-left text-[13px] cursor-pointer transition-colors md:max-w-none md:w-full ${
+                  className={`flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-[5px] text-left text-[13px] cursor-pointer transition-colors ${stacked ? 'max-w-[12rem] scroll-mx-1' : 'w-full'} ${
                     row.id === shown
                       ? 'border-border-strong bg-bg-elevated text-text-strong font-semibold shadow-sm'
                       : 'border-transparent bg-transparent text-muted font-medium hover:text-text-strong'
                   }`}
-                  onClick={() => setHighlighted(row.id)}
+                  onClick={() => focusPoint(row.id)}
                   onKeyDown={e => {
                     if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
                       e.preventDefault()
@@ -862,10 +890,10 @@ export function DecisionsCard() {
                       moveHighlight(-1)
                     } else if (e.key === 'Home') {
                       e.preventDefault()
-                      setHighlighted(ids[0] ?? shown)
+                      focusPoint(ids[0] ?? shown)
                     } else if (e.key === 'End') {
                       e.preventDefault()
-                      setHighlighted(ids[ids.length - 1] ?? shown)
+                      focusPoint(ids[ids.length - 1] ?? shown)
                     } else if (e.key === 'Enter' || e.key === ' ') {
                       // Highlight, never select. The browser fires `click` for both on
                       // a <button> anyway; naming them is what makes "Enter does not

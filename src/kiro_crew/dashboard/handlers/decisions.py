@@ -438,6 +438,8 @@ def _payload(state: dict, *, denied: bool, judge_denied: bool | None = None) -> 
         # it rather than inferring the scope from ``enabled``.
         "memory_text": consent.consented_memory_text(state),
         "nudge_evidence": consent.consented_nudge_evidence(state),
+        **({"hosted_points": points} if (points := consent.hosted_points(state)) else {}),
+        **({"flow_data": True} if consent.consented_flow_data(state) else {}),
         # The two ``browser.step`` scopes. Both read TRUE when absent: they are the
         # two scopes on by default once consent stands. ``browser_images`` reads
         # FALSE when absent under a ``sagemaker://`` consent, and the card draws that.
@@ -681,6 +683,7 @@ async def api_decisions_consent_put(request: web.Request) -> web.Response:
         "compaction",
         "memory_text",
         "nudge_evidence",
+        "flow_data",
         "browser",
         "browser_images",
         "history_budget_chars",
@@ -779,26 +782,10 @@ async def api_decisions_consent_put(request: web.Request) -> web.Response:
             status=400,
         )
 
-    # The judge's evidence scope, on the same terms again: the sentinel is handed on so
-    # the writer resolves it from the same read its write is based on, and a truthy
-    # stand-in is a 400 rather than a silent yes. This scope is also the wake judge's ON
-    # SWITCH -- the point has no feature toggle of its own -- so the same write both
-    # authorizes the egress category and enables the behaviour, which is why it is
-    # validated as strictly as the three above rather than treated as a preference.
-    nudge_evidence = (
-        body.get("nudge_evidence", consent.KEEP_NUDGE_EVIDENCE) if isinstance(body, dict) else False
-    )
-    if nudge_evidence is not consent.KEEP_NUDGE_EVIDENCE and not isinstance(nudge_evidence, bool):
-        await _audit(request, operation=OP_CONSENT_PUT, outcome="denied", error="invalid_body")
-        return web.json_response(
-            {"error": '"nudge_evidence" must be true or false', "code": _CODE_INVALID_BODY},
-            status=400,
-        )
-
-    # The two browser scopes, on the same terms: absent hands on the writer's KEEP
-    # sentinel, and a truthy stand-in is a 400.
-    browser_scopes: dict[str, object] = {}
+    optional_scopes: dict[str, object] = {}
     for field, keep in (
+        ("flow_data", consent.KEEP_FLOW_DATA),
+        ("nudge_evidence", consent.KEEP_NUDGE_EVIDENCE),
         ("browser", consent.KEEP_BROWSER),
         ("browser_images", consent.KEEP_BROWSER_IMAGES),
     ):
@@ -809,7 +796,7 @@ async def api_decisions_consent_put(request: web.Request) -> web.Response:
                 {"error": f'"{field}" must be true or false', "code": _CODE_INVALID_BODY},
                 status=400,
             )
-        browser_scopes[field] = value
+        optional_scopes[field] = value
 
     # Bound to the endpoint the owner REVIEWED, checked against the one the
     # config names now. Equal: consent is for the address on screen, and the one
@@ -850,8 +837,7 @@ async def api_decisions_consent_put(request: web.Request) -> web.Response:
         or tool_args is True
         or compaction is True
         or memory_text is True
-        or nudge_evidence is True
-        or any(value is True for value in browser_scopes.values())
+        or any(value is True for value in optional_scopes.values())
         or budget_grants
     )
     # The same answer, carried to the audit verb below with the ABSENT case kept apart
@@ -946,9 +932,7 @@ async def api_decisions_consent_put(request: web.Request) -> web.Response:
             tool_args=tool_args,
             compaction=compaction,
             memory_text=memory_text,
-            nudge_evidence=nudge_evidence,
-            browser=browser_scopes["browser"],
-            browser_images=browser_scopes["browser_images"],
+            **optional_scopes,
         )
     except consent.ConsentCorruptError as exc:
         await _audit(request, operation=OP_CONSENT_PUT, outcome="error", error="corrupt")
@@ -1004,8 +988,7 @@ async def api_decisions_consent_put(request: web.Request) -> web.Response:
             tool_args,
             compaction,
             memory_text,
-            nudge_evidence,
-            *browser_scopes.values(),
+            *optional_scopes.values(),
             budget_asserts,
         ),
         resources=(
@@ -1014,6 +997,7 @@ async def api_decisions_consent_put(request: web.Request) -> web.Response:
             f"tool_args={consent.consented_tool_args(state)} "
             f"compaction={consent.consented_compaction(state)} "
             f"memory_text={consent.consented_memory_text(state)} "
+            f"flow_data={consent.consented_flow_data(state)} "
             f"nudge_evidence={consent.consented_nudge_evidence(state)} "
             f"browser={consent.consented_browser(state)} "
             f"browser_images={consent.consented_browser_images(state)}"

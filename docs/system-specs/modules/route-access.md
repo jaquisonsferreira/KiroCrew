@@ -26,6 +26,8 @@ for a `/v1` route those stay the record of what is promised.
 | The review rule for a new entry | `a-route-declares-its-action-and-tier` in `AUTOSDE.yaml` |
 | The test that holds a Crew API route against its marks in the spec | `test/test_crew_api_status_marks.py` |
 
+O proprietário usa `POST /api/decisions/routing`, ação `decisions.routing` e nível instável, para registrar os destinos de decisões e solicitar um teste com exemplos fixos. Os endereços recebidos servem para conferir a revisão do operador. O gateway escolhe os destinos de uma lista fechada.
+
 The host owner manages Claude and Codex accounts at
 `/api/acp-backends/{backend}/accounts`. GET lists backup profiles and POST
 adds, verifies, pauses, reorders or unlinks one. Both routes are unstable
@@ -247,7 +249,7 @@ app.router.add_post("/api/widgets/{widget_id}/reset", handlers.api_widget_reset)
 
 ### Fluxos por evento
 
-`event_flows.manage` identifica o POST em `/api/event-flows` e o WebSocket GET em `/api/event-flows/live`, exclusivos do proprietário do host. `event_flows.receive` identifica o POST externo em `/api/flow-events`, autenticado por assinatura HMAC do corpo bruto e independente de cookies. Só esse método na rota exata dispensa a autenticação e a verificação de origem do painel. A rota de recebimento não concede acesso à configuração dos fluxos.
+`event_flows.manage` identifica o POST em `/api/event-flows` e o WebSocket GET em `/api/event-flows/live`, exclusivos do proprietário do host. `event_flows.receive` identifica o POST externo em `/api/flow-events`, autenticado por assinatura HMAC do corpo bruto e independente de cookies. A constante `FLOW_WEBHOOK_PATH` identifica a mesma entrada no registro de sistema, na URL de entrega e nas duas verificações de acesso do painel. As rotas de gerenciamento continuam no registro de configuração dos agentes, protegido pela verificação do proprietário. Só esse método na rota exata dispensa a autenticação e a verificação de origem do painel. A rota de recebimento não concede acesso à configuração dos fluxos.
 
 ## OpenRouter
 
@@ -263,3 +265,4 @@ respostas usam `Cache-Control: no-store`.
 O painel usa `GET /api/openrouter` (`openrouter.read`) para consultar contas,
 saldo e catálogo e `POST /api/openrouter` (`openrouter.update`) para adicionar,
 ativar ou remover contas. Ambas as rotas são `UNSTABLE` e exigem o proprietário.
+O POST aceita um objeto JSON de até 4.096 bytes, inclusive na visão `providers`.

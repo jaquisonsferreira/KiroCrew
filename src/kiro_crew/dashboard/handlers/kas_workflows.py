@@ -22,7 +22,7 @@ import asyncio
 import logging
 import os
 import re
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, NamedTuple
 
 from aiohttp import web
 
@@ -1031,7 +1031,14 @@ async def _live_chat_provider(request: web.Request, state: Any, slot: Any) -> An
         return await _claim_chat_session(request, state, slot, key)
 
 
-async def api_kas_run_start(request: web.Request) -> web.Response:
+class ApprovedLaunch(NamedTuple):
+    body: dict[str, object]
+    project: str
+
+
+async def api_kas_run_start(
+    request: web.Request, *, approved: ApprovedLaunch | None = None
+) -> web.Response:
     """POST /api/workflows/kas/runs with {slot, source, inputs?, runLabel?, model?, effort?}.
 
     ``slot`` is the chat that parents the run; its project is the run's
@@ -1045,7 +1052,7 @@ async def api_kas_run_start(request: web.Request) -> web.Response:
     refusal = await _refusal(request, "workflow.kas.start")
     if refusal is not None:
         return refusal
-    body = await _body(request)
+    body = await _body(request) if approved is None else approved.body
     if body is None:
         return _error("a JSON object body is required", "invalid_body", 400)
     slot_key = body.get("slot")
@@ -1059,8 +1066,16 @@ async def api_kas_run_start(request: web.Request) -> web.Response:
     # removed the folder its project names.
     if not await settle_worker_project(state, slot):
         return _error("slot must name an open chat", "invalid_slot", 400)
-    if state.get_slot(slot_key) is not slot:
-        return _error("slot must name an open chat", "invalid_slot", 400)
+
+    def target_refusal() -> web.Response | None:
+        if state.get_slot(slot_key) is not slot:
+            return _error("slot must name an open chat", "invalid_slot", 400)
+        if approved is not None and str(slot.project or "") != approved.project:
+            return _error("the chat project changed", "invalid_cwd", 409)
+        return None
+
+    if (refusal := target_refusal()) is not None:
+        return refusal
     slot_project = slot.project or ""
     cwd = await asyncio.to_thread(_project_dir, slot_project, server_held=slot_project)
     if cwd is None:
@@ -1091,8 +1106,8 @@ async def api_kas_run_start(request: web.Request) -> web.Response:
     # restored at gateway start has not read yet: off the loop first, as
     # _send_reconnect does. The chat must still be open after the await.
     await load_window_off_loop(slot)
-    if state.get_slot(slot_key) is not slot:
-        return _error("slot must name an open chat", "invalid_slot", 400)
+    if (refusal := target_refusal()) is not None:
+        return refusal
     router = get_router()
     try:
         provider = await _live_chat_provider(request, state, slot)
@@ -1100,8 +1115,8 @@ async def api_kas_run_start(request: web.Request) -> web.Response:
         return _router_error(exc)
     # The chat can be closed while its session comes up, after its close removed
     # nothing yet registered; a session the route's own claim created is removed.
-    if state.get_slot(slot_key) is not slot:
-        return _error("slot must name an open chat", "invalid_slot", 400)
+    if (refusal := target_refusal()) is not None:
+        return refusal
     # Bringing a cold chat's session up takes seconds: a Pause all pressed
     # meanwhile holds the chat before its run would start.
     paused = _paused_refusal(slot)

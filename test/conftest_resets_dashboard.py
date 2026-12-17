@@ -181,6 +181,7 @@ _SYSTEM_MEMOS: dict[str, Any] = {
     "_proc_scan_cache": dict,
 }
 _REBOUND_EMPTY: dict[str, dict[str, Any]] = {
+    "kiro_crew.composio_catalog": {"_cache": None},
     _DASH + "handlers.usage": {"_CACHE": dict},
     _DASH + "handlers.usage_context": {"_CONTEXT_CACHE": None, "_CONTEXT_CACHE_KEY": None},
     _DASH + "handlers.usage_cost": {"_COST_CACHE": None, "_COST_CACHE_KEY": None},
@@ -200,6 +201,19 @@ _REBOUND_EMPTY: dict[str, dict[str, Any]] = {
 }
 
 
+def _clear_bot_desktops() -> None:
+    handler = sys.modules.get("kiro_crew.dashboard.handlers.bot_computer")
+    machines = getattr(handler, "_machines", None)
+    if not machines:
+        return
+    for machine in tuple(machines.values()):
+        timer = getattr(machine, "timer", None)
+        if timer is not None:
+            machine.settings = None
+            timer.cancel()
+    machines.clear()
+
+
 @per_test_guard
 def _forget_dashboard_plain_caches():
     """Start and end each test with these dashboard memos empty.
@@ -215,6 +229,7 @@ def _forget_dashboard_plain_caches():
     """
 
     def clear():
+        _clear_bot_desktops()
         for name, attrs in _CLEARED_IN_PLACE.items():
             module = sys.modules.get(name)
             for attr in attrs if module is not None else ():

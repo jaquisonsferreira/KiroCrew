@@ -324,6 +324,15 @@ class LocalModelRuntime:
         with self._lock:
             return self._status.as_dict()
 
+    def resident_mb(self) -> float | None:
+        from kiro_crew.platform_compat_metrics import proc_rss_tree_mb_for_pid
+
+        with self._lock:
+            proc = self._run.proc if self._run else None
+            if not proc or proc.poll() is not None:
+                return None
+        return proc_rss_tree_mb_for_pid(proc.pid)
+
     def installed_ids(self) -> list[str]:
         return [m.id for m in local_models.LOCAL_MODELS if self.is_installed(m)]
 

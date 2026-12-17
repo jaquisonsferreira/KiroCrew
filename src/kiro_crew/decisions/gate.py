@@ -85,6 +85,7 @@ DECISION_POINT_NAMES = (
     "memory.recall",
     "nudge.wake",
     "browser.step",
+    "flow.route",
 )
 
 #: The ONE point that has two providers, so its authority is not simply "the
@@ -504,6 +505,7 @@ _unscoped_warned: set[str] = set()
 #: ``test_decisions_memory_text_scope.py`` and ``test_decisions_consent.py`` pin the two
 #: against each other.
 POINT_SCOPE_KEYS: dict[str, str] = {
+    "flow.route": _consent.STATE_KEY_FLOW_DATA,
     **{p: _consent.STATE_KEY_TOOL_ARGS for p in POINTS_NEEDING_TOOL_ARGS},
     **{p: _consent.STATE_KEY_COMPACTION for p in POINTS_NEEDING_COMPACTION},
     **{p: _consent.STATE_KEY_MEMORY_TEXT for p in POINTS_NEEDING_MEMORY_TEXT},
@@ -518,6 +520,7 @@ POINT_SCOPE_KEYS: dict[str, str] = {
 #: which for a gate whose open state sends conversation text means sending a
 #: category nobody consented to.
 _POINT_SCOPES: dict[str, tuple[str, str]] = {
+    "flow.route": ("consented_flow_data", "selected workflow fields"),
     **{p: ("consented_tool_args", "tool-call arguments") for p in POINTS_NEEDING_TOOL_ARGS},
     **{
         p: ("consented_compaction", "the conversation and its tool-call inputs")
@@ -1287,6 +1290,20 @@ async def decide(
             )
         if not _sampled(point, session_key, cfg, consented=authorized):
             return None
+        if (
+            point in _consent.HOSTED_POINTS
+            and configured_endpoint(cfg) != DECISION_PROVIDER_ENDPOINT_DEFAULT
+        ):
+            from kiro_crew.decisions.routing import destination
+
+            target = await asyncio.to_thread(destination, cfg, session_key, point, scopes)
+            if target is None:
+                return None
+            if target is not cfg:
+                if not provider_supports(needs, target):
+                    return None
+                cfg = target
+                extra = {**(extra or {}), "destination": "jev"}
         budget = timeout_secs(cfg, lane=lane)
         if max_wait_s is not None and math.isfinite(max_wait_s) and max_wait_s > 0:
             budget = min(budget, max_wait_s)

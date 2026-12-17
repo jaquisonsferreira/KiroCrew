@@ -110,7 +110,7 @@ async def read_bounded_json(
     load-bearing one:
 
     * Refusing a media type there is a change to an EXTERNAL contract. The route
-      is the single entry in ``token_auth.CSRF_EXEMPT_EXACT_METHODS``, so the
+      is in ``token_auth.CSRF_EXEMPT_EXACT_METHODS``, so the
       Origin barrier does not stand in front of it, and a media-type refusal
       would be the one refusal that could silently stop an external channel.
     * The gate cannot be enforced there ANYWAY, and enforcing it costs the byte

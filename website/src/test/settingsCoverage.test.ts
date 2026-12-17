@@ -262,6 +262,13 @@ const WAIVED_BARE_CONTROLS: Record<string, { counts: BareCounts; reason: string 
       'developer.decisions entry deep-links to, and a manual entry for it would ' +
       'advertise a row that the capabilities.decisions ceiling can withdraw',
   },
+  'DecisionRouting.tsx': {
+    counts: { Toggle: 1 },
+    reason:
+      'one switch per permitted decision point, labelled by the point and hosted provider. ' +
+      'The developer.decisions search result opens the governed card. The switches depend ' +
+      'on the active local model, owner consent and the available destinations.',
+  },
   'DecisionsProviderPicker.tsx': {
     counts: { input: 1, Input: 1 },
     reason:

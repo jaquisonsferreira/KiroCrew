@@ -25,6 +25,7 @@ from kiro_crew.dashboard.account_profiles import (
     profile_env,
     profiles,
 )
+from kiro_crew.owner_only_files import mkdirs_owner_only
 
 _LOGIN_ARGS = {
     ACP_BACKEND_CODEX: ("login", "--device-auth"),
@@ -73,7 +74,7 @@ def _launch(backend: str, uid: str) -> tuple[str, Path]:
         path = Path(os.environ.get(variable) or Path.home() / default)
         if not path.is_absolute() or path.is_symlink():
             raise ValueError("profile")
-        path.mkdir(mode=0o700, parents=True, exist_ok=True)
+        mkdirs_owner_only(path)
     else:
         root = _root(backend)
         if not any(r["id"] == uid and not r["enabled"] for r in _read(root)):

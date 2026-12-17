@@ -1,13 +1,13 @@
 import json
 
 from kiro_crew import mcp_core
-from kiro_crew.mcp_tools.catalog.composio import schemas as schemas
+from kiro_crew.mcp_tools.catalog.composio import schemas
+
+__all__ = ["HANDLERS", "composio_apps", "schemas"]
 
 
 def composio_apps(name: str, args: dict[str, object]) -> str:
-    key, error = mcp_core.require_strict_session_key(
-        "Composio requires a verified session."
-    )
+    key, error = mcp_core.require_strict_session_key("Composio requires a verified session.")
     if error:
         return error
     result = mcp_core._post("/api/composio/tool", args, session_key=key, timeout=70)

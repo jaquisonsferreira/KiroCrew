@@ -77,6 +77,8 @@ def test_explicit_and_wildcard_grants_cannot_readmit_a_local_only_tool():
         [
             "@kirocrew-core/file_send",
             "@kirocrew-core/memory_recall",
+            "@kirocrew-core/bot_desktop",
+            "@kirocrew-core/composio_apps",
             "@kirocrew-core/b*",
             "@kirocrew-core/pod_*",
             "@kirocrew-computer",
@@ -84,6 +86,8 @@ def test_explicit_and_wildcard_grants_cannot_readmit_a_local_only_tool():
         ]
     )
     assert "@kirocrew-core/memory_recall" in grants
+    assert "@kirocrew-core/composio_apps" in grants
+    assert "@kirocrew-core/bot_desktop" not in grants
     assert not any(g.endswith(("/file_send", "/browser", "/pod_up", "/pod_down")) for g in grants)
     assert "@kirocrew-core/pod_ls" in grants  # read-only: kept
     assert not any("*" in g for g in grants)
@@ -476,7 +480,7 @@ artifact_get_comments artifact_list artifact_mark_review artifact_move artifact_
 artifact_reply_comment artifact_revert artifact_save artifact_update artifact_versions
 ask_question autonudge_stop chat_rename chat_tag code_channel_publish_plan_canvas
 code_channel_read_plan_canvas code_channel_rename code_channel_set_context_bar code_channel_set_status code_channel_set_view
-code_channel_wrap_up delete_message deploy_artifact
+code_channel_wrap_up composio_apps delete_message deploy_artifact
 dismiss_notification get_chat_session kiro_cli_logs knowledge_add_document knowledge_dedup
 knowledge_list_sources learn_add learn_list learn_remove learn_update list_sessions
 local_knowledge_search mcp_server_wait memory_recall monitor_inspect monitor_start monitor_stop

@@ -259,6 +259,7 @@ export const PANEL_TAB_MAP: Record<string, PanelTarget> = {
   // there would advertise a row the page does not draw — `settingsSearchGovernance`
   // asserts the two stay in step.
   'DecisionsCard.tsx': DEVELOPER_PREVIEWS,
+  'DecisionRouting.tsx': DEVELOPER_PREVIEWS,
   // The card's per-point DETAIL panel, split into its own module so the card can
   // stay synchronous while this rides a lazy boundary. Mapped to the same tab: a
   // control added to it belongs to the same deep link, and leaving it unmapped
@@ -494,11 +495,8 @@ function extractTranslationKeyProp(source: string, propName: string): string | u
  * Walk source from `start` (just after `<Component`) to find the complete
  * props string, respecting brace depth so `>` inside `{...}` (arrow fns,
  * ternaries) doesn't terminate the match early.
- *
- * Returns the props text (between the tag name and the closing `/>` or `>`),
- * or null if we can't find a valid close within a reasonable window.
  */
-function extractJsxProps(source: string, start: number): string | 'ceiling' | 'unbalanced' | null {
+function extractJsxProps(source: string, start: number): string {
   let depth = 0
   let inString: '"' | "'" | '`' | null = null
   const max = Math.min(source.length, start + 4000) // safety ceiling

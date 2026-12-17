@@ -11,10 +11,10 @@ from contextlib import asynccontextmanager
 from contextvars import ContextVar
 
 from kiro_crew import members
-from kiro_crew.member_records import MEMBER_RECORDS_LEAF
 from kiro_crew.atomic_write import atomic_write
 from kiro_crew.config.loader import KiroCrewConfig
 from kiro_crew.config.paths import config_dir
+from kiro_crew.member_records import MEMBER_RECORDS_LEAF
 from kiro_crew.secrets import SecretVault
 
 logger = logging.getLogger(__name__)
@@ -132,9 +132,7 @@ def save(bot: str, policy: dict, revision: str) -> dict:
         if policy["create"] and policy["workers"] != "manage":
             raise Invalid
         if policy["owner"] == "ask" and (
-            policy["live"] != "read"
-            or policy["history"] != "all"
-            or policy["workers"] != "manage"
+            policy["live"] != "read" or policy["history"] != "all" or policy["workers"] != "manage"
         ):
             raise Invalid
         entries = _load()
@@ -205,9 +203,7 @@ def visible(scope: dict | None, key: str, meta: dict) -> bool:
     if scope is None:
         return True
     slot = members._slot_part(key)
-    if scope["history"] == "off" or (
-        scope["live"] == "off" and slot in scope["active"]
-    ):
+    if scope["history"] == "off" or (scope["live"] == "off" and slot in scope["active"]):
         return False
     workspace = meta.get("workspace") or "default"
     if scope["workspaces"] is not None and workspace not in scope["workspaces"]:
@@ -265,9 +261,7 @@ def approved(caller: object, target: object, operation: str) -> bool:
         and operation == verb
         and task is asyncio.current_task()
         and _personal(target)
-        and getattr(target, "workspace", None)
-        == space
-        == getattr(caller, "workspace", None)
+        and getattr(target, "workspace", None) == space == getattr(caller, "workspace", None)
     )
 
 

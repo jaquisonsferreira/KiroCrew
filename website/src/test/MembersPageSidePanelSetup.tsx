@@ -22,6 +22,7 @@ import {
 vi.mock('../api/client', () => ({
   api: {
     botComputer: vi.fn(),
+    eventFlows: vi.fn(),
     members: vi.fn(),
     // The owner check behind Import from file (`useViewerIsNotOwner`): the owner.
     viewerOwnerOk: vi.fn(() => Promise.resolve(true)),

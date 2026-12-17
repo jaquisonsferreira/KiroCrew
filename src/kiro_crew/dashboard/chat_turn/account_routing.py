@@ -4,17 +4,22 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
-from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypedDict
 
 from kiro_crew.acp_backends import ACP_BACKEND_OPENCODE
-from kiro_crew.agent_sdk.capabilities import capabilities_of
 from kiro_crew.dashboard.account_profiles import PROFILES as _PROFILES
-from kiro_crew.dashboard.account_profiles import ordered_paths, overridden
+from kiro_crew.dashboard.account_profiles import profile_backend
 
 if TYPE_CHECKING:
     from kiro_crew.dashboard.chat_runner import KiroCrewConfig, _ChatSlot
+    from kiro_crew.dashboard.chat_turn.app_agent_binding import _provider_backend
+    from kiro_crew.dashboard.chat_turn.model_fallback import _slot_backend_allocation_kwargs
+    from kiro_crew.dashboard.chat_turn.turn_locals import _ChatTurn
+
+
+class _AccountAllocation(TypedDict, total=False):
+    model: str
+    extra_env: dict[str, str]
 
 
 def _backups(backend: str) -> list[str]:
@@ -22,38 +27,9 @@ def _backups(backend: str) -> list[str]:
 
 
 def native_order(backend: str) -> list[str]:
-    variable, default, _ = _PROFILES[backend]
-    if overridden(backend):
-        return [""]
-    primary = Path(os.environ.get(variable) or Path.home() / default).resolve()
-    seen = {primary}
-    result = []
-    external = [
-        path
-        for path in os.environ.get(f"KIROCREW_{backend.upper()}_BACKUPS", "").split(os.pathsep)
-        if path
-    ]
-    try:
-        configured = ordered_paths(backend)
-    except (OSError, ValueError):
-        logging.getLogger(__name__).warning("Account list unavailable for %s", backend)
-        configured = [""]
-    if configured[0]:
-        configured.extend(external)
-    else:
-        configured[1:1] = external
-    for item in configured:
-        if not item:
-            result.append("")
-            continue
-        path = Path(item)
-        if not path.is_absolute() or not path.is_dir():
-            continue
-        path = path.resolve()
-        if path not in seen:
-            result.append(str(path))
-            seen.add(path)
-    return result
+    from kiro_crew.dashboard import account_profiles
+
+    return account_profiles.native_order(backend)
 
 
 def has_priority(backend: str) -> bool:
@@ -64,11 +40,13 @@ def has_priority(backend: str) -> bool:
     return backend in _PROFILES and bool(native_order(backend)[0])
 
 
-async def next_profile(turn: Any) -> tuple[str, str] | None:
+async def next_profile(turn: _ChatTurn) -> tuple[str, str] | None:
     """Advance monotonically within one chat and provider, never wrap on exhaustion."""
     if turn._prompt_depth or turn.client is None:
         return None
-    backend = capabilities_of(turn.client).backend
+    backend = _provider_backend(turn.client)
+    if not backend:
+        return None
     tried = turn.slot._account_profiles.get((turn.session_key, backend), ())
     try:
         if backend == ACP_BACKEND_OPENCODE:
@@ -83,25 +61,15 @@ async def next_profile(turn: Any) -> tuple[str, str] | None:
                 choices = choices[1:]
         else:
             return None
-    except (OSError, RuntimeError, ValueError):
+    except (OSError, RuntimeError, ValueError) as exc:
+        logging.getLogger(__name__).warning(
+            "Account selection unavailable",
+            extra={"backend": backend, "reason": type(exc).__name__},
+        )
         return None
     # A new priority or a removed profile must neither skip the next available
     # account nor put a spent account back into the same chat's retry chain.
     return next(((backend, path) for path in choices if path not in tried), None)
-
-
-def _profile_backend(key: str, cfg: KiroCrewConfig, override: str | None) -> str:
-    from kiro_crew.crewmate_harness import crewmate_backend_pin
-    from kiro_crew.members import select_provider_backend
-
-    return select_provider_backend(
-        key,
-        cfg.agent.member_acp_backend,
-        cfg.agent.acp_backend,
-        backend_override=override,
-        crew_backend=crewmate_backend_pin(cfg, key) if override is None else None,
-        required_pick=None,
-    )
 
 
 def queued_opencode_model(slot: _ChatSlot, key: str) -> str:
@@ -118,14 +86,12 @@ def queued_opencode_model(slot: _ChatSlot, key: str) -> str:
 
 
 def inherited_account_model(slot: _ChatSlot, key: str, cfg: KiroCrewConfig | None) -> str:
-    from kiro_crew.dashboard.chat_turn.model_fallback import _slot_backend_allocation_kwargs
-
     if cfg is None or not hasattr(slot, "_account_profiles"):
         return ""
     override = _slot_backend_allocation_kwargs(slot).get("backend_override")
-    if _profile_backend(key, cfg, override) != ACP_BACKEND_OPENCODE:
-        return ""
-    return queued_opencode_model(slot, key)
+    if profile_backend(key, cfg, override) == ACP_BACKEND_OPENCODE:
+        return queued_opencode_model(slot, key)
+    return ""
 
 
 async def side_account_kwargs(slot: _ChatSlot, backend: str | None) -> dict[str, str]:
@@ -144,12 +110,12 @@ def profile_kwargs(
     override: str | None,
     requested: str = "",
     inherited: str = "",
-) -> dict[str, Any]:
+) -> _AccountAllocation:
     """Keep a selected profile on subsequent claims only for its own backend."""
     profiles = getattr(slot, "_account_profiles", None)
     if profiles is None or cfg is None:
         return {}
-    backend = _profile_backend(key, cfg, override)
+    backend = profile_backend(key, cfg, override)
     tried = profiles.get((key, backend), [])
     if backend == ACP_BACKEND_OPENCODE:
         from kiro_crew.opencode_accounts import account_id

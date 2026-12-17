@@ -588,10 +588,9 @@ class TestPointName:
     def test_the_shipped_vocabulary_is_the_shipped_points(self):
         """The whole allowlist, spelled out: a name reaches the provider or it does not.
 
-        Held as an exact tuple rather than a membership check, so adding a point is
-        a deliberate edit here as well as in the gate -- this is the list that
-        decides what may send conversation text off the machine, and a test that
-        only asked "is my name in it" would let one arrive unnoticed.
+        The exact tuple keeps every addition visible here and in the gate.
+        These names decide which points may send conversation text off the
+        machine. A membership check would let a new point arrive unnoticed.
         """
         assert DECISION_POINT_NAMES == (
             "skills.select",
@@ -602,6 +601,7 @@ class TestPointName:
             "memory.recall",
             "nudge.wake",
             "browser.step",
+            "flow.route",
         )
 
     @pytest.mark.parametrize("unknown", ["skills.dedupe", "cron.novelty", "", "skills.Select"])

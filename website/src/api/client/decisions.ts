@@ -13,6 +13,7 @@ import type { ClientTransport } from './transport'
  *  `configured_endpoint` is where config.json points now; `permits` is whether a
  *  decision would actually be sent (both true and equal). */
 export interface DecisionsConsentData {
+  hosted_points?: string[]
   enabled: boolean
   endpoint: string
   configured_endpoint: string
@@ -50,6 +51,7 @@ export interface DecisionsConsentData {
    * the narrower yeses stands for it.
    */
   nudge_evidence?: boolean
+  flow_data?: boolean
   /**
    * The two `browser.step` scopes, page outlines and screenshots. Both are reported
    * true when the keystone does not mention them -- on by default once consent
@@ -135,6 +137,18 @@ export interface DecisionsLocalRuntimeData {
   runtime: DecisionsRuntimeStatus
   /** Ids of the presets whose weights and environment are on this machine. */
   installed: string[]
+}
+
+export interface DecisionBenchmark {
+  model: string
+  total: number
+  correct: number
+  timeouts: number
+  errors: number
+  medianMs: number
+  p95Ms: number
+  rssMb: number | null
+  cases: { input: string; outcome: 'correct' | 'incorrect' | 'timeout' | 'error'; ms: number }[]
 }
 
 export interface DecisionsProviderData {
@@ -240,6 +254,12 @@ export function createDecisionsEndpoints({ get, post, put, del, j }: ClientTrans
   }
 
   const scopesAndFeedback = {
+    decisionDestinations: (endpoint: string) =>
+      post('/api/decisions/routing', { op: 'destinations', endpoint }).then(j) as Promise<{ hosted: string; allowed: string[] }>,
+    saveDecisionRoutes: (endpoint: string, hosted: string, points: string[]) =>
+      post('/api/decisions/routing', { op: 'save', endpoint, hosted, points }).then(j) as Promise<{ points: string[] }>,
+    benchmarkDecisionModel: (endpoint: string, target: 'active' | 'hosted') =>
+      post('/api/decisions/routing', { op: 'benchmark', endpoint, target }).then(j) as Promise<DecisionBenchmark>,
     // A SCOPE on its own, with `enabled` deliberately OMITTED and no endpoint echo.
     // A per-point scope switch is not a review of an address, so it must not restate
     // consent to one; the gateway preserves the recorded switch and endpoint for an

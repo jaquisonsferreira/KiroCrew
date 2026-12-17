@@ -5,8 +5,37 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from kiro_crew import composio_apps as apps, members
+from kiro_crew import composio_apps as apps
+from kiro_crew import members
 from kiro_crew.dashboard.handlers import composio as routes
+
+
+@pytest.mark.parametrize(
+    ("path", "resource"),
+    [
+        ("/tool_router/session/example/link?target=example", "link"),
+        ("/connected_accounts/example?next=/link", "connected_accounts"),
+        ("/tools?cursor=example", "tools"),
+    ],
+)
+def test_remote_error_logs_only_the_resource_without_identifiers_or_query(
+    monkeypatch, caplog, path, resource
+):
+    session = MagicMock()
+    response = MagicMock()
+    response.__aenter__.return_value = SimpleNamespace(status=503)
+    session.return_value.__aenter__.return_value = MagicMock(
+        request=MagicMock(return_value=response)
+    )
+    monkeypatch.setattr(apps.aiohttp, "ClientSession", session)
+    monkeypatch.setattr(apps, "project_key", lambda: "mock-value")
+    monkeypatch.setattr(apps, "system_trust_context", lambda: None)
+
+    with pytest.raises(apps.Unavailable):
+        asyncio.run(apps.remote("GET", path))
+
+    messages = [record.getMessage() for record in caplog.records if record.name == apps.__name__]
+    assert messages == [f"composio_request_failed method=GET resource={resource} status=503"]
 
 
 @pytest.fixture
@@ -74,9 +103,7 @@ def test_grants_are_explicit_scoped_and_revocable(service, tmp_path):
     assert "private" not in json.dumps(asyncio.run(apps.status()))
     assert all("mock-value" not in f.read_text() for f in tmp_path.glob("*.json"))
     grant("write")
-    assert (
-        "GMAIL_CREATE_EMAIL_DRAFT" in asyncio.run(apps.invoke("bot:one", {}))["tools"]
-    )
+    assert "GMAIL_CREATE_EMAIL_DRAFT" in asyncio.run(apps.invoke("bot:one", {}))["tools"]
     grant("off")
     with pytest.raises(apps.Refused):
         asyncio.run(apps.invoke("bot:one", call))
@@ -114,9 +141,7 @@ def test_execution_pins_account_and_filters_response(service):
 def test_disconnect_removes_grants(service):
     grant("read")
     asyncio.run(
-        apps.change(
-            {"action": "disconnect", "app": "gmail", "account": first_account("gmail")}
-        )
+        apps.change({"action": "disconnect", "app": "gmail", "account": first_account("gmail")})
     )
     assert service.await_args.args[:2] == ("DELETE", "/connected_accounts/ca_mock")
     assert asyncio.run(apps.invoke("bot:one", {})) == {"tools": []}
@@ -149,12 +174,15 @@ def test_identity_is_bound_for_bot_chat_worker_and_owner(monkeypatch):
 def test_gateway_rejects_unattested_call():
     request = MagicMock(headers={"X-Session-Key": "dashboard:main"})
     request.get = {}.get
-    assert asyncio.run(routes.api_composio_tool(request)).status == 403
+    response = asyncio.run(routes.api_composio_tool(request))
+    assert response.status == 403
+    assert json.loads(response.text) == {
+        "error": "session_unattested",
+        "code": "session_unattested",
+    }
 
 
-def test_edited_grants_and_app_triggered_turns_fail_closed(
-    service, tmp_path, monkeypatch
-):
+def test_edited_grants_and_app_triggered_turns_fail_closed(service, tmp_path, monkeypatch):
     grant("read")
     path = tmp_path / "composio-apps.json"
     path.write_text(path.read_text().replace("read", "write"))
@@ -169,6 +197,7 @@ def test_edited_grants_and_app_triggered_turns_fail_closed(
 def test_mcp_dispatch_through_internal_route(service, monkeypatch):
     from aiohttp import web
     from aiohttp.test_utils import TestClient, TestServer
+
     from kiro_crew import mcp_core, mcp_tools
 
     grant("read")
@@ -191,20 +220,17 @@ def test_mcp_dispatch_through_internal_route(service, monkeypatch):
         app["state"] = SimpleNamespace()
         app.router.add_post("/api/composio/tool", handle)
         async with TestClient(TestServer(app)) as client:
-            response = await client.post(
-                path, json=body, headers={"X-Session-Key": session_key}
-            )
+            response = await client.post(path, json=body, headers={"X-Session-Key": session_key})
             return await response.json()
 
     def post(path, body, session_key, timeout):
         return asyncio.run(run(path, body, session_key))
 
     monkeypatch.setattr(mcp_core, "_post", post)
-    assert json.loads(mcp_tools.dispatch("composio_apps", {})) == {
-        "tools": ["GMAIL_FETCH_EMAILS"]
-    }
+    assert json.loads(mcp_tools.dispatch("composio_apps", {})) == {"tools": ["GMAIL_FETCH_EMAILS"]}
     assert json.loads(mcp_tools.dispatch("composio_apps", {"target": "owner"})) == {
-        "error": "composio_denied"
+        "error": "composio_denied",
+        "code": "composio_denied",
     }
 
 
@@ -244,11 +270,7 @@ def test_dynamic_app_tool_grants_do_not_cross_accounts(service, monkeypatch):
     monkeypatch.setattr(
         catalog,
         "list_apps",
-        AsyncMock(
-            return_value={
-                "apps": [{"app": "notion", "name": "Notion", "noAuth": False}]
-            }
-        ),
+        AsyncMock(return_value={"apps": [{"app": "notion", "name": "Notion", "noAuth": False}]}),
     )
     active = {**service.return_value, "id": "ca_notes", "toolkit": {"slug": "notion"}}
     service.side_effect = [
@@ -281,9 +303,9 @@ def test_dynamic_app_tool_grants_do_not_cross_accounts(service, monkeypatch):
     assert asyncio.run(apps.invoke("owner", {})) == {"tools": []}
     assert asyncio.run(apps.invoke("bot:one", {})) == {"tools": [schema["slug"]]}
     service.side_effect = [active, schema, {"successful": True, "data": {"count": 2}}]
-    assert asyncio.run(
-        apps.invoke("bot:one", {"tool": schema["slug"], "arguments": {}})
-    ) == {"data": {"count": 2}}
+    assert asyncio.run(apps.invoke("bot:one", {"tool": schema["slug"], "arguments": {}})) == {
+        "data": {"count": 2}
+    }
     assert service.await_args.args[2]["connected_account_id"] == "ca_notes"
     asyncio.run(apps.change({**change, "enabled": False}))
     assert asyncio.run(apps.invoke("bot:one", {})) == {"tools": []}
@@ -321,10 +343,7 @@ def test_unmanaged_oauth_requires_a_matching_project_config(service, monkeypatch
     item = catalog._item(raw)
     assert item["customOAuth"] is True
     assert (
-        catalog._item({**raw, "composio_managed_auth_schemes": ["OAUTH2"]})[
-            "customOAuth"
-        ]
-        is False
+        catalog._item({**raw, "composio_managed_auth_schemes": ["OAUTH2"]})["customOAuth"] is False
     )
     assert catalog._item({**raw, "auth_schemes": ["API_KEY"]})["customOAuth"] is False
     monkeypatch.setattr(catalog, "list_apps", AsyncMock(return_value={"apps": [item]}))
@@ -402,12 +421,8 @@ def test_multi_account_requires_selection_and_pins_each_execution(service):
             "redirect_url": "https://connect.composio.dev/link/test",
         },
     ]
-    result = asyncio.run(
-        apps.change({"action": "connect", "app": "gmail", "alias": "Work"})
-    )
-    assert service.await_args_list[-2].args[2]["multi_account"][
-        "require_explicit_selection"
-    ]
+    result = asyncio.run(apps.change({"action": "connect", "app": "gmail", "alias": "Work"}))
+    assert service.await_args_list[-2].args[2]["multi_account"]["require_explicit_selection"]
     new = result["account"]
     assert new != first
     service.side_effect = None
@@ -427,9 +442,7 @@ def test_multi_account_requires_selection_and_pins_each_execution(service):
     tool = "GMAIL_FETCH_EMAILS"
 
     def run(**kwargs):
-        return asyncio.run(
-            apps.invoke("bot:one", {"tool": tool, "arguments": {}, **kwargs})
-        )
+        return asyncio.run(apps.invoke("bot:one", {"tool": tool, "arguments": {}, **kwargs}))
 
     service.reset_mock()
     assert run() == {"error": "account_required", "accounts": ["Gmail", "Work"]}
@@ -464,9 +477,7 @@ def test_stale_account_form_cannot_delete_remaining_account(service):
 def test_app_discovery_only_returns_configuration_link(service):
     ref = first_account("gmail")
     asyncio.run(
-        apps.change(
-            {"action": "rename", "app": "gmail", "account": ref, "alias": "Hidden"}
-        )
+        apps.change({"action": "rename", "app": "gmail", "account": ref, "alias": "Hidden"})
     )
     result = asyncio.run(apps.invoke("bot:one", {"app": "gmail"}))
     assert result == {
@@ -475,9 +486,7 @@ def test_app_discovery_only_returns_configuration_link(service):
         "configure": f"/settings/connections#composio-{ref}",
     }
     with pytest.raises(apps.Refused):
-        asyncio.run(
-            apps.invoke("bot:one", {"app": "gmail", "tool": "GMAIL_FETCH_EMAILS"})
-        )
+        asyncio.run(apps.invoke("bot:one", {"app": "gmail", "tool": "GMAIL_FETCH_EMAILS"}))
 
 
 def test_profile_snapshot_and_atomic_changes(service):
@@ -505,9 +514,13 @@ def test_profile_snapshot_and_atomic_changes(service):
         {"items": rows[:1], "next_cursor": "more"},
         {"items": rows[1:]},
     ]
-    assert [
-        item["level"] for item in asyncio.run(composio_catalog.access_tools("gmail"))
-    ] == ["read", "write", "write", "full", "custom"]
+    assert [item["level"] for item in asyncio.run(composio_catalog.access_tools("gmail"))] == [
+        "read",
+        "write",
+        "write",
+        "full",
+        "custom",
+    ]
     body = {
         "action": "access",
         "app": "gmail",
@@ -542,9 +555,7 @@ def test_profile_snapshot_and_atomic_changes(service):
 def test_empty_mcp_list_guides_specific_lookup(service, monkeypatch):
     from kiro_crew import mcp_core, mcp_tools
 
-    monkeypatch.setattr(
-        mcp_core, "require_strict_session_key", lambda reason: ("verified", "")
-    )
+    monkeypatch.setattr(mcp_core, "require_strict_session_key", lambda reason: ("verified", ""))
     monkeypatch.setattr(mcp_core, "_post", lambda *args, **kwargs: {"tools": []})
     result = json.loads(mcp_tools.dispatch("composio_apps", {}))
     assert "app" in result["hint"]

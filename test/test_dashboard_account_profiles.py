@@ -10,6 +10,7 @@ import pytest
 from kiro_crew.dashboard import account_profiles as registry
 from kiro_crew.dashboard.chat_turn.account_routing import _backups
 from kiro_crew.dashboard.handlers.account_profiles import api_account_profiles
+from kiro_crew.testing.wait import await_until
 
 
 @pytest.fixture
@@ -84,7 +85,7 @@ async def test_account_access(store, user, status):
 @pytest.mark.asyncio
 async def test_live_chat_skips_spent_accounts_after_reordering_and_unlink(store, monkeypatch):
     from kiro_crew.agent_sdk.capabilities import capabilities_for
-    from kiro_crew.dashboard.chat_turn.account_routing import next_profile, profile_kwargs
+    from kiro_crew.dashboard.chat_runner import next_profile, profile_kwargs
 
     monkeypatch.setattr(registry, "_signed_in", lambda backend, path: True)
 
@@ -249,9 +250,9 @@ assert input() == "example#state"
     login = account_login.Login("claude", "primary")
     login.task = asyncio.create_task(login.run(sys.executable, store))
     try:
-        await asyncio.wait_for(ready.wait(), timeout=10)
+        await await_until(ready, what="the profile login challenge")
         await login.submit("example#state")
-        await asyncio.wait_for(login.task, timeout=10)
+        await await_until(login.task, what="the selected profile login to finish")
         assert login.state == "connected"
     finally:
         await login.cancel()
@@ -293,3 +294,28 @@ def test_primary_status_comes_from_cli_without_exposing_identity(store, monkeypa
     check.reset_mock()
     assert registry.profiles(backend)["primaryConnected"] is None
     check.assert_not_called()
+
+
+@pytest.mark.parametrize("backend", ["codex", "claude"])
+def test_chat_limits_and_flows_share_the_same_native_priority(store, monkeypatch, backend):
+    from kiro_crew import flow_routing
+    from kiro_crew.dashboard import account_limits, chat_runner
+
+    monkeypatch.setattr(registry, "_signed_in", lambda *_: True)
+    account = registry.profiles(backend, {"action": "add", "label": "Equipe"})["accounts"][0]
+    for action in ("enable", "first"):
+        registry.profiles(backend, {"action": action, "id": account["id"]})
+
+    expected = [str(registry._root(backend) / account["id"]), ""]
+    assert registry.native_order(backend) == expected
+    assert chat_runner.native_order(backend) == expected
+    assert [entry.path for entry in flow_routing.candidates(backend)] == expected
+    assert account_limits._profiles(backend) == [
+        (Path(expected[0]), "Equipe"),
+        (store / "primary", None),
+    ]
+
+    registry.profiles(backend, {"action": "pause", "id": account["id"]})
+    assert chat_runner.native_order(backend) == [""]
+    assert [entry.path for entry in flow_routing.candidates(backend)] == [""]
+    assert account_limits._profiles(backend) == [(store / "primary", None)]

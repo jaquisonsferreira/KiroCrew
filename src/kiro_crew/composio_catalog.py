@@ -7,9 +7,10 @@ import time
 from urllib.parse import urlencode
 
 from kiro_crew import composio_apps as apps
+from kiro_crew.loop_lock import LoopBoundLock
 
 _cache: tuple[bytes, float, list[dict]] | None = None
-_loading = asyncio.Lock()
+_loading = LoopBoundLock()
 
 
 def _item(raw: dict) -> dict | None:
@@ -45,7 +46,7 @@ async def list_apps() -> dict:
             return {"apps": _cache[2]}
         params = {"type": "native", "limit": "1000", "include_deprecated": "false"}
         entries = {}
-        seen = set()
+        seen: set[str] = set()
         while True:
             page = await apps.remote("GET", "/toolkits?" + urlencode(params))
             if not isinstance(page.get("items"), list):
@@ -139,7 +140,7 @@ async def select(state: dict, app: str, entry: dict, body: dict) -> None:
 
 async def oauth_config(app: str) -> str:
     params = {"toolkit_slug": app, "limit": "100"}
-    seen = set()
+    seen: set[str] = set()
     while True:
         page = await apps.remote("GET", "/auth_configs?" + urlencode(params))
         if not isinstance(page.get("items"), list):
@@ -184,8 +185,8 @@ def includes(mode: str, level: str) -> bool:
 
 async def access_tools(app: str) -> list[dict]:
     cursor = ""
-    seen = set()
-    tools = {}
+    seen: set[str] = set()
+    tools: dict[str, dict] = {}
     while True:
         page = await list_tools(app, "", cursor, limit=100)
         for item in page["tools"]:
@@ -226,29 +227,23 @@ async def apply_access(state: dict, app: str, entry: dict, permissions: object) 
             ):
                 raise apps.Refused
         else:
-            actions = []
+            actions: list[str] = []
             if mode != "off":
                 if catalog is None:
                     if await apps._account(state, app, entry) != "active":
                         raise apps.Refused
-                    catalog = {
-                        item["slug"]: item["level"] for item in await access_tools(app)
-                    }
+                    catalog = {item["slug"]: item["level"] for item in await access_tools(app)}
                 if mode == "custom":
-                    actions = change.get("tools")
-                    if (
-                        not isinstance(actions, list)
-                        or not all(
-                            isinstance(value, str) and value in catalog
-                            for value in actions
-                        )
-                        or len(set(actions)) != len(actions)
-                    ):
+                    selected = change.get("tools")
+                    if not isinstance(selected, list):
+                        raise apps.Refused
+                    actions = selected
+                    if not all(
+                        isinstance(value, str) and value in catalog for value in actions
+                    ) or len(set(actions)) != len(actions):
                         raise apps.Refused
                 else:
-                    actions = [
-                        slug for slug, level in catalog.items() if includes(mode, level)
-                    ]
+                    actions = [slug for slug, level in catalog.items() if includes(mode, level)]
                 if not actions:
                     raise apps.Refused
             entry["grants"].pop(who, None)

@@ -291,6 +291,7 @@ LOCAL_ONLY_CORE_TOOLS: frozenset[str] = frozenset(
     {
         "set_project",  # retargets the slot at a directory on this machine
         "file_send",  # reads a file off this machine's disk
+        "bot_desktop",
         "browser",  # drives this machine's browser panel
         "pod_up",  # boots a gateway from a worktree on this machine
         "pod_restart",  # and boots it again in place

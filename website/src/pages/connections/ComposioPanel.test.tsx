@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { renderWithProviders as render } from '../../test/helpers'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { api } from '../../api/client'
 import { useComposioGallery } from './ConnectionsPageComposioPanel'
@@ -184,6 +185,26 @@ it('opens only the linked account with no suggested permissions',async()=>{
   render(<Gallery hash={'#composio-'+account.id}/>)
   expect(await screen.findByRole('combobox',{name:'My chats'})).toHaveTextContent('No access')
   expect(screen.getByText('Save')).toBeDisabled()
+  vi.restoreAllMocks()
+})
+
+it('discards an open permission draft when switching the bot that owns it', async () => {
+  const { ComposioBotApps } = await import('./ComposioBotApps')
+  vi.spyOn(api, 'composioStatus').mockResolvedValue({
+    configured: true, targets: { 'bot:one': 'One', 'bot:two': 'Two' },
+    apps: [{ app: 'linkedin', name: 'LinkedIn', status: 'active', tools: [], grants: {}, accounts: [account] }],
+  })
+  const change = vi.spyOn(api, 'composioChange').mockResolvedValue({})
+  const view = render(<ComposioBotApps name="One" />)
+  fireEvent.click(await screen.findByText('Configure access'))
+  fireEvent.click(await screen.findByRole('combobox', { name: 'One' }))
+  fireEvent.click(await screen.findByRole('option', { name: 'Read only' }))
+  view.rerender(<ComposioBotApps name="Two" />)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.click(await screen.findByText('Configure access'))
+  expect(await screen.findByRole('combobox', { name: 'Two' })).toHaveTextContent('No access')
+  expect(screen.getByText('Save')).toBeDisabled()
+  expect(change).not.toHaveBeenCalled()
   vi.restoreAllMocks()
 })
 

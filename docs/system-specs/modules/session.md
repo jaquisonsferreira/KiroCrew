@@ -25,6 +25,8 @@ silently reloading a fallback. The current request is delivered once and is not
 replayed as historical input. This includes cron, recovery and user-replay
 injections; queue drain supplies the exact appended row to the runner.
 
+Na consulta de histórico por bot, `api_history_access` usa `turn_running` para indicar a execução. A reserva de uma sessão ainda sem turno em andamento preserva o estado aberto.
+
 `running` gates turn admission and destructive history edits; `turn_running`
 reports execution. `running` also reads `_turn_admission_reserved`, which the
 dashboard send handler sets for a person's own send between admitting the row

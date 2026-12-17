@@ -40,6 +40,7 @@ const OFF = {
   memoryText: false,
   // And the wake-evidence scope.
   nudgeEvidence: false,
+  flowData: false,
   browser: false,
   browserImages: false,
   // And the prior-conversation ceiling reads 0, which is the least that can leave.
@@ -71,6 +72,7 @@ describe('readConsent', () => {
         // Nor the evidence a waiting loop is watching, which comes from OTHER
         // sessions and so is not covered by any yes about this one.
         nudgeEvidence: false,
+        flowData: false,
         browser: false,
         browserImages: false,
         // Nor does it consent to prior turns: an unmentioned ceiling is 0.
@@ -94,6 +96,9 @@ describe('readConsent', () => {
     // The wake-evidence scope reads on the same terms, and is independent of every
     // scope beside it: its rows come from sessions the loop WATCHES, so a yes about
     // the owner's own conversation cannot stand for it.
+    expect(readConsent({ ...base, flow_data: true }).flowData).toBe(true)
+    expect(readConsent({ ...base, flow_data: 'true' }).flowData).toBe(false)
+    expect(readConsent({ ...base, nudge_evidence: true }).flowData).toBe(false)
     expect(readConsent({ ...base, nudge_evidence: true }).nudgeEvidence).toBe(true)
     expect(readConsent({ ...base, nudge_evidence: true }).compaction).toBe(false)
     expect(readConsent({ ...base, compaction: true }).nudgeEvidence).toBe(false)
@@ -175,6 +180,7 @@ describe('readDecisions', () => {
         compaction: false,
         memoryText: false,
         nudgeEvidence: false,
+        flowData: false,
         browser: false,
         browserImages: false,
         // Absent from this payload, so the ceiling reads as 0 — the shipped

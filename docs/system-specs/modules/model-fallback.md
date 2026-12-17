@@ -48,6 +48,12 @@ contas na mesma sequência de tentativas. Uma conversa nova começa na
 primeira conta habilitada. A troca pode enviar o histórico ao próximo
 provedor e gerar cobranças.
 
+A seleção do backend e a prioridade das contas nativas ficam em
+`dashboard/account_profiles.py`. O chat, o painel de limites e os fluxos
+consultam a mesma lista. Pausar uma conta a retira das opções em todas as
+telas. O histórico de tentativas continua separado por conversa ou execução.
+As funções de retomada do chat são acessadas por `dashboard.chat_runner`.
+
 One login per provider can run at a time. Cancel it from the dashboard
 or let it expire after ten minutes. After a successful login, the gateway
 checks the CLI's sign-in status and enables the backup automatically.
@@ -55,6 +61,8 @@ For manual setup, expand **Use the terminal**, run the command in the
 gateway terminal (PowerShell on Windows), then select **Verify and enable**.
 Neither check makes a paid model request. Use a different login for each
 directory. The dashboard cannot detect duplicate accounts across profiles.
+
+Ao preparar o login local ou uma nova conta de reserva, o gateway restringe ao proprietário cada diretório criado. Mantém as permissões dos diretórios existentes.
 
 The dashboard owner can manage up to 12 backup profiles per provider.
 Their order, nicknames and activation flags persist under
@@ -88,6 +96,14 @@ after output or tool activity. Stop cancels a queued retry. Authentication
 failures and temporary throttling do not trigger account changes. The selected
 model and provider remain under the usual controls. This path does not cover
 standalone CLI runs or independent background workers.
+
+## Escolha de conta em automações
+
+O fluxo mantém a escolha normal do bot até o proprietário salvar uma política. A configuração de um bot dentro do fluxo prevalece sobre a do fluxo. Claude Code e Codex respeitam a ordem dos perfis locais. OpenCode usa os modelos e as contas habilitadas no gateway. O perfil personalizado limita as opções à ordem selecionada. Um perfil removido não substitui outro pelo índice.
+
+O modo econômico usa recursos locais ou as menores tarifas conhecidas. O modo de qualidade prioriza raciocínio e contexto. O equilibrado pergunta a dificuldade da instrução do bot ao ponto `flow.route`, sem o evento, quando autorizado. Sem resposta, mantém a prioridade das contas. Assinaturas primeiro prioriza perfis nativos e locais. Emergência prioriza recursos locais e perfis nativos, depois contas com saldo conhecido e menor custo estimado. O gateway respeita o backend da sessão, os modelos anunciados e os limites de contexto conhecidos. O saldo só é consultado por opção explícita para contas compatíveis. O valor desconhecido continua distinto de saldo zero.
+
+Ao esgotar a cota antes de usar ferramentas e havendo tentativas disponíveis, o fluxo tenta a próxima conta elegível do mesmo backend. O progresso assinado guarda as contas já tentadas no item. O gateway também mantém a espera pela renovação quando conhece o horário e não há próxima conta. Uma resposta parcial ou ação de resultado incerto requer decisão humana.
 
 ## Configuration
 

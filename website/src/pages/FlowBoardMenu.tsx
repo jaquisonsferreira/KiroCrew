@@ -1,5 +1,10 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Btn } from '../components/ui'
+import { ESCAPE_PRIORITY, useEscapeLayer } from '../hooks/useEscapeLayer'
+import { shouldYieldFlowKey, useFlowDismissal } from './useFlowDismissal'
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useImeGuard } from '../hooks/useImeGuard'
+import { includesFolded } from '../utils/fuzzyMatch'
 import {
   Play,
   Copy,
@@ -49,7 +54,7 @@ type Props = {
   fit: () => void
   tidy: () => void
   toggle: () => void
-  escape: () => void
+  escape?: () => void
 }
 const editable = 'input,textarea,select,[contenteditable=true],[role=textbox]'
 export function FlowBoardMenu({
@@ -67,13 +72,17 @@ export function FlowBoardMenu({
   escape,
 }: Props) {
   const { t } = useTranslation()
+  const ime = useImeGuard()
   const [query, search] = useState<string>()
   const [index, highlight] = useState(0)
   const point = useRef({ x: 0, y: 0 })
   const input = useRef<HTMLInputElement>(null)
   const panel = useRef<HTMLDivElement>(null)
+  const closeSearch = useCallback(() => search(undefined), [])
+  useFlowDismissal(panel, query !== undefined, closeSearch)
   const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
-  const matches = results.filter((r) => r.label.toLocaleLowerCase().includes(query?.trim().toLocaleLowerCase() || ''))
+  const term = query?.trim()
+  const matches = term ? results.filter((r) => includesFolded(r.label, term)) : results
   const find = () => {
     highlight(0)
     search('')
@@ -84,45 +93,37 @@ export function FlowBoardMenu({
     const node = id ? actions(id) : undefined
     if (!node) return []
     return [
-      ...(node.run ? [{ name: 'runTrigger', icon: Play, run: node.run, keys: [], disabled: false }] : []),
-      { name: 'copy', icon: Copy, run: node.copy, keys: [mod, 'C'], disabled: false },
-      { name: 'duplicate', icon: CopyPlus, run: node.duplicate, keys: [mod, 'D'], disabled: !node.duplicate },
-      { name: 'front', icon: BringToFront, run: node.front, keys: [], disabled: node.locked },
-      { name: 'backLayer', icon: SendToBack, run: node.back, keys: [], disabled: node.locked },
+      ...(node.run ? [{ name: 'flows.runTrigger', icon: Play, run: node.run, keys: [], disabled: false }] : []),
+      { name: 'flows.copy', icon: Copy, run: node.copy, keys: [mod, 'C'], disabled: false },
+      { name: 'flows.duplicate', icon: CopyPlus, run: node.duplicate, keys: [mod, 'D'], disabled: !node.duplicate },
+      { name: 'flows.front', icon: BringToFront, run: node.front, keys: [], disabled: node.locked },
+      { name: 'flows.backLayer', icon: SendToBack, run: node.back, keys: [], disabled: node.locked },
       {
-        name: node.locked ? 'unlockNode' : 'lockNode',
+        name: node.locked ? 'flows.unlockNode' : 'flows.lockNode',
         icon: node.locked ? Unlock : Lock,
         run: node.lock,
         keys: ['⇧', mod, 'L'],
         disabled: false,
       },
-      { name: 'remove', icon: Trash2, run: node.remove, keys: ['⌫'], disabled: node.locked || !node.remove },
+      { name: 'flows.remove', icon: Trash2, run: node.remove, keys: ['⌫'], disabled: node.locked || !node.remove },
     ]
   }
   const boardCommands = [
-    { name: 'addNode', icon: Plus, run: () => add(point.current.x, point.current.y), disabled: !canAdd, keys: [] },
-    { name: 'selectAll', icon: MousePointer2, run: selectAll, disabled: !results.length, keys: [mod, 'A'] },
-    { name: 'searchBoard', icon: Search, run: find, keys: [mod, 'F'] },
-    { name: 'zoomToFit', icon: Maximize, run: fit, disabled: !results.length, keys: ['⇧', '1'] },
-    { name: 'tidyBoard', icon: Network, run: tidy, disabled: !results.length, keys: ['⇧', 'T'] },
-    { name: hidden ? 'showInterface' : 'hideInterface', icon: hidden ? Eye : EyeOff, run: toggle, keys: [mod, '/'] },
+    { name: 'flows.addNode', icon: Plus, run: () => add(point.current.x, point.current.y), disabled: !canAdd, keys: [] },
+    { name: 'flows.selectAll', icon: MousePointer2, run: selectAll, disabled: !results.length, keys: [mod, 'A'] },
+    { name: 'flows.searchBoard', icon: Search, run: find, keys: [mod, 'F'] },
+    { name: 'flows.zoomToFit', icon: Maximize, run: fit, disabled: !results.length, keys: ['⇧', '1'] },
+    { name: 'flows.tidyBoard', icon: Network, run: tidy, disabled: !results.length, keys: ['⇧', 'T'] },
+    { name: hidden ? 'flows.showInterface' : 'flows.hideInterface', icon: hidden ? Eye : EyeOff, run: toggle, keys: [mod, '/'] },
   ]
   const commands = target ? nodeCommands(target) : boardCommands
+  useEscapeLayer(!!escape, (event) => {
+    if (shouldYieldFlowKey(event)) return 'yield'
+    escape?.()
+  }, ESCAPE_PRIORITY.panel)
   useEffect(() => {
     const keydown = (e: KeyboardEvent) => {
-      if (
-        e.defaultPrevented ||
-        e.altKey ||
-        e.isComposing ||
-        document.querySelector('[role=dialog][aria-modal=true],[role=menu][data-state=open]')
-      )
-        return
-      if (e.target instanceof Element && e.target.closest(editable)) return
-      if (e.key === 'Escape') {
-        if (query !== undefined) search(undefined)
-        else escape()
-        return
-      }
+      if (shouldYieldFlowKey(e)) return
       const modifier = e.metaKey || e.ctrlKey
       const key = e.code === 'Digit1' ? '1' : e.code === 'Slash' ? '/' : e.key.toUpperCase()
       if (((modifier && key === 'C') || key === 'BACKSPACE' || key === 'DELETE') && window.getSelection()?.toString())
@@ -178,14 +179,14 @@ export function FlowBoardMenu({
         >
           {commands.map(({ name, icon: Icon, run, disabled, keys }, i) => (
             <Fragment key={name}>
-              {(target ? i > 0 && ['copy', 'front', 'remove'].includes(name) : i === 2) && <ContextMenuSeparator />}
+              {(target ? i > 0 && ['flows.copy', 'flows.front', 'flows.remove'].includes(name) : i === 2) && <ContextMenuSeparator />}
               <ContextMenuItem
                 disabled={disabled}
                 onSelect={run}
-                className={'gap-2.5 rounded-lg px-3 py-2 text-sm ' + (name === 'remove' ? 'text-danger' : '')}
+                className={name === 'flows.remove' ? 'gap-2.5 rounded-lg px-3 py-2 text-sm text-danger' : 'gap-2.5 rounded-lg px-3 py-2 text-sm'}
               >
-                <Icon size={16} className={name === 'remove' ? 'text-danger' : 'text-muted'} />
-                <span className="flex-1">{t('flows.' + name)}</span>
+                <Icon size={16} className={name === 'flows.remove' ? 'text-danger' : 'text-muted'} />
+                <span className="flex-1">{t(name)}</span>
                 <span className="flex gap-1 pl-3" aria-hidden>
                   {keys.map((k) => (
                     <kbd
@@ -204,15 +205,15 @@ export function FlowBoardMenu({
       {query !== undefined && (
         <div
           ref={panel}
+          role="search"
+          aria-label={t('flows.searchBoard')}
           className="absolute top-3 left-1/2 -translate-x-1/2 z-30 w-80 max-w-[94%] rounded-xl border border-border shadow-lg bg-card p-2"
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget)) search(undefined)
-          }}
         >
           <div className="flex items-center gap-2 p-1">
             <Search size={16} />
             <input
               ref={input}
+              {...ime.bindComposition<HTMLInputElement>()}
               autoFocus
               type="search"
               className="flex-1 min-w-0"
@@ -225,12 +226,14 @@ export function FlowBoardMenu({
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') {
+                  if (!ime.claimKey(e)) return
                   e.preventDefault()
                   e.stopPropagation()
                   search(undefined)
                 }
-                if (e.key === 'Enter' && matches[index]) choose(matches[index])
+                if (e.key === 'Enter' && matches[index] && ime.claimEnter(e)) choose(matches[index])
                 if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && matches.length) {
+                  if (!ime.claimKey(e)) return
                   e.preventDefault()
                   const next = (index + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length
                   highlight(next)
@@ -238,24 +241,24 @@ export function FlowBoardMenu({
                 }
               }}
             />
-            <button aria-label={t('flows.closePanel')} onClick={() => search(undefined)}>
+            <Btn className="p-1 border-transparent" aria-label={t('flows.closePanel')} onClick={() => search(undefined)}>
               <X size={16} />
-            </button>
+            </Btn>
           </div>
           <div className="max-h-[min(36vh,16rem)] overflow-y-auto mt-1">
             {!matches.length && <p className="px-2 py-3 text-muted">{t('flows.noMatches')}</p>}
             {matches.map((r, i) => (
-              <button
+              <Btn
                 data-match
                 key={r.id}
                 className={
-                  'block truncate w-full text-left rounded-lg px-2 py-2 hover:bg-accent-subtle ' +
+                  'block truncate w-full text-left border-0 rounded-lg px-2 py-2 hover:bg-accent-subtle ' +
                   (i === index ? 'bg-accent-subtle text-accent' : '')
                 }
                 onClick={() => choose(r)}
               >
                 {r.label}
-              </button>
+              </Btn>
             ))}
           </div>
         </div>

@@ -64,3 +64,11 @@ export const TAPE_SHADOW = '0 1px 2px rgba(0,0,0,.14)'
 
 /** *color* at 40% over transparent: a shape's see-through fill. */
 export const seeThrough = (color: string) => `color-mix(in srgb, ${color} 40%, transparent)`
+
+export function sketchTone(primary: string, secondary?: string): [string, string] {
+  const color = secondary ? `color-mix(in srgb, ${primary}, ${secondary})` : primary
+  return [
+    `color-mix(in srgb, ${color} 20%, var(--card))`,
+    `color-mix(in srgb, ${color} 68%, var(--text-strong))`,
+  ]
+}

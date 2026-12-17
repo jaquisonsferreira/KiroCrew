@@ -4391,9 +4391,11 @@ no shipped page named for its slug) has no page in force and shows the
 SUGGESTIONS page (`CrewDashboardEmpty`): the
 Bot's face under a first-person bubble and three prompts that only fill its
 chat box (`onAct`); a staged preview and a root session's Overview are not
-affected. A refresh opens the Dashboard tab rather than the strip's persisted
-focus, once per Bot and strip bucket per page load (`dashboardOnLoad.ts`),
-so a tab picked afterwards or on an in-app return stays. **Waiting on
+affected. Ao recarregar a página, o painel abre na aba inicial de cada bot
+uma vez (`dashboardOnLoad.ts`). Se a pessoa escolher uma aba fixa enquanto
+a conversa abre, essa escolha vale apenas para o bot atual e passa para a
+sessão assim que o servidor a confirma. Ao voltar pelo aplicativo, o painel
+mantém a escolha da pessoa. **Waiting on
 you** is data the Bot's own page binds, the `waiting` slot fold (see "A
 Bot's own record as folds" below). The list it folds is
 `dashboard/member_waiting.waiting_items`, newest first, at most five: every
@@ -4468,9 +4470,8 @@ A goal written before the thread had a session (the create flow sets it before
 the first turn) has nowhere to land then, so the thread's first growth that
 finds no goal recorded reads the record off the loop and records it.
 Both folds are slot-keyed and eager, so the frame's live push moves a page
-bound to them with no `dashboard_write`. A refresh opens the Dashboard tab rather than the strip's persisted
-focus, once per Bot and strip bucket per page load (`dashboardOnLoad.ts`),
-so a tab picked afterwards or on an in-app return stays. Its "Opening the
+bound to them with no `dashboard_write`. A regra de abertura do painel descrita
+acima preserva a aba escolhida durante a confirmação da conversa. Its "Opening the
 conversation" line is withheld while the main column already says it
 (`activeSlot` unset), so two live regions never say it at once. This page never
 passes the in-chat Command Center dock opener into its `ChatPane`: the permanent

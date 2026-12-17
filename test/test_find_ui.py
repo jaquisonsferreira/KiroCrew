@@ -164,6 +164,23 @@ def test_the_ctrl_copy_paste_setting_needs_windows_or_linux() -> None:
     assert "Windows or Linux, not on a Mac" in conds[0]["description"]
 
 
+@pytest.mark.parametrize(
+    ("query", "setting"),
+    [
+        ("Plumb", "developer.decisions"),
+        ("hybrid routing", "developer.decisions"),
+        ("decision benchmark", "developer.decisions"),
+        ("quota reset", "chat.resume-after-a-usage-limit"),
+        ("auto continue", "chat.resume-after-a-usage-limit"),
+    ],
+)
+def test_model_and_quota_queries_reach_their_setting_in_portuguese(
+    query: str, setting: str
+) -> None:
+    matches = ui_index.find_ui(query, "pt")["results"]
+    assert matches and matches[0].get("setting_id") == setting
+
+
 def test_a_credential_setting_never_carries_a_guide() -> None:
     d = ui_index.find_ui("jev api key", "en")
     hit = next(r for r in d["results"] if r.get("setting_id") == "developer.jev-api-key")

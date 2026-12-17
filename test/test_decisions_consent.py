@@ -1564,9 +1564,8 @@ class TestPointProjection:
         # Against the gate's OWN scope map rather than one scope's set: a point that
         # needs the transcript scope must report that scope, not the narrower one, and
         # a third scope added to the gate has to appear here without editing this test.
-        assert {r["id"]: r["needs_scope"] for r in rows if r["needs_scope"]} == dict(
-            gate.POINT_SCOPE_KEYS
-        )
+        reported = {r["id"]: r["needs_scope"] for r in rows if r["needs_scope"]}
+        assert reported == dict(gate.POINT_SCOPE_KEYS)
         # Every scope named is a real keystone field, so the panel's switch writes a
         # key the route accepts.
         assert {r["needs_scope"] for r in rows if r["needs_scope"]} <= {
@@ -1574,6 +1573,7 @@ class TestPointProjection:
             consent.STATE_KEY_COMPACTION,
             consent.STATE_KEY_MEMORY_TEXT,
             consent.STATE_KEY_NUDGE_EVIDENCE,
+            consent.STATE_KEY_FLOW_DATA,
             consent.STATE_KEY_BROWSER,
         }
 

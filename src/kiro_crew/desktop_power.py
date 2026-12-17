@@ -6,10 +6,11 @@ from pathlib import Path
 
 from kiro_crew.atomic_write import atomic_write
 from kiro_crew.member_records import MEMBER_RECORDS_LEAF
+from kiro_crew.owner_only_files import mkdirs_owner_only
 from kiro_crew.secrets import SecretVault
 
 
-def validate(settings: dict) -> bool:
+def validate(settings: object) -> bool:
     return (
         isinstance(settings, dict)
         and set(settings) == {"auto", "idle", "context", "cpus", "memory"}
@@ -31,7 +32,7 @@ def signature(root: Path, identity: str, settings: dict) -> str:
 
 def save(root: Path, identity: str, settings: dict) -> None:
     folder = root / MEMBER_RECORDS_LEAF
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    mkdirs_owner_only(folder)
     record = {"settings": settings, "signature": signature(root, identity, settings)}
     atomic_write(
         folder / (identity + "-power.json"),
@@ -44,9 +45,7 @@ def save(root: Path, identity: str, settings: dict) -> None:
 def read(root: Path, identity: str) -> dict | None:
     try:
         record = json.loads(
-            (root / MEMBER_RECORDS_LEAF / (identity + "-power.json")).read_text(
-                encoding="utf8"
-            )
+            (root / MEMBER_RECORDS_LEAF / (identity + "-power.json")).read_text(encoding="utf8")
         )
     except FileNotFoundError:
         return None

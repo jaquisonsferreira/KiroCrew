@@ -676,7 +676,7 @@ async def _run_side_turn(
             ACP_BACKEND_STRANDS,
             ACP_BACKEND_OPENCODE,
         )
-        from kiro_crew.dashboard.chat_turn.account_routing import side_account_kwargs
+        from kiro_crew.dashboard.chat_runner import side_account_kwargs
 
         side_session_kwargs: dict[str, Any] = await side_account_kwargs(slot, side_backend)
         if file_only_side:

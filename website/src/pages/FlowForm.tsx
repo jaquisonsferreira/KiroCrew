@@ -1,3 +1,6 @@
+import { Btn } from '../components/ui'
+import { FlowVariableField } from './FlowVariableField'
+import { AutonomyField } from './FlowAutonomy'
 import ErrorNotice from '../components/ErrorNotice'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -8,7 +11,7 @@ import SimpleSelect from '../components/SimpleSelect'
 import { useConfirm } from '../components/ConfirmDialog'
 
 const field = 'w-full border border-border bg-bg rounded-lg px-2 py-2 text-sm'
-const button = 'border border-border rounded-lg px-3 py-2 hover:bg-accent-subtle disabled:opacity-40'
+const button = 'justify-center rounded-lg px-3 py-2 hover:bg-accent-subtle disabled:opacity-40'
 type Values = Record<string, unknown>
 function object(value: unknown): Values {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Values) : {}
@@ -49,14 +52,14 @@ function FormValue({
               depth={depth + 1}
               change={(next) => change(values.map((x, j) => (i === j ? next : x)))}
             />
-            <button className={button} onClick={() => change(values.filter((_, j) => j !== i))}>
+            <Btn className={button} onClick={() => change(values.filter((_, j) => j !== i))}>
               {t('flows.remove')}
-            </button>
+            </Btn>
           </div>
         ))}
-        <button className={button} onClick={() => change([...values, ''])}>
+        <Btn className={button} onClick={() => change([...values, ''])}>
           {t('flows.addValue')}
-        </button>
+        </Btn>
       </div>
     )
   }
@@ -111,20 +114,16 @@ export function FlowForm({
             </strong>
             {spec.description && <p className="text-xs text-muted break-words">{spec.description}</p>}
             {variables && (
-              <button
-                className="justify-self-start text-xs text-accent"
+              <Btn
+                className="justify-self-start p-0 border-0 text-xs text-accent"
                 onClick={() => change({ ...values, [name]: bound ? undefined : '{{previous}}' })}
               >
                 {t(bound ? 'flows.fixedValue' : 'flows.bindVariable')}
-              </button>
+              </Btn>
             )}
             {bound ? (
-              <input
-                className={field}
-                aria-label={name}
-                value={value.slice(2, -2)}
-                onChange={(e) => change({ ...values, [name]: '{{' + e.target.value + '}}' })}
-              />
+              <FlowVariableField mode="path" label={name} hideLabel className={field} maxLength={180}
+                value={value.slice(2, -2)} change={(path) => change({ ...values, [name]: '{{' + path + '}}' })} />
             ) : (
               <FormValue
                 variables={variables}
@@ -146,15 +145,15 @@ export function FlowForm({
   )
 }
 
-export function ActionFields({ step, change }: { step: FlowStep; change: (args: string) => void }) {
+export function ActionFields({ step, change, grant }: { step: FlowStep; change: (args: string) => void; grant: (value: FlowStep['automatic']) => void }) {
   const { t } = useTranslation()
   const { app, account, bot, tool } = step
-  const { data: schema, isError: failed } = useQuery({
+  const { data: action, isError: failed, isPending } = useQuery({
     queryKey: ['event-flows', 'actionSchema', app, account, bot, tool],
     enabled: !!account && !!tool,
     queryFn: () => api.eventFlows({ op: 'actionSchema', step: { app, account, bot, tool } }),
-    select: (data) => data.schema,
   })
+  const schema = action?.schema
   let values: Values | undefined
   try {
     const data: unknown = JSON.parse(step.arguments || '{}')
@@ -168,18 +167,11 @@ export function ActionFields({ step, change }: { step: FlowStep; change: (args: 
       {schema && values && (
         <FlowForm variables schema={schema} values={values} change={(next) => change(JSON.stringify(next))} />
       )}
+      {!isPending && <AutonomyField offer={failed ? null : action?.offer} value={step.automatic} onChange={grant} />}
       <details open={!values || failed || !schema?.properties}>
         <summary className="cursor-pointer text-xs text-muted">{t('flows.advancedArgs')}</summary>
-        <label>
-          {t('flows.arguments')}
-          <textarea
-            className={field + ' font-mono'}
-            rows={6}
-            maxLength={16000}
-            value={step.arguments}
-            onChange={(e) => change(e.target.value)}
-          />
-        </label>
+        <FlowVariableField mode="json" picker label={t('flows.arguments')} className={field + ' font-mono'}
+          rows={6} maxLength={16000} value={step.arguments ?? ''} change={change} />
       </details>
     </>
   )
@@ -209,6 +201,7 @@ export function TriggerFields({
   const [busy, lock] = useState(false)
   const current = triggers?.find((r) => r.slug === flow.event)
   const op = subscribed ? 'configureTrigger' : 'subscribe'
+  const actionLabel = t(subscribed ? 'flows.configureTrigger' : 'flows.subscribe')
   return (
     <>
       {confirmDialog}
@@ -230,7 +223,7 @@ export function TriggerFields({
       ) : (
         <label>
           {t('flows.type')}
-          <input className={field} value={flow.event} onChange={(e) => update({ event: e.target.value })} />
+          <input aria-label={t('flows.type')} className={field} value={flow.event} onChange={(e) => update({ event: e.target.value })} />
         </label>
       )}
       {current && (
@@ -244,32 +237,36 @@ export function TriggerFields({
             }}
           />
           <p className="text-xs text-muted">{t('flows.triggerSetup')}</p>
-          <button
+          <Btn
             className={button}
             disabled={!flow.id || dirty || flow.active || busy}
             onClick={async () => {
-              if (!(await confirm({ title: t('flows.' + op + 'Confirm'), confirmLabel: t('flows.' + op) }))) return
+              if (!(await confirm({
+                title: t('flows.trigger'),
+                body: t(subscribed ? 'flows.configureTriggerConfirm' : 'flows.subscribeConfirm'),
+                confirmLabel: actionLabel,
+              }))) return
               lock(true)
               try {
                 await api.eventFlows({ op, id: flow.id, revision: flow.revision, config })
                 void client.invalidateQueries({ queryKey: ['event-flows', 'triggerTypes'] })
-                notice(subscribed ? 'configuredTrigger' : 'subscribed')
+                notice(subscribed ? 'flows.configuredTrigger' : 'flows.subscribed')
               } catch {
-                notice('triggerError')
+                notice('flows.triggerError')
               } finally {
                 lock(false)
               }
             }}
           >
-            {t('flows.' + op)}
-          </button>
+            {actionLabel}
+          </Btn>
         </>
       )}
       {isError && <ErrorNotice message={t('flows.schemaError')} />}
-      {status === 'triggerError' ? (
-        <ErrorNotice message={t('flows.' + status)} />
+      {status === 'flows.triggerError' ? (
+        <ErrorNotice message={t(status)} />
       ) : (
-        status && <p role="status">{t('flows.' + status)}</p>
+        status && <p role="status">{t(status)}</p>
       )}
     </>
   )

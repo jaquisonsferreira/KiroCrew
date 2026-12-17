@@ -79,6 +79,7 @@ if TYPE_CHECKING:
         throttle_retry_delay,
         transient_retry_delay,
     )
+    from kiro_crew.dashboard.chat_turn.account_routing import next_profile
     from kiro_crew.dashboard.chat_turn.recovery import (
         _count_turn_retry,
         _discard_unanswered_attempt,
@@ -559,8 +560,6 @@ async def _on_acp_retryable(turn: _ChatTurn, exc) -> None:
 
 async def _on_account_limit(turn: _ChatTurn) -> bool:
     """Recover a spent allowance through the existing fresh-process replay."""
-    from kiro_crew.dashboard.chat_turn.account_routing import next_profile
-
     slot = turn.slot
     choice = await next_profile(turn)
     if choice is None or _should_suppress_requeue(slot) or _stop_pressed(turn):
@@ -572,7 +571,8 @@ async def _on_account_limit(turn: _ChatTurn) -> bool:
     slot._account_profiles.setdefault((turn.session_key, backend), []).append(profile)
     # Native session IDs and histories belong to the old CLI home. Rebuild
     # from Crew's transcript, preserving the dashboard session and model.
-    turn.needs_conversation_discard = True
+    needs_conversation_discard = True
+    turn.needs_conversation_discard = needs_conversation_discard
     slot.append(
         "error",
         f"Usage limit reached. Continuing with the next {backend} account.",

@@ -321,6 +321,10 @@ _DENY_LISTED: frozenset[tuple[str, str]] = frozenset(
         # that would outlive this pane's own capability.
         ("POST", "/api/instances/{id}/pane-relay"),
         ("POST", "/api/instances/{id}/pane-relay/renew"),
+        ("POST", "/api/acp-backends/{backend}/accounts"),
+        ("POST", "/api/composio"),
+        ("POST", "/api/event-flows"),
+        ("POST", "/api/openrouter"),
     }
 )
 
@@ -414,7 +418,22 @@ _DENY_OWNER_WRITE: frozenset[tuple[str, str]] = frozenset(
     route for route in PANE_ALLOW_ROUTES if not _is_relayed_write(route)
 )
 
-_DENY_CREDENTIAL: frozenset[tuple[str, str]] = _DENY_LISTED | _DENY_OWNER_WRITE
+_DENY_HOST_OWNER: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("GET", "/api/acp-backends/{backend}/accounts"),
+        ("GET", "/api/acp-backends/{backend}/accounts/limits"),
+        ("GET", "/api/bot-computer/live"),
+        ("GET", "/api/bot-permissions"),
+        ("GET", "/api/composio"),
+        ("GET", "/api/event-flows/live"),
+        ("GET", "/api/openrouter"),
+        ("POST", "/api/bot-computer"),
+        ("POST", "/api/bot-permissions"),
+        ("POST", "/api/decisions/routing"),
+    }
+)
+
+_DENY_CREDENTIAL: frozenset[tuple[str, str]] = _DENY_LISTED | _DENY_OWNER_WRITE | _DENY_HOST_OWNER
 
 
 #: The full ALLOW set: the shell/asset/WebSocket surface plus the ``/api`` and

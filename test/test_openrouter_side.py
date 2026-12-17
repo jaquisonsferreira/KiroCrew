@@ -154,7 +154,9 @@ async def test_owner_only_and_no_key_disclosure(tmp_path, monkeypatch):
     app.router.add_route("*", "/api/openrouter", handler.api_openrouter)
     body = {"action": "add", "name": "team", "key": "test-value-team"}
     async with TestClient(TestServer(app)) as client:
-        assert (await client.post("/api/openrouter", json=body)).status == 403
+        refusal = await client.post("/api/openrouter", json=body)
+        assert refusal.status == 403
+        assert await refusal.json() == {"code": "owner_only", "error": "owner_only"}
         assert (await client.get("/api/openrouter?view=balance")).status == 403
         usage.assert_not_called()
         monkeypatch.setattr(handler, "is_host_owner_dashboard_request", lambda request: True)

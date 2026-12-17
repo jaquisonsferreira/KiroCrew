@@ -815,8 +815,8 @@ SITES = {
     "dashboard/chat_turn/turn_ending.py": ["_turn_ending_chain -> build_infra_retry_prompt"],
     "dashboard/chat_turn/acp_recovery.py": [
         "_on_acp_retryable -> build_recovery_requeue",
-        "_on_acp_session_not_found -> build_recovery_requeue",
         "_on_process_died -> build_recovery_requeue",
+        "_queue_fresh_process_retry -> build_recovery_requeue",
     ],
     "dashboard/chat_turn/recovery.py": ["_requeue_after_prompt_busy -> build_recovery_requeue"],
     "dashboard/state_parts/injected_turns.py": [

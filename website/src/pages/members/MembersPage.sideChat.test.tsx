@@ -109,6 +109,7 @@ async function openThread() {
   renderWithProviders(<MembersPage />)
   fireEvent.click(await screen.findByText('oncall'))
   await waitFor(() => expect(screen.getByTestId('chat-pane-stub')).toHaveTextContent('member-oncall'))
+  await act(async () => { await vi.dynamicImportSettled() })
 }
 
 beforeEach(() => {
@@ -213,7 +214,7 @@ describe('MembersPage Side Chat in the side panel (selection Ask)', () => {
     expect(screen.queryByTestId('chat-pane-stub')).toBeNull()
     // … and the strip is the slot-free bucket: Dashboard and Sessions. Side Chat
     // remains dynamic and requires a confirmed member thread.
-    await waitFor(() => expect(tabLabels()).toEqual(['Dashboard', 'Sessions', 'Desktop']))
+    await waitFor(() => expect(tabLabels()).toEqual(['Dashboard', 'Sessions', 'Desktop', 'Workflows']))
     expect(screen.queryByTestId('side-chat-stub')).toBeNull()
   })
 })

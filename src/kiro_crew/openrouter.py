@@ -123,7 +123,38 @@ async def change(body: dict[str, object]) -> dict[str, object]:
     return await asyncio.to_thread(_save, action, name, key)
 
 
-class CatalogEntry(TypedDict):
+class TokenRates(TypedDict, total=False):
+    inputUsd: float
+    outputUsd: float
+
+
+def token_rates(source: object, cached: bool = False) -> TokenRates:
+    if not isinstance(source, dict):
+        return {}
+    rates: TokenRates = {}
+    for key in ("inputUsd", "outputUsd"):
+        source_key = key if cached else ("prompt" if key == "inputUsd" else "completion")
+        raw = source.get(source_key)
+        if (
+            not isinstance(raw, (int, float, str))
+            or isinstance(raw, bool)
+            or isinstance(raw, str)
+            and len(raw) > 48
+        ):
+            continue
+        try:
+            value = float(raw)
+        except (ValueError, OverflowError):
+            continue
+        if math.isfinite(value) and 0 <= value <= 100:
+            if key == "inputUsd":
+                rates["inputUsd"] = value
+            else:
+                rates["outputUsd"] = value
+    return rates
+
+
+class CatalogEntry(TokenRates):
     model_name: str
     display_name: str
     context: int
@@ -166,6 +197,7 @@ def _parse_models(payload: object) -> list[CatalogEntry]:
         context = row.get("context_length")
         name = row.get("name")
         found[pin] = {
+            **token_rates(row.get("pricing")),
             "model_name": pin,
             "display_name": (
                 name.strip()[:160] if isinstance(name, str) and name.strip() else row["id"]
@@ -218,6 +250,7 @@ def _read_catalog() -> list[CatalogEntry]:
             context=row["context"],
             output=row["output"],
             reasoning=row["reasoning"],
+            **token_rates(row, cached=True),
         )
         for row in data
         if isinstance(row, dict)
@@ -227,6 +260,10 @@ def _read_catalog() -> list[CatalogEntry]:
         and type(row.get("output")) is int
         and isinstance(row.get("reasoning"), bool)
     ]
+
+
+def cached_models() -> list[CatalogEntry]:
+    return _read_catalog()
 
 
 async def catalog() -> dict[str, object]:

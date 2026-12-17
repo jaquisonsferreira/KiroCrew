@@ -14,8 +14,8 @@ instance, and a patch of the method on the class or on an instance reaches every
 
 Instance fields written: none.
 
-Instance fields read: ``_buffer``, ``_resolved_model_id``, ``_tool_call_is_shell``,
-``_tool_call_params``.
+Instance fields read: ``_buffer``, ``_resolved_model_id``, ``_side_read_only``,
+``_tool_call_is_shell``, ``_tool_call_params``.
 """
 
 from __future__ import annotations

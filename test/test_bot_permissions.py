@@ -154,9 +154,7 @@ def test_mcp_history_filters_all_paths(saved, monkeypatch):
         "require_strict_session_key",
         lambda reason: ("dashboard:member-mate", ""),
     )
-    monkeypatch.setattr(
-        mcp_core, "_post", lambda *args, **kwargs: {"ok": True, "scope": scope}
-    )
+    monkeypatch.setattr(mcp_core, "_post", lambda *args, **kwargs: {"ok": True, "scope": scope})
 
     class Log:
         def get_metadata(self, key):
@@ -183,14 +181,13 @@ def test_permissions_route_rejects_non_owner(monkeypatch):
     from kiro_crew.dashboard.handlers import bot_access
 
     monkeypatch.setattr(bot_access, "_deny_non_owner", AsyncMock(return_value=None))
-    monkeypatch.setattr(
-        bot_access, "is_host_owner_dashboard_request", lambda request: False
-    )
+    monkeypatch.setattr(bot_access, "is_host_owner_dashboard_request", lambda request: False)
     assert asyncio.run(bot_access.api_bot_permissions(SimpleNamespace())).status == 403
 
 
 def test_owner_review_allows_only_one_exact_target(saved, monkeypatch, tmp_path):
     from chat_test_helpers import _make_state
+
     from kiro_crew.dashboard import session_control as sc
     from kiro_crew.dashboard.state_parts.slot_directory import SlotOrigin
 
@@ -258,9 +255,7 @@ def test_revoked_during_owner_review(saved, monkeypatch):
 
     async def run():
         with pytest.raises(bp.Invalid):
-            async with bp.review(
-                state, "dashboard:member-mate", "chat-1", "send", "Review"
-            ):
+            async with bp.review(state, "dashboard:member-mate", "chat-1", "send", "Review"):
                 pytest.fail("revoked")
 
     asyncio.run(run())
@@ -275,11 +270,7 @@ def test_bot_policy_blocks_actions_at_gateway(saved, monkeypatch):
     class Request(dict):
         headers = {"X-Session-Key": "dashboard:member-mate"}
         path = "/api/session-control/create"
-        app = {
-            "state": SimpleNamespace(
-                get_slot=lambda key: SimpleNamespace(workspace="work")
-            )
-        }
+        app = {"state": SimpleNamespace(get_slot=lambda key: SimpleNamespace(workspace="work"))}
 
     request = Request(internal_auth=True)
     assert asyncio.run(routes._require_internal(request)).status == 403

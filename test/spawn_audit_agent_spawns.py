@@ -11,8 +11,17 @@ comment above ``BENIGN_SPAWNS`` in ``test_spawn_audit.py``.
 
 from __future__ import annotations
 
+_OWNER_PROFILE_CLI_PROBES_AND_LOGIN = frozenset(
+    {
+        "dashboard/account_limits.py::probe",
+        "dashboard/account_login.py::run",
+        "dashboard/account_profiles.py::_signed_in",
+    }
+)
+
 BENIGN_AGENT_SPAWNS: frozenset[str] = frozenset(
     {
+        *_OWNER_PROFILE_CLI_PROBES_AND_LOGIN,
         # Four pre-existing spawns in ``acp/client.py`` and
         # ``acp/runtime_process_tree.py`` that the scan could not see until receivers
         # were derived from each file's imports (``acp/client.py`` binds the module

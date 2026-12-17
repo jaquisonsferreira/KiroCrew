@@ -6,10 +6,18 @@ Kiro Crew keeps an in-memory mirror of the run rows, holds every step question a
 plan approval for a person, answers a step's tool approvals under the approval mode
 of the chat that owns its run, and finds each run's chat from the run's parent
 session, so after a restart it can ask KAS for its runs and reconnect them. It
-keeps no record of its runs on disk. The code is `src/kiro_crew/kas_workflows/`
+keeps no independent KAS run database. The code is `src/kiro_crew/kas_workflows/`
 plus the seams in the ACP layer named below. Kiro Crew's own engine, which runs
 `ctx` scripts on every harness, is a different subsystem:
 [workflows.md](workflows.md).
+
+## Etapa nativa nos fluxos por evento
+
+O editor do proprietário lista as receitas iniciáveis do projeto em um chat aberto. A etapa guarda a chave do chat, o projeto, a origem da receita e entradas em texto. A execução para antes do início. Apenas a confirmação específica do proprietário solicita o início no chat. O gateway confere novamente o catálogo e o projeto, reserva a etapa assinada e usa o mesmo caminho de autorização, sessão e pausa de `api_kas_run_start`.
+
+Ao escolher um chat, o editor espera a preparação da worktree e valida o diretório antes de consultar receitas. Uma troca de chat ou de projeto durante a consulta invalida a lista. Se o projeto mudou, o editor conserva o rascunho e pede uma nova seleção. A confirmação do fluxo entrega ao próprio `api_kas_run_start` o projeto e os dados da etapa assinada. O gateway confere o vínculo depois de preparar a worktree, antes de abrir a sessão e logo antes do envio. Uma recusa por mudança de projeto interrompe a etapa antes do envio.
+
+O fluxo persiste o identificador de execução como referência. O KAS conserva o histórico, o controle e as aprovações no chat. Depois de uma reinicialização, a consulta usa o espelho ou a lista de execuções do chat. Se a referência não estiver disponível, o proprietário pode consultar novamente. O fluxo recebe apenas o identificador e o estado de conclusão. Em caso de início incerto, o proprietário deve conferir o chat antes de autorizar uma repetição.
 
 ## The gate
 

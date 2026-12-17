@@ -82,9 +82,15 @@ async function expectSelectInert(label: string) {
   return trigger
 }
 
+beforeEach(() => {
+  patchConfigMock.mockReset()
+  updateDashboardMock.mockReset()
+  kirocrewConfigMock.mockReset()
+  modelsMock.mockReset()
+})
+
 describe('ChatPanel — default model', () => {
   beforeEach(() => {
-    patchConfigMock.mockClear()
     seed({ model: 'auto', reasoning_effort: '' })
   })
 
@@ -188,7 +194,6 @@ describe('ChatPanel — default model', () => {
 
 describe('ChatPanel — default reasoning effort', () => {
   beforeEach(() => {
-    patchConfigMock.mockClear()
     seed({ model: 'claude-opus-4.8', reasoning_effort: '' })
   })
 

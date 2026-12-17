@@ -2053,6 +2053,18 @@ sem acesso. **Depois** fecha sem gravar. **Salvar** grava o apelido e as mudanç
 dos destinos editados em uma única operação. O cartão fechado mostra os destinos
 com acesso por conta ou um aviso com o botão de configuração.
 
+O gateway serializa as alterações de acesso e a atualização do catálogo com travas independentes por loop de eventos. Ao reiniciar o gateway no mesmo processo, cada loop cria suas próprias travas.
+
+Quando o Composio recusa uma solicitação, o registro de falha indica o método,
+o recurso e o status HTTP. O gateway identifica o recurso pelo caminho da URL
+e registra `link` para a criação do link de acesso. Identificadores de sessão,
+contas e parâmetros de consulta ficam fora desse registro.
+
+O painel do bot separa o rascunho de acesso por bot e por conta. Trocar de bot
+fecha um diálogo em edição e descarta as seleções ainda não salvas. Depois de
+salvar, o painel consulta as permissões vigentes. Uma falha de gravação exige
+nova tentativa explícita.
+
 A galeria e o editor do bot consultam as ações em `view=access`. O gateway
 percorre as páginas, valida a origem e grava a lista de ações no momento da
 concessão. Somente leitura inclui `readOnlyHint`. Leitura e escrita acrescenta
@@ -2082,7 +2094,9 @@ A migração mantém as ações originais até que o proprietário escolha um pe
 
 O gateway administra as conexões em `/api/composio`. A ferramenta
 `kirocrew-core/composio_apps` usa a rota interna `/api/composio/tool`,
-que exige identidade de sessão verificada. Uma chamada vazia lista as ações.
+que exige identidade de sessão verificada. As recusas da rota mantêm o
+identificador em `error` e repetem esse valor em `code` para o painel e a
+ferramenta. Uma chamada vazia lista as ações.
 Uma consulta com apenas `app` verifica o serviço solicitado. Se a conta estiver
 ativa sem permissão, devolve `access_required` e um link para abrir o diálogo
 da conta em Conexões, sem divulgar apelidos nem conceder acesso.
@@ -2097,10 +2111,14 @@ permissão de um destino também remove o padrão dele nessa conta.
 A chave fica no gateway. O Composio recebe os argumentos e processa os dados
 da conta autorizada. As operações de escrita podem ter efeito externo.
 
+Para uma ação de fluxo, o gateway oferece autorização automática somente para as leituras do catálogo fixo com classificação de leitura e para a criação de rascunho do Gmail com classificação de escrita. Um identificador derivado de aplicativo, ação, versão, esquema e classificação acompanha a autorização na revisão assinada. O gateway consulta a permissão e o esquema antes de cada envio. Um identificador diferente devolve a decisão ao operador. Nenhum cliente MCP pode solicitar a execução automática por esse campo.
+
 O arquivo local `composio-apps.json` guarda os identificadores e as permissões
 assinadas. Na leitura do formato antigo, o gateway verifica a assinatura e
 converte cada app em uma conta com o nome do serviço, mantendo a conexão e
 as concessões anteriores. O novo formato só é gravado na alteração seguinte.
-A remoção de acesso vale para novas chamadas. Desconectar remove
+A remoção de acesso vale para novas chamadas. O pedido de confirmação
+exibe o nome da conta entre aspas e informa que a desconexão vale
+para todos os chats e bots. Desconectar remove
 a conta no Composio e as permissões locais. Se a página for fechada durante
 a autorização, atualize o estado ou desconecte a conta pendente para recomeçar.

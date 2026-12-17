@@ -231,7 +231,9 @@ class TestDashboardManualCompactGate:
         state.sessions._sessions = {cr.effective_session_key(slot): SimpleNamespace(provider=stale)}
         state.sessions.get_provider = MagicMock(return_value=stale)
         state.sessions.is_provider_alive = AsyncMock(return_value=False)
-        _cfg = SimpleNamespace(agent=SimpleNamespace(provider="acp", acp_backend=""))
+        _cfg = cr.KiroCrewConfig.load()
+        _cfg.agent.acp_backend = ""
+        _cfg.agent.member_acp_backend = ""
         with patch.object(cr.KiroCrewConfig, "load", staticmethod(lambda: _cfg)):
             await _run_chat(state, slot, "/compact")
 

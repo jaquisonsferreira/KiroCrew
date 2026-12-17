@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from kiro_crew.dashboard import account_profiles as registry
-from kiro_crew.dashboard.chat_turn import account_routing as routing
+from kiro_crew.dashboard import chat_runner as routing
 
 
 @pytest.mark.parametrize("backend", ["claude", "codex"])

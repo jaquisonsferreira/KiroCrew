@@ -10,7 +10,7 @@
  * `saveDecisionsScope` spy and its calls carry from one describe to the next.
  */
 import { describe, it, expect, vi } from 'vitest'
-import { screen, cleanup, waitFor } from '@testing-library/react'
+import { screen, cleanup, waitFor, fireEvent } from '@testing-library/react'
 
 import { api, type DecisionsConsentData } from '../../api/client'
 import {
@@ -54,9 +54,10 @@ const SCOPE_POINT: Record<string, string> = {
   compaction: 'Which tool calls a compaction would keep (measured only)',
   memory_text: 'Which recalled memories reach the prompt',
   nudge_evidence: 'Quiet check-ins: wake or skip',
+  flow_data: 'Smart decision',
 }
 
-type ScopeName = 'tool_args' | 'compaction' | 'memory_text' | 'nudge_evidence'
+type ScopeName = 'tool_args' | 'compaction' | 'memory_text' | 'nudge_evidence' | 'flow_data'
 
 /**
  * Open the panel that owns a scope and hand back its switch.
@@ -162,7 +163,7 @@ describe('the whole-transcript consent scope', () => {
     const save = vi.spyOn(api, 'saveDecisionsConsent')
     renderSection()
     const sw = await openScope('compaction')
-    sw.click()
+    fireEvent.click(sw)
     await waitFor(() => {
       // ONE field, and no endpoint echo: every other scope is omitted, which is what
       // preserves it, and echoing an address is a review this switch is not.
@@ -178,7 +179,7 @@ describe('the whole-transcript consent scope', () => {
     renderSection()
     const sw = await openScope('compaction')
     expect(sw.getAttribute('aria-checked')).toBe('true')
-    sw.click()
+    fireEvent.click(sw)
     await waitFor(() => {
       // An explicit false: omission PRESERVES a scope, so a revoke has to be written.
       expect(scope).toHaveBeenCalledWith('compaction', false)
@@ -254,7 +255,7 @@ describe('the whole-transcript scope reports its own in-flight and failed states
       },
       MAIN_SWITCH_FREE,
     )
-    sw.click()
+    fireEvent.click(sw)
     await waitFor(() => {
       expect(decisionsSwitch().getAttribute('aria-disabled')).toBe('true')
     })
@@ -278,7 +279,7 @@ describe('the whole-transcript scope reports its own in-flight and failed states
       },
       MAIN_SWITCH_FREE,
     )
-    sw.click()
+    fireEvent.click(sw)
     await waitFor(() => {
       expect(decisionsSwitch().getAttribute('aria-disabled')).toBe('true')
     })
@@ -293,7 +294,7 @@ describe('the whole-transcript scope reports its own in-flight and failed states
     vi.spyOn(api, 'saveDecisionsScope').mockRejectedValue(new Error('dashboard owner required'))
     renderSection()
     const sw = await openScope('compaction')
-    sw.click()
+    fireEvent.click(sw)
     await waitFor(() => {
       expect(screen.getByTestId('decisions-save-error')).toBeInTheDocument()
     })
@@ -307,7 +308,7 @@ describe('the whole-transcript scope reports its own in-flight and failed states
     vi.spyOn(api, 'saveDecisionsScope').mockReturnValue(held.promise)
     renderSection()
     const sw = await openScope('compaction')
-    sw.click()
+    fireEvent.click(sw)
     await waitFor(() => {
       expect(decisionsSwitch().getAttribute('aria-disabled')).toBe('true')
     })
@@ -369,7 +370,7 @@ describe('the recalled-memory scope switch', () => {
     )
     renderSection()
     await openScope('memory_text')
-    memoryTextSwitch().click()
+    fireEvent.click(memoryTextSwitch())
     await waitFor(() => {
       // ONLY its own scope: naming the other would let this click grant or erase a
       // scope the owner did not touch, which the route's omission rule exists for.
@@ -385,7 +386,7 @@ describe('the recalled-memory scope switch', () => {
     await waitFor(() => {
       expect(memoryTextSwitch().getAttribute('aria-checked')).toBe('true')
     })
-    memoryTextSwitch().click()
+    fireEvent.click(memoryTextSwitch())
     await waitFor(() => {
       expect(scopeSave).toHaveBeenCalledWith('memory_text', false)
     })
@@ -434,7 +435,7 @@ describe('a scope write and the main switch cannot interleave', () => {
     const consentSave = vi.spyOn(api, 'saveDecisionsConsent')
     renderSection()
     await openScope('memory_text')
-    memoryTextSwitch().click()
+    fireEvent.click(memoryTextSwitch())
     await waitFor(() => {
       expect(scopeSave).toHaveBeenCalledWith('memory_text', true)
     })
@@ -452,7 +453,7 @@ describe('a scope write and the main switch cannot interleave', () => {
     )
     renderSection()
     await openScope('memory_text')
-    memoryTextSwitch().click()
+    fireEvent.click(memoryTextSwitch())
     await waitFor(() => {
       expect(decisionsSwitch().getAttribute('aria-disabled')).toBe('true')
     })
@@ -472,7 +473,7 @@ describe('a scope write and the main switch cannot interleave', () => {
     )
     renderSection()
     await openScope('memory_text')
-    memoryTextSwitch().click()
+    fireEvent.click(memoryTextSwitch())
     const other = await openScope('tool_args')
     await waitFor(() => {
       expect(other.getAttribute('aria-disabled')).toBe('true')
@@ -485,7 +486,7 @@ describe('a scope write and the main switch cannot interleave', () => {
     vi.spyOn(api, 'saveDecisionsScope').mockResolvedValue(consentOf(true, { memory_text: true }))
     renderSection()
     await openScope('memory_text')
-    memoryTextSwitch().click()
+    fireEvent.click(memoryTextSwitch())
     await waitFor(() => {
       expect(decisionsSwitch().getAttribute('aria-disabled')).not.toBe('true')
     })
@@ -502,7 +503,7 @@ describe('a refused scope write says so', () => {
     vi.spyOn(api, 'saveDecisionsScope').mockRejectedValue(new Error('dashboard owner required'))
     renderSection()
     await openScope('tool_args')
-    toolArgsSwitch().click()
+    fireEvent.click(toolArgsSwitch())
     await waitFor(() => {
       expect(screen.getByTestId('decisions-save-error')).toBeInTheDocument()
     })
@@ -514,7 +515,7 @@ describe('a refused scope write says so', () => {
     vi.spyOn(api, 'saveDecisionsScope').mockRejectedValue(new Error('dashboard owner required'))
     renderSection()
     await openScope('memory_text')
-    memoryTextSwitch().click()
+    fireEvent.click(memoryTextSwitch())
     await waitFor(() => {
       expect(screen.getByTestId('decisions-save-error')).toBeInTheDocument()
     })
@@ -574,7 +575,7 @@ describe('a refused scope write says so', () => {
       .filter(row => row.needs_scope !== null)
       .map(row => row.needs_scope)
       .sort()
-    expect(scoped).toEqual(['browser', 'compaction', 'memory_text', 'nudge_evidence', 'tool_args'])
+    expect(scoped).toEqual(['browser', 'compaction', 'flow_data', 'memory_text', 'nudge_evidence', 'tool_args'])
     // The browser point's switch is pinned by its own describe at the end of this file.
     for (const scope of scoped.filter(s => s !== 'browser') as ScopeName[]) {
       expect(await openScope(scope)).toBeInTheDocument()
@@ -589,7 +590,7 @@ describe('a refused scope write says so', () => {
     vi.spyOn(api, 'saveDecisionsScope').mockRejectedValue(new Error('dashboard owner required'))
     renderSection()
     await openScope('memory_text')
-    memoryTextSwitch().click()
+    fireEvent.click(memoryTextSwitch())
     await waitFor(() => {
       expect(screen.getByTestId('decisions-save-error')).toBeInTheDocument()
     })
@@ -606,7 +607,7 @@ describe('a refused scope write says so', () => {
     vi.spyOn(api, 'saveDecisionsScope').mockRejectedValue(new Error('dashboard owner required'))
     renderSection()
     await openScope('compaction')
-    compactionSwitch().click()
+    fireEvent.click(compactionSwitch())
     await waitFor(() => {
       expect(screen.getByTestId('decisions-save-error')).toBeInTheDocument()
     })
@@ -621,7 +622,7 @@ describe('a refused scope write says so', () => {
     vi.spyOn(api, 'saveDecisionsScope').mockRejectedValue(new Error('nope'))
     renderSection()
     await openScope('memory_text')
-    memoryTextSwitch().click()
+    fireEvent.click(memoryTextSwitch())
     await waitFor(() => {
       expect(screen.getByTestId('decisions-save-error')).toBeInTheDocument()
     })
@@ -822,10 +823,27 @@ describe('a refused configured model other surfaces still send to', () => {
       expect(decisionsSwitch().getAttribute('aria-disabled')).not.toBe('true')
     }, MAIN_SWITCH_FREE)
     const readsBefore = provider.mock.calls.length
-    decisionsSwitch().click()
+    fireEvent.click(decisionsSwitch())
     await waitFor(() => {
       expect(screen.queryByTestId('decisions-still-sending')).toBeNull()
     }, MAIN_SWITCH_FREE)
     expect(provider.mock.calls.length).toBeGreaterThan(readsBefore)
+  })
+})
+
+describe('flow data consent', () => {
+  it('names the authorized inputs and grants only the flow scope', async () => {
+    const initial = consentOf(true)
+    const granted = consentOf(true, { flow_data: true })
+    stubGateway(initial)
+    const scope = vi.spyOn(api, 'saveDecisionsScope').mockResolvedValue(granted)
+    vi.spyOn(api, 'getDecisionsConsent').mockImplementation(async () => scope.mock.calls.length ? granted : initial)
+    renderSection()
+    const control = await openScope('flow_data')
+    expect(control.getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByText(/selected field, the bot instruction or the desktop task report/i)).toBeInTheDocument()
+    fireEvent.click(control)
+    await waitFor(() => expect(scope).toHaveBeenCalledWith('flow_data', true))
+    await waitFor(() => expect(control.getAttribute('aria-checked')).toBe('true'))
   })
 })

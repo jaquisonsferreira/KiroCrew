@@ -33,6 +33,7 @@ from typing import Any
 from aiohttp import web
 
 from kiro_crew.dashboard.card_send import _CRON_TOOLS_ROUTE, _api_segments, _matches_shape
+from kiro_crew.dashboard.error_response import coded_error
 from kiro_crew.sel import sel
 from kiro_crew.slack.turn_requester import (
     SHARED_TURN_REFUSAL,
@@ -68,7 +69,7 @@ _OWNER_DATA_ROUTES: dict[str, frozenset[_Shape]] = {
     ),
     "POST": frozenset(
         {
-            ("bot-computer","tool"),
+            ("bot-computer", "tool"),
             ("sessions", "history-access"),
             ("sessions", "summarize"),
             ("deploy", "deploy"),
@@ -223,7 +224,7 @@ async def api_history_access(request: web.Request) -> web.Response:
         scope = await asyncio.to_thread(bot_permissions.for_session, key)
     except (OSError, ValueError):
         logger.warning("bot_history_policy_unavailable")
-        return web.json_response({"error": "bot_permissions_unavailable"}, status=403)
+        return coded_error("bot_permissions_unavailable", status=403)
     if scope is not None:
         state = request.app["state"]
         from kiro_crew.dashboard.chat_utils_slots import slot_history_key

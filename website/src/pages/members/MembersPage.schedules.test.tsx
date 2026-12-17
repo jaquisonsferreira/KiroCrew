@@ -207,6 +207,7 @@ async function openCrewmate(name = 'oncall', alsoRoster: string[] = []) {
   fireEvent.click(await screen.findByText(name))
   await waitFor(() => expect(screen.getByTestId('chat-pane-stub')).toHaveTextContent(`member-${name}`))
   await screen.findByTestId('member-identity-pill')
+  await act(async () => { await vi.dynamicImportSettled() })
 }
 
 /** The header pill opens the card; its Schedules tab is the list. */
@@ -304,10 +305,10 @@ beforeEach(() => {
 })
 
 describe('MembersPage Profile card Schedules tab', () => {
-  it('the side panel carries no Schedules chip and no count badge — the strip is Dashboard and Sessions', async () => {
+  it('the standing tabs include Workflows and carry no Schedules chip or count badge', async () => {
     await openCrewmate()
     // Waits across LazySidePanel's lazyRetry import of SidePanel.
-    await waitFor(() => expect(strip()).toEqual(['Dashboard', 'Sessions', 'Desktop']), { timeout: 5000 })
+    await waitFor(() => expect(strip()).toEqual(['Dashboard', 'Sessions', 'Desktop', 'Workflows']), { timeout: 5000 })
     expect(screen.queryByTestId(`side-panel-leading-tab-${CREW_SCHEDULES_TAB_ID}`)).toBeNull()
     expect(screen.queryByTestId('member-schedules-count')).toBeNull()
     // Nor is the editor's pane mounted anywhere before the card asks for it.
@@ -883,6 +884,7 @@ describe('MembersPage Profile card — unsaved schedule draft', () => {
   })
 
   it('the overlay scrim hides only the panel and keeps a dirty Profile draft', async () => {
+    skipCardFade()
     setWindowWidth(NARROW_WINDOW)
     await openCrewmate()
     fireEvent.click(screen.getByTestId('member-panel-toggle'))

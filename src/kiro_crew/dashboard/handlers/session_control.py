@@ -26,6 +26,7 @@ from kiro_crew.dashboard import session_control_queue as scq
 from kiro_crew.dashboard import session_control_replay
 from kiro_crew.dashboard import session_control_run_queued as scrq
 from kiro_crew.dashboard import session_send_receipts
+from kiro_crew.dashboard.error_response import coded_error
 from kiro_crew.dashboard.handlers import remote_dispatch_routes as crew_routes
 from kiro_crew.dashboard.handlers import work_ledger as work_ledger_routes
 from kiro_crew.dashboard.handlers._shared import (
@@ -191,18 +192,16 @@ async def _require_internal(request: web.Request) -> web.Response | None:
             scope = await asyncio.to_thread(bot_permissions.for_session, key)
         except (OSError, ValueError):
             logger.warning("bot_session_policy_unavailable")
-            return web.json_response(
-                {"error": "bot_permissions_unavailable"}, status=403
-            )
+            return coded_error("bot_permissions_unavailable", status=403)
         if scope is None:
             return None
         action = request.path.rsplit("/", 1)[-1]
         if not bot_permissions.allows(scope, action):
-            return web.json_response({"error": "bot_session_denied"}, status=403)
+            return coded_error("bot_session_denied", status=403)
         if scope["workspaces"] is not None:
             slot = request.app["state"].get_slot(members._slot_part(key))
             if slot is None or slot.workspace not in scope["workspaces"]:
-                return web.json_response({"error": "bot_workspace_denied"}, status=403)
+                return coded_error("bot_workspace_denied", status=403)
         request["bot_session_policy"] = scope
         return None
     # Best-effort, the property `_audit_denied` exists to carry for exactly this
@@ -223,9 +222,7 @@ async def _require_internal(request: web.Request) -> web.Response | None:
         )
     except Exception:
         logger.warning("Failed to log a session-control denial to SEL", exc_info=True)
-    return web.json_response(
-        {"error": "forbidden", "code": "internal_secret_required"}, status=403
-    )
+    return web.json_response({"error": "forbidden", "code": "internal_secret_required"}, status=403)
 
 
 async def _review_key(request: web.Request) -> str:
@@ -765,7 +762,9 @@ async def api_session_control_stop(request: web.Request) -> web.Response:
                 caller_fenced=_carried_fence(request),
             )
     except bot_permissions.Invalid:
-        return web.json_response({"error": "Owner approval required", "code": "bot_approval_denied"}, status=403)
+        return web.json_response(
+            {"error": "Owner approval required", "code": "bot_approval_denied"}, status=403
+        )
     except sc.SessionControlError as exc:
         return _refusal(exc)
     return web.json_response(result)
@@ -1186,7 +1185,9 @@ async def _send(request: web.Request) -> web.Response:
                 caller_fenced=_carried_fence(request),
             )
     except bot_permissions.Invalid:
-        return web.json_response({"error": "Owner approval required", "code": "bot_approval_denied"}, status=403)
+        return web.json_response(
+            {"error": "Owner approval required", "code": "bot_approval_denied"}, status=403
+        )
     except sc.SessionControlError as exc:
         return _refusal(exc)
     if (

@@ -88,6 +88,7 @@ from kiro_crew.acp.thinking_binding_errors import (
 )
 from kiro_crew.acp.transport_errors_classification import (  # noqa: F401 - re-exported
     _5XX_SEP,
+    _OPENCODE_QUOTA,
     _RE_5XX_HINT,
     _RE_5XX_NAMED,
     _RE_5XX_STATUS,
@@ -1591,8 +1592,7 @@ def _raise_acp_error(
 _OWNERS = ("kiro_crew.acp.transport_errors_model", "kiro_crew.acp.transport_errors_classification")
 for _owner in _OWNERS:
     _importlib.import_module(_owner)
-_EXPORTS: dict[str, str] = {}
-_EXPORTS.update(_facade_mirror.install(_sys.modules[__name__], _OWNERS, excluded=()).served)
+_EXPORTS = _facade_mirror.install(_sys.modules[__name__], _OWNERS, excluded=()).served
 _sys.modules[__name__].__class__ = _facade_mirror.MirroredModule
 __all__ = sorted(n for n in set(globals()) | set(_EXPORTS) if not n.startswith("_"))
 

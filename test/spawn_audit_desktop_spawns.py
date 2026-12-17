@@ -11,8 +11,16 @@ in ``test_spawn_audit.py``.
 
 from __future__ import annotations
 
+_OWNER_CONTAINER_FIXED_COMMANDS = frozenset(
+    {
+        "bot_desktop.py::docker",
+        "desktop_feed.py::capture",
+    }
+)
+
 BENIGN_DESKTOP_SPAWNS: frozenset[str] = frozenset(
     {
+        *_OWNER_CONTAINER_FIXED_COMMANDS,
         # The speech-runtime preflight child: `sys.executable -I -S -c <module-level
         # string constant> <extension path>`, no shell, a bounded timeout, cwd
         # pinned to the interpreter prefix, `-I` keeping the working directory

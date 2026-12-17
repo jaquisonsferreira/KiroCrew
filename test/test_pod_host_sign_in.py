@@ -835,7 +835,7 @@ class TestTheWiring:
         config_file.write_text(json.dumps(host_config), encoding="utf-8")
         config_bytes = config_file.read_bytes()
         sock = socket_mod.socket(socket_mod.AF_UNIX)
-        sock.bind(str(host_home / "dashboard-5476.sock"))
+        sock.bind(str(short_sock_dir / "dashboard-5476.sock"))
         monkeypatch.setattr(
             "kiro_crew.apps.core_route_grants.core_route_grant",
             lambda route, ns: RouteGrant(holder="dev-fleet"),

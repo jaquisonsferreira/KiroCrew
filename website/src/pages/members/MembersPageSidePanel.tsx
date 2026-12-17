@@ -545,6 +545,20 @@ export function useMembersPageSidePanel({
   // the URL. Switching crewmate writes a fresh `?member=`, which drops the request.
   const dashboardPreviewLink = isDashboardPreview(searchParams)
   const focusPanelTab = tabsCtl.setActive
+  const [pendingTab, setPendingTab] = useState<{ member: string; id: string } | null>(null)
+  const requestedTab = pendingTab?.member === activeMemberName ? pendingTab.id : null
+  const panelTabs = useMemo(() => activeSlot ? tabsCtl : {
+    ...tabsCtl,
+    activeId: requestedTab ?? tabsCtl.activeId,
+    setActive(id: string | null) {
+      if (id && CREW_PANEL_TAB_IDS.includes(id)) {
+        setPendingTab({ member: activeMemberName, id })
+      } else {
+        setPendingTab(null)
+        focusPanelTab(id)
+      }
+    },
+  }, [activeMemberName, activeSlot, focusPanelTab, requestedTab, tabsCtl])
   const previewOpenedFor = useRef('')
   useEffect(() => {
     if (!dashboardPreviewLink) {
@@ -571,10 +585,12 @@ export function useMembersPageSidePanel({
   // (`claimDashboardOnLoad`), so a tab the person picks afterwards, in another
   // thread, or on an in-app return, is theirs.
   useEffect(() => {
-    if (!activeMemberName) return
-    if (!claimDashboardOnLoad(activeMemberName, activeSlot || '')) return
-    focusPanelTab(CREW_DASHBOARD_TAB_ID)
-  }, [activeMemberName, activeSlot, focusPanelTab])
+    if (pendingTab && (!requestedTab || activeSlot)) setPendingTab(null)
+    if (!activeMemberName || !activeSlot) return
+    if (claimDashboardOnLoad(activeMemberName, activeSlot) || requestedTab) {
+      focusPanelTab(requestedTab ?? CREW_DASHBOARD_TAB_ID)
+    }
+  }, [activeMemberName, activeSlot, focusPanelTab, pendingTab, requestedTab])
   // The overlay scrim hides only the side panel. Profile is a sibling and stays
   // mounted, so closing the overlay is not a schedule-draft exit.
   const requestCloseOverlay = useCallback(() => {
@@ -582,7 +598,7 @@ export function useMembersPageSidePanel({
   }, [closeOverlay])
 
   return {
-    panelDefaultW, profileCardW, activeMemberKey, tabsCtl, projectDir, hiddenViews, openMemberSideChat,
+    panelDefaultW, profileCardW, activeMemberKey, tabsCtl: panelTabs, projectDir, hiddenViews, openMemberSideChat,
     activeThreadRunning: activeLiveSlot?.running === true,
     openCrewWorkLog, openCrewView, sessionRoster, retryThreadsFlag, threadsFlagFailed, threadsFlagRetrying,
     threadsOn, openThreadMid, threadsQuery, closeReplyThread, threadHooks, setShownTabId,

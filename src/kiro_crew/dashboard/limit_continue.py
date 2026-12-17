@@ -350,7 +350,7 @@ def arm_automatically(state: DashboardState, slot: Any) -> None:
 
     if (
         getattr(slot, "_turn_owner_sent", False) is not True
-        or getattr(slot, "_app", "")
+        or bool(getattr(slot, "_app", ""))
         or slot._queue
         or state._slots.get(slot.key) is not slot
     ):

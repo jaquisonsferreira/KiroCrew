@@ -1,3 +1,5 @@
+import { Btn } from '../components/ui'
+import { sketchKeys } from './flowLabels'
 import { Lock } from 'lucide-react'
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { NodeResizeControl, Panel, useReactFlow, type Node, type NodeProps } from '@xyflow/react'
@@ -53,7 +55,7 @@ const polygons: Partial<Record<SketchKind, string>> = {
 }
 const panel = 'bg-card text-text rounded-xl shadow-md border border-border p-1'
 const iconButton =
-  'grid shrink-0 place-items-center rounded-lg w-8 h-8 hover:bg-accent-subtle hover:text-accent disabled:opacity-40'
+  'grid shrink-0 place-items-center p-0 border-0 rounded-lg w-8 h-8 hover:bg-accent-subtle hover:text-accent disabled:opacity-40'
 const canWrite = (it: SketchItem) => !strokes.includes(it.kind) && it.kind !== 'sticker'
 export type ArtNode = Node<
   {
@@ -143,7 +145,7 @@ function Artwork({ item }: { item: SketchItem }) {
     <div
       style={{
         background: note ? fill : undefined,
-        color: plain ? ink : color === 'ink' ? 'var(--text)' : '#30283b',
+        color: plain ? ink : 'var(--text-strong)',
         fontSize: plain ? Math.min(48, Math.max(16, height / 3)) : 16,
       }}
       className={'relative h-full w-full overflow-hidden ' + (note ? 'shadow-md rounded-sm' : '')}
@@ -178,14 +180,14 @@ export function SketchNode({ data, selected }: NodeProps<ArtNode>) {
       className={'relative h-full w-full ' + (selected ? 'outline-2 outline-accent outline-offset-4' : '')}
       style={{ pointerEvents: stroke ? 'none' : 'auto' }}
     >
-      <button
+      <Btn
         type="button"
         onClick={choose}
-        aria-label={t('flows.itemLabel', { kind: t('flows.' + item.kind) }) + ' ' + item.text}
-        className={'relative block h-full w-full ' + (data.erase ? 'cursor-crosshair' : 'cursor-grab')}
+        aria-label={t('flows.itemLabel', { kind: t(sketchKeys[item.kind]) }) + ' ' + item.text}
+        className={'relative block h-full w-full p-0 border-0 rounded-none hover:bg-transparent active:scale-100 ' + (data.erase ? 'cursor-crosshair' : 'cursor-grab')}
       >
         <Artwork item={item} />
-      </button>
+      </Btn>
       {data.locked && (
         <Lock size={15} className="absolute top-1 right-1 rounded bg-card text-muted p-0.5 pointer-events-none" />
       )}
@@ -296,18 +298,6 @@ export function useSketch({ graph, commit, change, open, promote, blank, selecte
       pick('select')
     }
   }, [selected])
-  useEffect(() => {
-    const key = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLElement && event.target.closest('input,textarea,[contenteditable=true]')) return
-      if (event.key === 'Escape') clear()
-      if ((event.key === 'Delete' || event.key === 'Backspace') && current) {
-        event.preventDefault()
-        remove(current.id)
-      }
-    }
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  })
   const nodes: ArtNode[] = items.map((it) => {
     const item = moving?.id === it.id ? moving : it
     return {
@@ -343,18 +333,18 @@ export function useSketch({ graph, commit, change, open, promote, blank, selecte
       if (item.width <= 12000 && item.height <= 12000) add(item)
     } else draw(item)
   }
-  const icon = (key: string, child: ReactNode, click: () => void, active = false) => (
-    <button
+  const icon = (key: keyof typeof sketchKeys, child: ReactNode, click: () => void, active = false) => (
+    <Btn
       key={key}
       type="button"
-      title={t('flows.' + key)}
-      aria-label={t('flows.' + key)}
+      title={t(sketchKeys[key])}
+      aria-label={t(sketchKeys[key])}
       aria-pressed={active}
       onClick={click}
       className={iconButton + (active ? ' bg-accent-subtle text-accent' : '')}
     >
       {child}
-    </button>
+    </Btn>
   )
   const colors = palette.map((c) =>
     icon(
@@ -429,7 +419,7 @@ export function useSketch({ graph, commit, change, open, promote, blank, selecte
               ? colors
               : menu === 'stickers'
                 ? stickers.map((s) => (
-                    <button
+                    <Btn
                       className={iconButton + ' text-xl'}
                       key={s}
                       onClick={() => {
@@ -438,7 +428,7 @@ export function useSketch({ graph, commit, change, open, promote, blank, selecte
                       }}
                     >
                       {s}
-                    </button>
+                    </Btn>
                   ))
                 : shapes.map((k) =>
                     icon(
@@ -465,7 +455,7 @@ export function useSketch({ graph, commit, change, open, promote, blank, selecte
           style={{ bottom: 48, pointerEvents: 'none' }}
           className={panel + ' text-xs px-3'}
         >
-          {t('flows.' + tool)} · {t(tool === 'erase' ? 'flows.eraseHelp' : 'flows.place')}
+          {t(sketchKeys[tool])} · {t(tool === 'erase' ? 'flows.eraseHelp' : 'flows.place')}
         </Panel>
       )}
       {current && (
@@ -477,7 +467,7 @@ export function useSketch({ graph, commit, change, open, promote, blank, selecte
           }
         >
           <div className="flex items-center justify-between">
-            <strong>{t('flows.' + current.kind)}</strong>
+            <strong>{t(sketchKeys[current.kind])}</strong>
             <div className="flex">
               {icon('duplicate', <Copy size={15} />, () =>
                 add({ ...current, id: crypto.randomUUID(), x: current.x + 38, y: current.y + 38, comments: [] }),
@@ -502,7 +492,7 @@ export function useSketch({ graph, commit, change, open, promote, blank, selecte
             />
           )}
           {canAdd && current.text.trim() && canWrite(current) && (
-            <button
+            <Btn
               className="flex gap-2 p-2 rounded-lg bg-accent-subtle text-accent items-center"
               onClick={() => {
                 promote(current)
@@ -511,7 +501,7 @@ export function useSketch({ graph, commit, change, open, promote, blank, selecte
             >
               <Bot size={16} />
               {t('flows.promote')}
-            </button>
+            </Btn>
           )}
           <strong className="flex gap-2 items-center text-xs pt-2 border-t border-border">
             <MessageSquare size={14} />
@@ -543,13 +533,13 @@ export function useSketch({ graph, commit, change, open, promote, blank, selecte
               value={comment}
               onChange={(e) => write(e.target.value)}
             />
-            <button
+            <Btn
               className={iconButton}
               aria-label={t('flows.post')}
               disabled={!comment.trim() || current.comments.length >= 50}
             >
               <Check size={16} />
-            </button>
+            </Btn>
           </form>
         </div>
       )}
@@ -562,6 +552,7 @@ export function useSketch({ graph, commit, change, open, promote, blank, selecte
     remove,
     drag,
     clear,
+    active: !!id || !!menu || tool !== 'select' || !!preview,
     tools,
     preview: preview && (
       <div

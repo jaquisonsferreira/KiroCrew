@@ -28,15 +28,44 @@ export type SketchItem = {
   comments: string[]
 }
 export type EventCanvas = { locked?: string[]; layers?: string[]; items?: SketchItem[]; positions: { x: number; y: number }[]; parents: number[] }
+export type RoutePolicy = { profile: 'economy' | 'balanced' | 'quality' | 'subscriptions' | 'emergency' | 'custom'; accounts?: string[]; balances?: boolean }
+export type FlowBudget = { dailyCents: number; monthlyCents: number; reserveCents: number }
+export type FlowMetrics = {
+  account?: string
+  model?: string
+  tier?: string
+  backend?: string
+  profile?: string
+  input?: number
+  output?: number
+  cacheRead?: number
+  cacheWrite?: number
+  costUsd?: number
+  costSource?: 'catalog' | 'provider'
+  credits?: number
+  firstVisibleMs?: number
+}
+export type FlowOffer = { mode: 'read' | 'draft'; fingerprint: string }
 export type FlowStep = {
+  slot?: string
+  source?: string
+  project?: string
+  automatic?: FlowOffer
+  mode?: 'browser' | 'computer'
+  check?: string
+  review?: 'owner' | 'smart'
   inputs?: number[]
   retries?: number
   flow?: string
   revision?: string
-  kind?: 'each' | 'join' | 'subflow' | 'bot' | 'wait' | 'approval' | 'condition' | 'composio'
+  key?: string
+  choices?: string[]
+  threshold?: number
+  onError?: 'branch'
+  kind?: 'kas' | 'desktop' | 'decision' | 'transform' | 'remember' | 'recall' | 'each' | 'join' | 'subflow' | 'bot' | 'wait' | 'approval' | 'condition' | 'composio'
   bot?: string
   prompt?: string
-  branch?: 'yes' | 'no'
+  branch?: string
   seconds?: number
   path?: string
   value?: string
@@ -55,16 +84,21 @@ export type FlowRun = {
   ref: string
   result: string
   step: number
-  nodes?: Record<string, { status: string; branch?: string; session?: string; detail?: string; wake?: number }>
+  nodes?: Record<string, { status: string; branch?: string; session?: string; detail?: string; wake?: number; reason?: string; slot?: string; workflowId?: string; nativeStatus?: string; uncertain?: boolean; evidence?: { screens: number; actions: number; held: boolean; last: string }; authorization?: 'read' | 'draft' | 'owner'; choices?: string[]; selected?: string; suggestion?: string; score?: number; origin?: string }>
 }
 export type EventFlow = {
+  routing?: RoutePolicy
+  botRoutes?: Record<string, RoutePolicy>
+  budget?: FlowBudget
   canvas?: EventCanvas
   id?: string
   revision?: string
   name: string
   installation?: string
   minutes?: number
-  source: 'schedule' | 'githubApp' | 'github' | 'webhook' | 'manual' | 'poll' | 'sketch' | 'composio'
+  wakeBot?: string
+  wakeCaller?: string
+  source: 'wake' | 'schedule' | 'githubApp' | 'github' | 'webhook' | 'manual' | 'poll' | 'sketch' | 'composio'
   triggerAccount?: string
   event: string
   repos: string[]
@@ -88,12 +122,86 @@ export type FlowSchema = {
   items?: FlowSchema
   anyOf?: FlowSchema[]
 }
+export type FlowBotReport = {
+  busy: boolean
+  queued: number
+  current?: string
+  next: number | null
+  flows: string[]
+  attempts: number
+  tokens: number
+  credits: number
+  costUsd?: number
+  estimated?: number
+  unknown?: number
+  activity: { run: number; node: number; flow: string; started: number; finished: number | null; status: string; metrics: FlowMetrics }[]
+}
+export type FlowExamples = Record<number, { answer?: string; choice?: string; failure?: boolean }>
+export type FlowTrace = {
+  node: number
+  status: 'computed' | 'mocked' | 'pending' | 'skipped' | 'error' | 'blocked'
+  detail?: string
+  output?: string
+  review?: boolean
+  reason?: string
+  branch?: string
+  profile?: RoutePolicy['profile']
+  truncated?: boolean
+}
+
+export type FlowTotals = {
+  attempts: number
+  completed: number
+  failed: number
+  running: number
+  interrupted: number
+  degraded: number
+  quota: number
+  tokens: number
+  cached: number
+  credits: number
+  reported: number
+  estimated: number
+  reportedUsd: number
+  estimatedUsd: number
+  unknown: number
+  medianFirstMs: number | null
+  p95FirstMs: number | null
+  visible: number
+  durationMs: number
+}
+export type FlowOutcomes = { completed: number; active: number; failed: number; rejected: number }
+export type FlowAnalysis = {
+  since: number
+  until: number
+  totals: FlowTotals
+  runs: FlowOutcomes
+  series: { start: number; end: number; metrics: FlowTotals }[]
+  budgets: { flow: string; dailyUsd: number; monthlyUsd: number; reserveUsd: number; dayUsd: number; monthUsd: number }[]
+  bots: { id: string; metrics: FlowTotals }[]
+  flows: { id: string; metrics: FlowTotals; runs: FlowOutcomes }[]
+  accounts: { id: string; account: string; backend: string; model: string; metrics: FlowTotals }[]
+}
+
 export type EventFlowResponse = {
+  eventShape?: Record<string, unknown> | null
+  analytics?: FlowAnalysis
+  trace?: FlowTrace[]
+  sampleAccount?: boolean
+  simulation?: { turns: number; seconds: number; approvals: number; unresolved: number }
+  callers?: { id: string; name: string }[]
+  chats?: { slot: string; title: string; project: string }[]
+  recipes?: { source: string; name: string; inputs: string[] }[]
+  note?: string
+  operations?: { attention: number[]; queued?: number; bots: Record<string, FlowBotReport> }
+  offer?: FlowOffer | null
   schema?: FlowSchema
   triggers?: {slug: string; name: string; schema: FlowSchema}[]
   subscribed?: boolean
   versions?: {flow: EventFlow; created: number}[]
-  sessions?: {session: string; started: number; status: string; prompt: string; answer: string; truncated: boolean}[]
+  backend?: string
+  routes?: {id: string; name: string; model: string; reasoning: boolean; context: number; inputUsd: number | null; outputUsd: number | null}[]
+  sessions?: {metrics?: FlowMetrics; session: string; started: number; status: string; prompt: string; answer: string; truncated: boolean}[]
   inspection?: Record<string,{input?: string;output?:string}>
   install?: string
   url?: string

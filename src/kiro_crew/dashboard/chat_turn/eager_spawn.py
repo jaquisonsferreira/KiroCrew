@@ -46,6 +46,7 @@ if TYPE_CHECKING:
         shutdown_event,
         subprocess_executor,
     )
+    from kiro_crew.dashboard.chat_turn.account_routing import has_priority
     from kiro_crew.dashboard.chat_turn.app_agent_binding import (
         _recover_app_agent_binding,
         app_agent_binding_applies,
@@ -901,7 +902,6 @@ async def _slot_session_start(
     # factory's own selection for this key, and the prefetch allocates
     # with no channel identity.
     from kiro_crew.crewmate_harness import crewmate_backend_pin
-    from kiro_crew.dashboard.chat_turn.account_routing import has_priority
     from kiro_crew.members import session_backend_pick
 
     pick = session_backend_pick(session_key)
