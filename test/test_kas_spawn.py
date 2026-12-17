@@ -851,6 +851,34 @@ class TestKasInvocation:
         assert reply == {"jsonrpc": "2.0", "id": 0, "result": rendered}
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("backend", ["kiro", "kas"])
+    async def test_execution_profile_auth_owner(self, kas_stub, tmp_path, monkeypatch, backend):
+        from kiro_crew.dashboard import kiro_accounts
+
+        path = tmp_path / "profile"
+        path.mkdir()
+        monkeypatch.setattr(kiro_accounts, "execution_path", lambda name, uid: path)
+        primary = AsyncMock(return_value=backend == "kiro")
+        monkeypatch.setattr("kiro_crew.acp.harness.kas.vault_holds_identity_off_loop", primary)
+        callback = AsyncMock(return_value={"provider": "BuilderId"})
+        monkeypatch.setattr("kiro_crew.acp.kas_host_auth.answer_from_vault", callback)
+        runtime = AcpRuntime(
+            work_dir=tmp_path / "profile-test",
+            sandbox_mode="off",
+            acp_backend=ACP_BACKEND_KAS,
+            extra_env=kiro_accounts.profile_environment(backend, path),
+        )
+        try:
+            await runtime.spawn()
+            assert runtime._kas_host_auth is (backend == "kas")
+            if backend == "kas":
+                callback.assert_awaited_once_with(path)
+            else:
+                callback.assert_not_called()
+        finally:
+            await runtime.kill()
+
+    @pytest.mark.asyncio
     async def test_cli_owned_spawn_never_asks_crew(self, kas_stub, tmp_path, monkeypatch):
         """The control: with no Crew identity the stub sees ``--auth-method`` and
         raises no callback, and the vault answerer is never reached."""

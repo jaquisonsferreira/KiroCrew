@@ -154,3 +154,11 @@ it('promotes a connected account ahead of the local login', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Make primary' }))
   await waitFor(() => expect(api.updateAccountProfile).toHaveBeenCalledWith('claude', { action: 'first', id: enabled.id }))
 })
+
+it.each(['kiro', 'kas'] as const)('offers the scoped terminal command for %s', async backend => {
+  vi.mocked(api.accountProfiles).mockResolvedValue({ ...empty, accounts: [{ ...pending, command: 'isolated-login' }] })
+  render(<QueryClientProvider client={new QueryClient()}><AccountProfiles backend={backend} /></QueryClientProvider>)
+  fireEvent.click(screen.getByText('Backup accounts'))
+  expect(await screen.findByText('isolated-login')).toBeVisible()
+  expect(screen.queryByText('Sign in to primary account')).toBeNull()
+})

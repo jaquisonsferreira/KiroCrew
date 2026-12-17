@@ -1,3 +1,4 @@
+import { AccountUsageCard } from './AccountUsageCard'
 import { Fragment } from 'react'
 import { BarChart3, ChartArea } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
@@ -103,6 +104,7 @@ export default function UsageTab() {
   return (
     <div className="space-y-4">
       <WrappedUsageCard />
+      <AccountUsageCard />
       {err && <ErrorNotice title={i18nT('pages.sessionsTab.could_not_refresh')} message={err} askAgent />}
       {/* The account plan windows Codex reports, apart from the token and
           cost totals below, which count only this install's turns. */}

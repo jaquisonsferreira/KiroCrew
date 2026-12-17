@@ -30,6 +30,7 @@ const mockApi = vi.hoisted(() => ({
   setChatSlotAutocompact: vi.fn(),
   agentResolvedModel: vi.fn(),
   harnessModels: vi.fn(),
+  botModelCatalog: vi.fn(),
   memberDashboard: vi.fn(),
   kirocrewConfig: vi.fn(),
 }))
@@ -107,6 +108,7 @@ beforeEach(() => {
   mockApi.chatSlotAutocompact.mockResolvedValue({ pct: null, global_pct: 70, min: 5, max: 90 })
   mockApi.agentResolvedModel.mockResolvedValue({ model: 'claude-opus-5' })
   mockApi.kirocrewConfig.mockResolvedValue({ dashboard: {} })
+  mockApi.botModelCatalog.mockReset()
   mockApi.harnessModels.mockResolvedValue([{ model_name: 'auto' }, { model_name: 'sonnet-cc' }])
 })
 afterEach(() => { cleanup(); hosts?.forEach((h) => h.remove()) })
@@ -907,6 +909,48 @@ describe('CrewProfileSettings harness', () => {
     setup(member())
     await waitFor(() => expect(mockApi.harnessModels).toHaveBeenCalledWith('kiro'))
     expect(mockApi.harnessModels).not.toHaveBeenCalledWith('kas')
+  })
+
+  it('refreshes the routed account and saves only advertised effort pairs', async () => {
+    readout({ acp_backend: 'codex', harness: 'codex' })
+    mockApi.botModelCatalog.mockResolvedValue({ account: 'Personal', models: [
+      { model_name: 'example[low]', display_name: 'Example (low)' },
+      { model_name: 'example[ultra]', display_name: 'Example (ultra)' },
+    ] })
+    setup(member({ model: 'example[low]' }))
+    await waitFor(() => expect(mockApi.harnessModels).toHaveBeenCalledWith('codex'))
+    const options = open('model')
+    await within(options).findByText(/Personal/)
+    expect(within(options).getAllByRole('radio', { name: 'Example' })).toHaveLength(1)
+    fireEvent.click(within(options).getByRole('button', { name: 'Refresh models' }))
+    await waitFor(() => expect(mockApi.botModelCatalog).toHaveBeenCalledWith('codex', expect.anything(), 'refresh'))
+  })
+
+  it('replaces the old independent effort when the bot picks a new pair', async () => {
+    readout({ acp_backend: 'codex', harness: 'codex' })
+    mockApi.harnessModels.mockResolvedValue([
+      { model_name: 'example[low]' }, { model_name: 'example[persistent]' },
+    ])
+    setup(member({ model: 'example[low]', reasoning_effort: 'high' }))
+    await waitFor(() => expect(rowValue('model')).toHaveTextContent(/^example$/))
+    const levels = open('reasoning_effort')
+    expect(within(levels).getAllByRole('radio')).toHaveLength(2)
+    fireEvent.click(within(levels).getByRole('radio', { name: 'persistent' }))
+    await waitFor(() => expect(mockApi.updateKirocrewAgent).toHaveBeenCalledWith('oncall', {
+      model: 'example[persistent]', reasoning_effort: '',
+    }))
+    expect(mockApi.chatSlotModel).toHaveBeenCalledWith('member-oncall', 'example[persistent]')
+  })
+
+  it('uses display names for Claude without changing window ids', async () => {
+    readout({ acp_backend: 'claude', harness: 'claude' })
+    mockApi.botModelCatalog.mockResolvedValue({ account: null, models: [
+      { model_name: 'example[1m]', display_name: 'Example 1M' },
+    ] })
+    setup(member())
+    await waitFor(() => expect(mockApi.harnessModels).toHaveBeenCalledWith('claude'))
+    fireEvent.click(await within(open('model')).findByRole('radio', { name: 'Example 1M' }))
+    await waitFor(() => expect(mockApi.updateKirocrewAgent).toHaveBeenCalledWith('oncall', { model: 'example[1m]' }))
   })
 
   it('lists the pinned harness models, not the install list', async () => {

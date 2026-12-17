@@ -1,4 +1,17 @@
 {
+  "accountUsage": {
+    "title": "Account usage · last 30 days",
+    "account": "Account",
+    "primary": "Primary account",
+    "unknown": "Unidentified account",
+    "provider": "Unidentified provider",
+    "active": "Active in this chat",
+    "history": "Daily history",
+    "switches": "Automatic switches",
+    "limit": "Usage limit reached",
+    "empty": "No usage recorded",
+    "fallback": "Account"
+  },
   "flowOps": {
     "partial": "Partial answer",
     "acceptPartial": "Use partial answer",

@@ -1377,3 +1377,13 @@ No product path reads them.
 `_BACKGROUND_CC_MODEL` or a `_FALLBACK_` map. Tests live outside `src/kiro_crew/`,
 so they are out of its reach. It reads only the lines a change adds, so an existing
 literal elsewhere in a file does not exempt a new one.
+
+## Catálogo no perfil do bot
+
+O seletor segue o harness efetivo do bot e usa os nomes de exibição do
+provedor. No Codex, agrupa as combinações anunciadas por modelo e oferece
+os níveis daquele modelo em uma linha de esforço separada. A seleção mantém
+o identificador completo anunciado e limpa o esforço independente anterior.
+Ao trocar de modelo, conserva o nível disponível, depois prefere a opção sem
+sufixo, o nível médio ou a primeira combinação anunciada. Sufixos de janela
+como `[1m]` fazem parte do modelo. Uma falha ao atualizar mantém a lista anterior.

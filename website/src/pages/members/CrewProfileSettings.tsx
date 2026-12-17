@@ -4,6 +4,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { useTranslation } from 'react-i18next'
 import { fmtList, fmtPercent, joinSentences } from '../../i18n/format'
 import { Check, Cpu, Gauge, Layers, Loader2, Network, SendHorizontal, Shield, SlidersHorizontal, Sparkles, Users } from 'lucide-react'
+import { botModelOptions } from './botModelOptions'
 import { api, type MemberRosterRow } from '../../api/client'
 import { ApiError } from '../../api/apiError'
 import { MEMBERS_ROSTER_QUERY_KEY } from '../../api/membersQuery'
@@ -226,26 +227,42 @@ export default function CrewProfileSettings({ member, slotKey, waiting = false, 
     if (!names.some((n) => n !== 'auto')) return null
     return new Set(names.map(modelKey))
   }
-  const listedModels = (modelHarness
-    ? (harnessModels.data || []).map((m) => m.model_name)
-    : (models.data || []).map((m) => m.name)
-  ).filter((n) => n && n !== INHERIT_MODEL)
-  const modelOptions = withCurrent([INHERIT_MODEL, ...listedModels], model)
-  // What the crewmate's dispatched workers run on. "Same as <name>" is the
-  // record's '' and follows the crewmate's own pick; Auto is a real pin here.
+  const backend = modelHarness || resolved?.inherited_harness || resolved?.harness || ''
+  const nativeCatalog = backend === 'codex' || backend === 'claude'
+  const manualRefresh = useRef(false)
+  const catalog = useQuery({
+    queryKey: ['bot-model-catalog', backend, slotKey, member.name],
+    queryFn: () => {
+      const mode = manualRefresh.current ? 'refresh' : 'check'
+      manualRefresh.current = false
+      return api.botModelCatalog(backend, slotKey || '', mode)
+    },
+    enabled: nativeCatalog && (page === 'model' || page === 'worker_model'),
+    retry: false,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+  })
+  const rows = catalog.data?.models ?? (modelHarness
+    ? harnessModels.data || []
+    : (models.data || []).map((m) => ({ model_name: m.name, display_name: m.displayName })))
+  const choices = botModelOptions(rows, backend)
+  const own = choices.choices(model, value('reasoning_effort'))
+  const modelOptions = withCurrent([INHERIT_MODEL, ...own.ids], model)
   const workerModel = value('worker_model')
-  const workerModelOptions = withCurrent([SAME_AS_CREWMATE, WORKER_AUTO, ...listedModels.filter((n) => n !== WORKER_AUTO)], workerModel)
+  const worker = choices.choices(workerModel, value('worker_reasoning_effort'))
+  const workerModelOptions = withCurrent([SAME_AS_CREWMATE, WORKER_AUTO, ...worker.ids], workerModel)
   const workerRunsOn = workerModel === SAME_AS_CREWMATE ? ownModel : workerModel
-  const workerEffort = value('worker_reasoning_effort')
+  const workerEffort = worker.level || value('worker_reasoning_effort')
+  const selectedEffort = own.level || value('reasoning_effort')
   // Offered when the workers' model reasons; a stored level stays visible so it
   // can be cleared. Otherwise the row folds and the model caption says so.
-  const workerEffortRowShown = modelSupportsEffort(workerRunsOn) || !!workerEffort
+  const workerEffortRowShown = !!worker.levels || modelSupportsEffort(workerRunsOn) || !!workerEffort
   // Distinct from the model picker's "Same as <name>": one names a model, the
   // other a level, and a reader must be able to tell which is which.
   const workerEffortInheritLabel = workerModel === SAME_AS_CREWMATE
     ? t('pages.membersPage.profile_worker_effort_same_as', { name })
     : t('pages.membersPage.profile_worker_effort_model_default')
-  const ownEffort = value('reasoning_effort') || resolved?.reasoning_effort || ''
+  const ownEffort = selectedEffort || resolved?.reasoning_effort || ''
   // The crewmate's own model, named, for the captions; before the resolve answers,
   // or when it cannot, the phrase "<name>'s own model" stands in.
   const ownModelNoun = ownModel || t('pages.membersPage.profile_worker_own_model_fallback', { name })
@@ -286,6 +303,17 @@ export default function CrewProfileSettings({ member, slotKey, waiting = false, 
 
   const save = async (key: Setting, next: string) => {
     if (inFlight.current || waiting) return
+    if (key === 'reasoning_effort' && own.levels) {
+      const id = own.levels.get(next)
+      if (!id) return
+      key = 'model'
+      next = id
+    } else if (key === 'worker_reasoning_effort' && worker.levels) {
+      const id = worker.levels.get(next)
+      if (!id) return
+      key = 'worker_model'
+      next = id
+    }
     inFlight.current = true
     setSaving(true)
     setDraft((d) => ({ ...d, [key]: next }))
@@ -313,10 +341,13 @@ export default function CrewProfileSettings({ member, slotKey, waiting = false, 
           ...(pinnedWorker !== SAME_AS_CREWMATE && pinnedWorker !== WORKER_AUTO && !served.has(modelKey(pinnedWorker)) ? { worker_model: '' } : {}),
         }
       }
+      const paired = choices.isPair(next)
+      const clearEffort = paired && key === 'model' ? { reasoning_effort: '' }
+        : paired && key === 'worker_model' ? { worker_reasoning_effort: '' } : {}
       const body = key === 'approval_mode'
         ? { approval_mode: wire, expected_approval_mode: String(member.approval_mode ?? '') }
         // The worker limit is a number on the record; every other field is a string.
-        : { [key]: key === 'max_workers' ? Number(wire) : wire, ...resetModels }
+        : { [key]: key === 'max_workers' ? Number(wire) : wire, ...resetModels, ...clearEffort }
       try {
         await api.updateKirocrewAgent(member.name, body)
       } catch (e) {
@@ -345,15 +376,18 @@ export default function CrewProfileSettings({ member, slotKey, waiting = false, 
         setSaved(t('pages.membersPage.profile_harness_saved', { name }))
         return
       }
+      if (paired) setDraft((d) => ({ ...d, ...clearEffort }))
       queryClient.setQueryData<MemberRosterRow[]>(MEMBERS_ROSTER_QUERY_KEY, (rows) =>
-        rows?.map((r) => (r.name === member.name ? { ...r, [key]: key === 'max_workers' ? Number(wire) : wire } : r)))
+        rows?.map((r) => (r.name === member.name ? { ...r, ...clearEffort, [key]: key === 'max_workers' ? Number(wire) : wire } : r)))
       // The server applied the permission to the live thread in the same step
       // (PUT /api/agents/{name}). Model and effort still follow from here; if
       // that write fails the error says so, and the next thread uses the record.
       // The worker pair touches no thread: it is read when the crewmate next
       // opens a session, so the record is the whole write.
-      if (slotKey && key === 'model') await api.chatSlotModel(slotKey, String(wire))
-      else if (slotKey && key === 'reasoning_effort') await api.chatSlotReasoningEffort(slotKey, String(wire))
+      if (slotKey && key === 'model') {
+        if (paired) await api.chatSlotReasoningEffort(slotKey, '')
+        await api.chatSlotModel(slotKey, String(wire))
+      } else if (slotKey && key === 'reasoning_effort') await api.chatSlotReasoningEffort(slotKey, String(wire))
     } catch (e) {
       setDraft((d) => ({ ...d, [key]: undefined }))
       setError(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e))
@@ -374,7 +408,7 @@ export default function CrewProfileSettings({ member, slotKey, waiting = false, 
     : m === 'trust_reads'
       ? t('components.approvalModePicker.reads_label')
       : t('components.approvalModePicker.trust_label')
-  const modelLabel = (m: string) => (m === INHERIT_MODEL ? t('pages.kiroCrewAgentsPage.inherited') : m)
+  const modelLabel = (m: string) => (m === INHERIT_MODEL ? t('pages.kiroCrewAgentsPage.inherited') : choices.label(m))
   const harnessLabel = (h: string) => (h === INHERIT_HARNESS ? t('pages.kiroCrewAgentsPage.inherited') : acpBackendName({ id: h }))
   const workerHarnesses = resolved?.worker_harnesses
   // The server's one list (`crewmate_harnesses`): the picker never adds its own.
@@ -456,7 +490,7 @@ export default function CrewProfileSettings({ member, slotKey, waiting = false, 
   const threadOverride = typeof threadCompact?.pct === 'number' && !!slotKey
   const autocompactLabel = (p: string) => (p === '' ? t('pages.kiroCrewAgentsPage.inherited') : fmtPercent(Number(p) / 100))
   const workerModelLabel = (m: string) => (
-    m === SAME_AS_CREWMATE ? t('pages.membersPage.profile_worker_same_as', { name }) : m === WORKER_AUTO ? t('pages.membersPage.profile_worker_auto') : m
+    m === SAME_AS_CREWMATE ? t('pages.membersPage.profile_worker_same_as', { name }) : m === WORKER_AUTO ? t('pages.membersPage.profile_worker_auto') : choices.label(m)
   )
 
   // The group, top to bottom: the ceiling first, then what runs, then the workers.
@@ -513,18 +547,18 @@ export default function CrewProfileSettings({ member, slotKey, waiting = false, 
       // resolves to, under its label, so the reader sees it before picking.
       options: modelOptions.map((m) => ({
         value: m, label: modelLabel(m),
-        desc: m === INHERIT_MODEL && resolved?.model ? t('pages.membersPage.profile_model_inherited_hint', { model: resolved.model }) : undefined,
+        desc: m === INHERIT_MODEL && resolved?.model ? t('pages.membersPage.profile_model_inherited_hint', { model: choices.label(resolved.model) }) : undefined,
       })),
     },
-    ...(effortCapable || !!value('reasoning_effort') ? [{
+    ...(own.levels || effortCapable || !!selectedEffort ? [{
       key: 'reasoning_effort' as const,
       label: t('pages.kiroCrewAgentsPage.reasoning_effort'),
       icon: <Gauge size={16} />, tone: 'accent' as const,
-      value: value('reasoning_effort'),
-      valueLabel: value('reasoning_effort') === '' ? t('pages.kiroCrewAgentsPage.inherited') : effortLabel(value('reasoning_effort')),
+      value: selectedEffort,
+      valueLabel: selectedEffort === '' ? t('pages.kiroCrewAgentsPage.inherited') : effortLabel(selectedEffort),
       // The inherit option says what level it resolves to; the caption says
       // what a level trades.
-      options: EFFORT_LEVELS.map((l) => ({
+      options: (own.levels ? [...own.levels.keys()] : EFFORT_LEVELS).map((l) => ({
         value: l, label: l === '' ? t('pages.kiroCrewAgentsPage.inherited') : effortLabel(l),
         desc: l === '' && resolved?.reasoning_effort ? t('pages.kiroCrewAgentsPage.effort_resolves_to', { effort: effortLabel(resolved.reasoning_effort) }) : undefined,
       })),
@@ -560,7 +594,7 @@ export default function CrewProfileSettings({ member, slotKey, waiting = false, 
       icon: <Gauge size={16} />, tone: 'info' as const,
       value: workerEffort,
       valueLabel: workerEffort === '' ? workerEffortInheritLabel : effortLabel(workerEffort),
-      options: EFFORT_LEVELS.map((l) => ({ value: l, label: l === '' ? workerEffortInheritLabel : effortLabel(l) })),
+      options: (worker.levels ? [...worker.levels.keys()] : EFFORT_LEVELS).map((l) => ({ value: l, label: l === '' ? workerEffortInheritLabel : effortLabel(l) })),
       // The empty option always gets a note: under the crewmate's model it
       // names the level that carries over; under another model it says no
       // level is pinned and the crewmate's is not copied (what the worker's
@@ -757,6 +791,19 @@ export default function CrewProfileSettings({ member, slotKey, waiting = false, 
     const list = (
       <div aria-busy={busy} className="flex flex-col gap-3 min-w-0" data-testid={`crew-profile-setting-page-${p.key}`}>
         {waitingLine}
+        {(p.key === 'model' || p.key === 'worker_model') && backend && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+            <span className="break-all">{acpBackendName({ id: backend })}{catalog.data?.account || catalog.data?.primary
+              ? ' · ' + (catalog.data.account || t('providerLimits.primary')) : ''}</span>
+            {nativeCatalog && <button type="button" disabled={catalog.isFetching || busy}
+              className="flex items-center gap-1 rounded-lg border border-border px-2 py-2 text-accent"
+              onClick={() => { manualRefresh.current = true; void catalog.refetch() }}>
+              {catalog.isFetching && <Loader2 size={14} className="animate-spin" />}
+              {t('openRouter.refresh')}
+            </button>}
+            <ErrorNotice message={catalog.isError ? t('pages.chatSidebar.model_list_failed') : null} />
+          </div>
+        )}
         <RowGroup caption={p.caption}>
           {/* A radio group: one Tab stop (the checked option), arrows between the
               options, Enter/Space pick. */}

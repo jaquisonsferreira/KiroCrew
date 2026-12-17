@@ -1,4 +1,17 @@
 {
+  "accountUsage": {
+    "title": "Consumo por conta · últimos 30 dias",
+    "account": "Conta",
+    "primary": "Conta principal",
+    "unknown": "Conta não identificada",
+    "provider": "Provedor não identificado",
+    "active": "Ativa neste chat",
+    "history": "Histórico diário",
+    "switches": "Trocas automáticas",
+    "limit": "Limite de uso atingido",
+    "empty": "Sem consumo registrado",
+    "fallback": "Conta"
+  },
   "flowOps": {
     "partial": "Resposta parcial",
     "acceptPartial": "Usar resposta parcial",

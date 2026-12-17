@@ -285,6 +285,7 @@ class _ChatSlot:
         "_last_turn_model_refused_loop_gen",
         "_prestream_exhausted_cycles",
         "_poisoned_reset_used",
+        "_usage_account",
         "_account_profiles",
         "_session_not_found_retry_used",
         "_empty_response_retries",
@@ -913,6 +914,7 @@ class _ChatSlot:
         _source_links.init_source_links_fields(self)
         _slot_sidebar.init_sidebar_fields(self)
         _slot_todo.init_todo_fields(self)
+        self._usage_account: tuple[str, tuple[str, str]] | None = None
         self._account_profiles: dict[tuple[str, str], list[str]] = {}
         _slot_ladder.init_ladder_fields(self)
         if memory_mode not in VALID_MEMORY_MODES:

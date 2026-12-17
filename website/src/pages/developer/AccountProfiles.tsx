@@ -35,6 +35,7 @@ export function AccountProfiles({ backend }: { backend: AccountBackend }) {
       if (change.action === 'add') setLabel('')
     },
   })
+  const terminalLogin = backend === 'kiro' || backend === 'kas'
   const busy = edit.isPending
   const data = list.data
   const rows = data?.order?.flatMap(id => id === 'primary'
@@ -51,7 +52,7 @@ export function AccountProfiles({ backend }: { backend: AccountBackend }) {
         <p role="status" className="text-sm text-muted">{t('pages.developer.kiroSignInCard.checking')}</p>
       ) : data?.overridden ? (
         <p role="status" className="text-sm text-muted">{t('backupAccounts.override')}</p>
-      ) : (
+      ) : terminalLogin ? null : (
         <ProviderLogin backend={backend} id="primary" local={Boolean(first && first !== 'primary')} primaryConnected={list.isError ? null : data?.primaryConnected} />
       )}
       <details open={open}>
@@ -93,8 +94,8 @@ export function AccountProfiles({ backend }: { backend: AccountBackend }) {
                     </div>
                     {command && (
                       <>
-                        <ProviderLogin backend={backend} id={id} disabled={busy || data.overridden} />
-                        <details className="space-y-2">
+                        {!terminalLogin && <ProviderLogin backend={backend} id={id} disabled={busy || data.overridden} />}
+                        <details open={terminalLogin || undefined} className="space-y-2">
                           <summary className="cursor-pointer text-muted">{t('accountLogin.manual')}</summary>
                           <p className="text-muted">{t('backupAccounts.instructions')}</p>
                           <div className="flex min-w-0 items-center gap-2">

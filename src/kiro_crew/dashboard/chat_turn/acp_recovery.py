@@ -568,7 +568,12 @@ async def _on_account_limit(turn: _ChatTurn) -> bool:
     if _should_suppress_requeue(slot) or _stop_pressed(turn):
         return False
     backend, profile = choice
-    slot._account_profiles.setdefault((turn.session_key, backend), []).append(profile)
+    from kiro_crew.dashboard.account_usage import record_switch
+
+    tried = slot._account_profiles.setdefault((turn.session_key, backend), [])
+    previous = tried[-1] if tried else None
+    tried.append(profile)
+    slot._usage_account = None
     # Native session IDs and histories belong to the old CLI home. Rebuild
     # from Crew's transcript, preserving the dashboard session and model.
     needs_conversation_discard = True
@@ -580,6 +585,7 @@ async def _on_account_limit(turn: _ChatTurn) -> bool:
         meta={"kind": TRANSIENT_RETRY_KIND},
     )
     _queue_fresh_process_retry(turn, switched_account=True)
+    await record_switch(backend, previous, profile)
     return True
 
 

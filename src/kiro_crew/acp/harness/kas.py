@@ -325,6 +325,7 @@ class KasHarness(MembershipHarness):
     """The KAS relay host."""
 
     backend = ACP_BACKEND_KAS
+    execution_vault: Path | None = None
 
     #: Whether a spawn declares ``_meta.kiro.mcpApps`` (:mod:`kiro_crew.acp.kas_mcp_apps`),
     #: so the engine names MCP Apps for the servers it connects itself and a view's
@@ -426,6 +427,20 @@ class KasHarness(MembershipHarness):
         if await asyncio.to_thread(stored_sign_in_registered):
             raise AcpRuntimeError(LOCAL_AGENT_UNAVAILABLE)
         machine = await asyncio.to_thread(kas_machine.configured_machine_auth)
+        self.execution_vault = None
+        account = ctx.extra_env.get("KIROCREW_KAS_PROFILE")
+        cli_account = ctx.extra_env.get("KIROCREW_CLI_PROFILE")
+        if account or cli_account:
+            from kiro_crew.dashboard.kiro_accounts import execution_path
+
+            if machine is not None or (account and cli_account):
+                raise AcpRuntimeError("Conflicting Kiro account selection")
+            if account:
+                self.execution_vault = await asyncio.to_thread(execution_path, "kas", account)
+            elif cli_account:
+                home = await asyncio.to_thread(execution_path, "kiro", cli_account)
+                if ctx.extra_env.get("HOME") != str(home):
+                    raise AcpRuntimeError("Invalid Kiro CLI account")
         self.spawn_machine_auth = machine
         if machine is not None:
             # Before any install or route, so a refused spawn starts no engine. Only
@@ -453,12 +468,12 @@ class KasHarness(MembershipHarness):
         # chat placed as shared before a fallback never lands on a queueing engine.
         self.spawn_engine_shares_chats: bool | None = None
         self._sharing_preview_on = await asyncio.to_thread(_chat_sharing_preview_on)
-        preview_failed = False
-        if await asyncio.to_thread(_bundle_route_selected):
+        preview_failed = bool(cli_account)
+        if not cli_account and await asyncio.to_thread(_bundle_route_selected):
             return await self._bundle_spawn_plan(
                 ctx, kas_route_mod.KasRoute(bundle=True, reason=kas_route_mod.REASON_CONFIGURED)
             )
-        if await asyncio.to_thread(
+        if not cli_account and await asyncio.to_thread(
             partial(
                 kas_route_mod.sharing_preview_selects_bundle,
                 pin=ctx.harness_pin,
@@ -498,8 +513,8 @@ class KasHarness(MembershipHarness):
         kas_bin = await _resolve_kiro_bin_for_spawn(environ=dict(ctx.environ), home=ctx.home)
         # Read only when the route is still open: a stored Kiro CLI pick, the
         # session's own pin first, never leaves kiro-cli (``kas_route`` rule 2).
-        host_auth: bool | None = None
-        switch_allowed = await asyncio.to_thread(
+        host_auth: bool | None = False if cli_account else None
+        switch_allowed = not cli_account and await asyncio.to_thread(
             kas_route_mod.automatic_switch_allowed, ctx.harness_pin
         )
         # Off the loop: on Windows the comparison resolves the override's real path.
@@ -515,7 +530,7 @@ class KasHarness(MembershipHarness):
             skips_launcher = False
             if kas_bin:
                 # Reads the vault off the loop and never raises.
-                host_auth = await vault_holds_identity_off_loop()
+                host_auth = bool(account) or await vault_holds_identity_off_loop()
                 skips_launcher = await asyncio.to_thread(
                     kas_route_mod.crew_entry_skips_launcher, kas_bin, ctx.environ
                 )
@@ -569,7 +584,7 @@ class KasHarness(MembershipHarness):
 
         if host_auth is None:
             # Reads the vault off the loop and never raises.
-            host_auth = await vault_holds_identity_off_loop()
+            host_auth = bool(account) or await vault_holds_identity_off_loop()
         relay = kas_route_mod.RELAY
         if not switch_allowed and not await asyncio.to_thread(
             kas_route_mod.crew_entry_skips_launcher, kas_bin, ctx.environ
@@ -693,7 +708,9 @@ class KasHarness(MembershipHarness):
                 raise AcpRuntimeError(f"{route.describe()}. {exc}") from exc
         # agent.kas_api_key_sign_in with an empty vault: the engine signs in with
         # KIRO_API_KEY itself, so the plan is cli-owned and the launch hands it the key.
-        key_signs_in = await api_key_sign_in_applies_off_loop(ctx.environ)
+        key_signs_in = self.execution_vault is None and await api_key_sign_in_applies_off_loop(
+            ctx.environ
+        )
         logger.info(
             "KAS auth owner=%s — spawning Crew's own engine bundle %s (node %s, agent=%s)",
             "KIRO_API_KEY" if key_signs_in else "crew",
@@ -1689,6 +1706,10 @@ class KasHarness(MembershipHarness):
         """
         if method != METHOD_KAS_AUTH_GET_ACCESS_TOKEN:
             raise NotImplementedError(f"KAS harness does not answer {method!r}")
+        if self.execution_vault is not None:
+            from kiro_crew.acp.kas_host_auth import answer_from_vault
+
+            return await answer_from_vault(self.execution_vault)
         return await answer_get_access_token(bundle=getattr(self.spawn_route, "bundle", False))
 
     # ── Seam 5: notification aliases ──

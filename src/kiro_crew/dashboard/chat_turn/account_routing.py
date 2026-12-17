@@ -37,7 +37,14 @@ def has_priority(backend: str) -> bool:
         from kiro_crew import opencode_accounts
 
         return bool(opencode_accounts.enabled())
-    return backend in _PROFILES and bool(native_order(backend)[0])
+    from kiro_crew.acp_backends import ACP_BACKEND_KIRO
+    from kiro_crew.dashboard.account_profiles import ACCOUNT_BACKENDS
+
+    if backend == ACP_BACKEND_KIRO:
+        backend = "kiro"
+    if backend == "kas" and native_order("kiro")[0]:
+        return True
+    return backend in ACCOUNT_BACKENDS and bool(native_order(backend)[0])
 
 
 async def next_profile(turn: _ChatTurn) -> tuple[str, str] | None:
@@ -45,8 +52,15 @@ async def next_profile(turn: _ChatTurn) -> tuple[str, str] | None:
     if turn._prompt_depth or turn.client is None:
         return None
     backend = _provider_backend(turn.client)
-    if not backend:
+    from kiro_crew.acp_backends import ACP_BACKEND_KIRO
+    from kiro_crew.dashboard.account_profiles import ACCOUNT_BACKENDS
+
+    if backend is None:
         return None
+    if backend == ACP_BACKEND_KIRO or (
+        backend == "kas" and (turn.session_key, "kiro") in turn.slot._account_profiles
+    ):
+        backend = "kiro"
     tried = turn.slot._account_profiles.get((turn.session_key, backend), ())
     try:
         if backend == ACP_BACKEND_OPENCODE:
@@ -55,7 +69,7 @@ async def next_profile(turn: _ChatTurn) -> tuple[str, str] | None:
             if not tried:
                 return None
             choices = [row["id"] for row in await asyncio.to_thread(opencode_accounts.enabled)]
-        elif backend in _PROFILES:
+        elif backend in ACCOUNT_BACKENDS:
             choices = await asyncio.to_thread(native_order, backend)
             if not tried and not choices[0]:
                 choices = choices[1:]
@@ -116,6 +130,21 @@ def profile_kwargs(
     if profiles is None or cfg is None:
         return {}
     backend = profile_backend(key, cfg, override)
+    from kiro_crew.acp_backends import ACP_BACKEND_KIRO
+    from kiro_crew.dashboard import kiro_accounts
+    from kiro_crew.dashboard.account_profiles import ACCOUNT_BACKENDS
+
+    if backend == ACP_BACKEND_KIRO:
+        backend = "kiro"
+    elif backend == "kas":
+        from kiro_crew.acp.kas_route import automatic_switch_allowed
+        from kiro_crew.crewmate_harness import crewmate_backend_pin
+
+        pin = crewmate_backend_pin(cfg, key) if override is None else None
+        if not automatic_switch_allowed(pin.stored if pin else override or ""):
+            backend = "kiro"
+    if backend in kiro_accounts.KIRO_ACCOUNTS:
+        profiles.pop((key, "kiro" if backend == "kas" else "kas"), None)
     tried = profiles.get((key, backend), [])
     if backend == ACP_BACKEND_OPENCODE:
         from kiro_crew.opencode_accounts import account_id
@@ -134,11 +163,15 @@ def profile_kwargs(
         if not tried or tried[-1] != selected_id:
             profiles.setdefault((key, backend), []).append(selected_id)
         return {"model": model}
-    if backend not in _PROFILES:
+    if backend not in ACCOUNT_BACKENDS:
         return {}
     choices = native_order(backend)
     if not tried or tried[-1] not in choices:
         selected_path = next((path for path in choices if path not in tried), choices[0])
         profiles.setdefault((key, backend), []).append(selected_path)
         tried = profiles[(key, backend)]
+    if tried[-1] and backend in kiro_accounts.KIRO_ACCOUNTS:
+        from pathlib import Path
+
+        return {"extra_env": kiro_accounts.profile_environment(backend, Path(tried[-1]))}
     return {"extra_env": {_PROFILES[backend][0]: tried[-1]}} if tried[-1] else {}

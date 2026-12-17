@@ -2,6 +2,17 @@
 
 <!-- docs-lint: defines member_mode, sentinel_path_sensitive -->
 
+## Consumo por conta
+
+Em Configurações → Uso, o proprietário pode filtrar o cartão de consumo
+por provedor e conta. `GET /api/usage?view=accounts&slot=…` agrega os últimos
+30 dias desta instalação por dia local. O slot indica apenas a conta da última
+admissão do chat selecionado. Os totais incluem todos os chats e separam
+créditos, dólares e tokens (entrada, saída e cache). Registros sem identificação
+ficam separados mesmo quando há uma única conta. O cartão mostra até 500
+trocas automáticas recentes e inclui as duas pontas no filtro de conta.
+Os filtros não alteram o saldo do plano nem os demais relatórios.
+
 ## Overview
 
 This module covers self-learning from corrections, scheduled cron jobs, and the web dashboard.
@@ -9539,3 +9550,29 @@ Uma nova mensagem ou o cancelamento interrompe a espera. Desligar a opção
 no painel cancela as esperas automáticas e preserva as manuais. Antes de
 retomar, o gateway confere novamente a preferência e a conversa. Uma retomada
 já enviada não pode ser desfeita pelo cancelamento da espera.
+
+## Atualização de modelos dos bots
+
+O POST de proprietário em `/api/acp-backends/recheck` aceita `catalog` com
+`check` ou `refresh` para Claude e Codex permitidos. Ao abrir o seletor, o
+gateway consulta o CLI na primeira leitura, ao mudar de perfil ou quando o
+executável resolvido muda de caminho, inode, tamanho ou data de modificação.
+O botão de atualização força uma consulta. O gateway usa o perfil válido da
+conversa ou o primeiro na ordem configurada. Uma sessão ACP temporária consulta
+os modelos sem enviar um prompt e é encerrada mesmo em caso de falha.
+A resposta inclui o apelido disponível e omite o caminho do perfil.
+
+## Contas do Kiro
+
+Em Configurações → Harness do agente, abra o Kiro CLI ou Kiro Agent e
+adicione uma conta na lista de prioridades. Execute o comando exibido no
+terminal do host do gateway e conclua a autenticação. Verifique o login
+para habilitar a conta. É possível promovê-la, mover, pausar ou desvincular.
+Desvincular preserva os dados locais do perfil.
+
+As rotas de contas e limites exigem o proprietário do host. A barra
+lateral consulta os créditos de cada perfil ativo quando há contas
+adicionais. Sem uma leitura válida, o saldo fica indisponível. A troca
+usa o erro de limite do provedor e a fila daquela conversa. Mantém o
+histórico do Crew, inicia outro processo e evita voltar às contas já
+tentadas. A nova conta pode receber o histórico e gerar cobranças.

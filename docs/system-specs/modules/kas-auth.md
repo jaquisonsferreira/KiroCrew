@@ -1632,3 +1632,21 @@ started in a new process, runs on whatever account the vault holds then.
   (another backend never reads it), so the refusal marker the renewal tick
   records shows on the next read and a new sign-in or a successful renewal
   clears it.
+
+## Contas de execução do chat
+
+O painel de harnesses mantém filas distintas para Kiro CLI e Kiro Agent.
+A conta local continua disponível. A ordem das contas de execução não muda
+a identidade administrativa do Crew, do relay nem dos serviços compartilhados.
+
+No macOS e Linux, o login adicional do CLI usa um diretório pessoal exclusivo.
+O perfil do Kiro Agent recebe um `KIROCREW_HOME` próprio somente no comando
+de login. Cada perfil usa um `TokenStore` sob `kas/accounts/<id>/kas`. O
+gateway seleciona um perfil habilitado pelo identificador, sem transmitir o
+token pelo ambiente. O callback e a renovação após recusa usam o mesmo cofre.
+Identidade de máquina e de workload não aceitam essa seleção.
+
+A opção Kiro CLI pode executar o motor v3 pelo relay. Um perfil extra do
+CLI usa a autenticação do próprio CLI nessa rota, mesmo quando o Crew está
+conectado. A opção Kiro Agent usa o callback do perfil escolhido tanto
+no relay quanto no pacote integrado.

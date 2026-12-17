@@ -34,6 +34,7 @@ function left(value: number | null): string {
 }
 
 function period(minutes: number): string {
+  if (minutes === 0) return i18nT('pages.developer.kiroAccountCredits.title')
   if (minutes % 1440 === 0) return i18nT('pages.overview.planLimits.window_days', { days: minutes / 1440 })
   if (minutes % 60 === 0) return i18nT('pages.overview.planLimits.window_hours', { hours: minutes / 60 })
   return i18nT('pages.overview.planLimits.window_minutes', { minutes })
@@ -173,6 +174,8 @@ export function ProviderLimits({ collapsed, kiro, onKiro }: {
     if (total > 0) balance = Math.max(0, Math.min(100, 100 * (1 - used / total)))
   }
   return <div className="flex min-w-0 flex-col gap-0.5 empty:hidden" data-testid="provider-limits">
+    <AccountMeter backend="kiro" collapsed={collapsed} now={now} />
+    <AccountMeter backend="kas" collapsed={collapsed} now={now} />
     <AccountMeter backend="codex" collapsed={collapsed} now={now} />
     <AccountMeter backend="claude" collapsed={collapsed} now={now} />
     <ProviderBalance collapsed={collapsed} />

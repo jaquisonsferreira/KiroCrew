@@ -435,6 +435,11 @@ async def api_acp_backend_recheck(request: web.Request) -> web.Response:
             status=400,
         )
 
+    if "catalog" in body:
+        from kiro_crew.dashboard.handlers.bot_model_catalog import recheck
+
+        return await recheck(request, backend, body["catalog"], body.get("slot", ""))
+
     # On the loop, before the offload: the clear must not run in the worker thread.
     forget_for_recheck(backend)
     row = await asyncio.to_thread(_recheck, backend)
